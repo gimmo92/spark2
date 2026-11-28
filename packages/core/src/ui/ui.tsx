@@ -5,11 +5,12 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, X } from "lucide-react";
 import { tr } from "../i18n/i18n";
 
-export function Badge({ children, tone = "blue" }: { children: React.ReactNode; tone?: "blue" | "navy" | "grey" }) {
+export function Badge({ children, tone = "blue" }: { children: React.ReactNode; tone?: "blue" | "navy" | "grey" | "amber" }) {
   const tones = {
     blue: "bg-badge text-white",
     navy: "bg-[#1b3f8f] text-white",
     grey: "bg-[#e7eaf0] text-muted",
+    amber: "bg-amber-100 text-amber-800",
   };
   return (
     <span

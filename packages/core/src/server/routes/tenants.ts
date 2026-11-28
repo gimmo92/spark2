@@ -100,6 +100,20 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ tenant });
 }
 
+/** Mark a company as a test company (`plan: "test"`, left out of every aggregated use) or back to free. */
+export async function PATCH(request: NextRequest) {
+  const auth = await staffOnly();
+  if (auth instanceof NextResponse) return auth;
+  const body = (await request.json().catch(() => ({}))) as { id?: string; plan?: string };
+  const id = String(body.id ?? "");
+  const plan = body.plan === "test" ? "test" : "free";
+  if (!id) return NextResponse.json({ error: "missing" }, { status: 404 });
+  const { data, error } = await getSupabaseAdmin().from("tenants").update({ plan }).eq("id", id).select("id").maybeSingle();
+  if (error) return NextResponse.json({ error: "config" }, { status: 503 });
+  if (!data) return NextResponse.json({ error: "missing" }, { status: 404 });
+  return NextResponse.json({ ok: true, plan });
+}
+
 /** Pick the tenant to work on (`id: ""` goes back to the list). */
 export async function PUT(request: NextRequest) {
   const auth = await staffOnly();

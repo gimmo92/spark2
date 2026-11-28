@@ -107,6 +107,14 @@ export function TenantsPage({
       setError(null);
     } else setError(TENANT_ERRORS[body?.error ?? "config"] ?? TENANT_ERRORS.config);
   }, []);
+  const setPlan = async (t: TenantDTO, plan: string) => {
+    setTenants((list) => list?.map((x) => (x.id === t.id ? { ...x, plan } : x)) ?? list);
+    const r = await fetch("/api/tenants", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, plan }) }).catch(() => null);
+    if (!r?.ok) {
+      setTenants((list) => list?.map((x) => (x.id === t.id ? { ...x, plan: t.plan } : x)) ?? list);
+      setError(TENANT_ERRORS.config);
+    }
+  };
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load from the server
     void load();
@@ -157,7 +165,16 @@ export function TenantsPage({
                     {t.id === current && <span className="ml-2 text-[11.5px] text-brand">{tr("in uso")}</span>}
                   </td>
                   <td className="px-3 py-[9px]">
-                    <Badge tone={t.plan === "free" ? "grey" : "blue"}>{t.plan === "free" ? "Free" : t.plan}</Badge>
+                    <Tooltip label={t.plan === "test" ? tr("Azienda di test: esclusa dai dati aggregati. Clic per renderla reale") : tr("Segna come azienda di test")}>
+                      <button
+                        type="button"
+                        aria-pressed={t.plan === "test"}
+                        onClick={() => void setPlan(t, t.plan === "test" ? "free" : "test")}
+                        className="rounded-full"
+                      >
+                        <Badge tone={t.plan === "test" ? "amber" : t.plan === "free" ? "grey" : "blue"}>{t.plan === "test" ? tr("Test") : t.plan === "free" ? "Free" : t.plan}</Badge>
+                      </button>
+                    </Tooltip>
                   </td>
                   <td className="px-3 py-[7px]">
                     <div className="flex flex-wrap gap-1">

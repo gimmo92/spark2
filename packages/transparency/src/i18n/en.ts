@@ -494,4 +494,5 @@ export const EN: Record<string, string> = {
   "Lettura del PDF non riuscita. Riprova o compila la tabella a mano.": "Reading the PDF failed. Try again or fill in the table by hand.",
   "Non hai il permesso di modificare le tabelle dei minimi.": "You don't have permission to change the minimum tables.",
   "PDF non valido o troppo grande: indica solo le pagine con le tabelle.": "Invalid or too large PDF: give only the pages with the tables.",
+  "Caricato dallo staff Spark: escluso dai dati aggregati": "Uploaded by Spark staff: left out of aggregated data",
 };

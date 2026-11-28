@@ -480,4 +480,7 @@ export const EN: Record<string, string> = {
   "Cerca…": "Search…",
   Tutti: "All",
   Chiudi: "Close",
+  "Azienda di test: esclusa dai dati aggregati. Clic per renderla reale": "Test company: left out of aggregated data. Click to make it real",
+  "Segna come azienda di test": "Mark as test company",
+  "Test": "Test",
 };

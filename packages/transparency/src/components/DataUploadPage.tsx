@@ -38,6 +38,7 @@ export function DataUploadPage({ transparencyHref = "/trasparenza" }: { transpar
       name,
       fileName: s.fileName,
       createdBy: viewer?.email,
+      ...(viewer?.staff ? { byStaff: true } : {}),
       employeeCount: s.analysis.employeeCount,
       snapshot: { ...s.analysis.toSnapshot(), savedName: name },
     });
@@ -105,7 +106,15 @@ export function DataUploadPage({ transparencyHref = "/trasparenza" }: { transpar
       <div>
         <p className="mb-2 text-[13px] font-semibold">{tr("Dati caricati")}</p>
         <History
-          items={analyses.map((d) => ({ id: d.id, name: d.name, fileName: d.fileName, createdAt: d.createdAt, count: d.employeeCount }))}
+          items={analyses.map((d) => ({
+            id: d.id,
+            name: d.name,
+            fileName: d.fileName,
+            createdAt: d.createdAt,
+            count: d.employeeCount,
+            // shown to staff only: their own uploads (tests, demos) are not customer data
+            test: !!viewer?.staff && (!!d.byStaff || (!!d.createdBy && d.createdBy.toLowerCase() === viewer.email?.toLowerCase())),
+          }))}
           canManage={canManage}
           onOpen={openIn}
           onRemove={(id) => {

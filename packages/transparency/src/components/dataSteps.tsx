@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Download, FileSpreadsheet, FolderOpen, Trash2, Upload } from "lucide-react";
-import { GhostButton, Modal, PrimaryButton, Tooltip, localeTag, tr } from "@spark/core";
+import { Badge, GhostButton, Modal, PrimaryButton, Tooltip, localeTag, tr } from "@spark/core";
 import { MAPPING_REQUIRED_ROLES, MAPPING_UI_SECTIONS, getRoleLabel, type ColumnMapping, type ColumnRole } from "../lib/columnRoles";
 import { parseExcelFromFile, WorkbookParseError, type ParsedWorkbook } from "../lib/parseWorkbook";
 import { checkSchema, TEA_V2_EXPECTED_HEADERS, type SchemaCheckResult } from "../lib/provaTrasparenzaAdapter";
@@ -202,7 +202,7 @@ export function History({
   onOpen,
   onRemove,
 }: {
-  items: { id: string; name: string; fileName: string; createdAt: string; count: number }[];
+  items: { id: string; name: string; fileName: string; createdAt: string; count: number; test?: boolean }[];
   canManage: boolean;
   onOpen: (id: string) => void;
   onRemove: (id: string) => void;
@@ -229,6 +229,13 @@ export function History({
                 <button type="button" onClick={() => onOpen(d.id)} className="text-left text-[13px] font-semibold hover:text-brand">
                   {d.name}
                 </button>
+                {d.test && (
+                  <Tooltip label={tr("Caricato dallo staff Spark: escluso dai dati aggregati")}>
+                    <span className="ml-2 align-middle">
+                      <Badge tone="amber">{tr("Test")}</Badge>
+                    </span>
+                  </Tooltip>
+                )}
               </td>
               <td className="px-3 py-[9px] text-[12.5px] text-muted">{d.fileName}</td>
               <td className="px-3 py-[9px] text-[12.5px] text-muted">{new Date(d.createdAt).toLocaleDateString(localeTag())}</td>

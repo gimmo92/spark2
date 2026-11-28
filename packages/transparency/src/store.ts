@@ -14,6 +14,8 @@ export interface PayAnalysisDoc extends Doc {
   fileName: string;
   createdAt: string;
   createdBy?: string;
+  /** Uploaded by Spark staff (test / demo): left out of any aggregated use of customers' data. */
+  byStaff?: boolean;
   employeeCount: number;
   snapshot: AnalysisSnapshot;
 }

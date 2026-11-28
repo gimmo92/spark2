@@ -1,1 +1,1 @@
-export { GET, POST, PUT } from "@spark/core/routes/tenants";
+export { GET, PATCH, POST, PUT } from "@spark/core/routes/tenants";
