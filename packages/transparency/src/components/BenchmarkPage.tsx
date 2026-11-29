@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Search } from "lucide-react";
+import { Eye, Search, Upload } from "lucide-react";
 import { Tooltip, localeTag, tr, useAccess, useOrg } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import { LevelTaxonomy } from "../lib/analysis/LevelTaxonomy";
@@ -106,11 +106,14 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
       </div>
 
       {!doc ? (
-        <div className="card px-5 py-10 text-center text-[12.5px] text-muted">
-          {tr("Nessun dato caricato.")}{" "}
+        <div className="card flex flex-col items-center gap-3 px-5 py-12 text-center">
+          <div className="text-[13.5px] font-semibold">{tr("Carica i dati per vedere i benchmark delle tue posizioni")}</div>
           {canManage && (
-            <Link href={uploadHref} className="font-semibold text-brand hover:underline">
-              {tr("Carica il tracciato retributivo")}
+            <Link
+              href={uploadHref}
+              className="btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white"
+            >
+              <Upload className="h-3.5 w-3.5" /> {tr("Carica dati")}
             </Link>
           )}
         </div>

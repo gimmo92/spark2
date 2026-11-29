@@ -17,7 +17,12 @@ Free plan for companies Spark is courting (first campaign: insurance companies, 
 
 When a company buys Spark: create `apps/<client>` (root checklist) and move its data out of this database (script to write).
 
+## Terms and DPA
+
+- `src/legal/documents.ts`: free-plan terms and the art. 28 GDPR DPA (Italian), shown at `/legal/termini` and `/legal/dpa` and accepted at registration (required checkbox). Key clauses: shared database, sub-processors (Supabase, Vercel, SendGrid, Anthropic), **aggregated anonymous use for benchmarks** (≥ 5 companies per value). Draft written by the team: **to be reviewed by a lawyer**; `PROVIDER` (company name, VAT, address) must be filled in.
+- Bump `LEGAL_VERSION` on any substantive change. Users registered before the terms existed have not accepted them (no re-acceptance prompt yet).
+
 ## Notes
 
 - Payroll files must follow the Spark template (download from Caricamento dati). The file is read in the browser; only saved data goes to the database.
-- Every tenant's data is mixed in one database: the separation is enforced only by the server (`/api/data`, invites). Mention the shared database and Anthropic (AI features) in the DPA with free customers.
+- Every tenant's data is mixed in one database: the separation is enforced only by the server (`/api/data`, invites). The shared database and Anthropic are declared in the DPA (see "Terms and DPA").

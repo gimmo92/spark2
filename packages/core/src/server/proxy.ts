@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { TWOFA_COOKIE, verifyToken } from "../auth/twofa";
 import { SUPABASE_KEY, SUPABASE_URL, authConfigured } from "../supabase/env";
 
-const PUBLIC_PATHS = ["/login", "/registrazione", "/auth/", "/api/auth/"];
+const PUBLIC_PATHS = ["/login", "/registrazione", "/auth/", "/api/auth/", "/legal/"];
 const isPublic = (path: string) => PUBLIC_PATHS.some((p) => path === p || path.startsWith(p));
 
 /**

@@ -483,4 +483,9 @@ export const EN: Record<string, string> = {
   "Azienda di test: esclusa dai dati aggregati. Clic per renderla reale": "Test company: left out of aggregated data. Click to make it real",
   "Segna come azienda di test": "Mark as test company",
   "Test": "Test",
+  "Per creare l'account accetta le condizioni del servizio.": "To create the account, accept the terms of service.",
+  "Accetto": "I accept",
+  "e": "and",
+  "Condizioni del servizio": "Terms of service",
+  "Accordo sul trattamento dei dati (DPA)": "Data processing agreement (DPA)",
 };

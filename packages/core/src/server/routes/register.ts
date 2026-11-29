@@ -16,16 +16,26 @@ function sameCode(a: string, b: string) {
 /**
  * Registration is only possible with the code sent from the app (public.registration_invites).
  * The user picks the password; the invite is marked as used but the code is kept for the profile.
+ * With `termsVersion` the user must accept that version of the terms (`RegisterForm terms`): the
+ * acceptance is stored on the account (`app_metadata.terms`) and in `app_data` collection `_legal`
+ * (never served by /api/data).
  */
-export async function POST(request: NextRequest) {
+export function createRegisterRoute(opts: { termsVersion?: string } = {}) {
+  return { POST: (request: NextRequest) => register(request, opts.termsVersion) };
+}
+
+export const { POST } = createRegisterRoute();
+
+async function register(request: NextRequest, termsVersion: string | undefined) {
   if (!adminConfigured()) return NextResponse.json({ error: "config", missing: ["SUPABASE_SERVICE_ROLE_KEY"] }, { status: 500 });
 
-  const body = (await request.json().catch(() => ({}))) as { email?: string; code?: string; password?: string };
+  const body = (await request.json().catch(() => ({}))) as { email?: string; code?: string; password?: string; terms?: string };
   const email = String(body.email ?? "").trim().toLowerCase();
   const code = String(body.code ?? "");
   const password = String(body.password ?? "");
   if (!/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "email" }, { status: 400 });
   if (password.length < 8) return NextResponse.json({ error: "weak" }, { status: 400 });
+  if (termsVersion && body.terms !== termsVersion) return NextResponse.json({ error: "terms" }, { status: 400 });
 
   const admin = getSupabaseAdmin();
   const { data: invite, error: lookupError } = await admin
@@ -40,7 +50,14 @@ export async function POST(request: NextRequest) {
 
   const markRegistered = () => admin.from("registration_invites").update({ registered_at: new Date().toISOString() }).eq("email", email);
 
-  const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { [SPARK_ACCESS_FLAG]: true, ...(invite.tenant && { tenant: invite.tenant }) } });
+  const acceptedAt = new Date().toISOString();
+  const terms = termsVersion ? { version: termsVersion, acceptedAt } : undefined;
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    app_metadata: { [SPARK_ACCESS_FLAG]: true, ...(invite.tenant && { tenant: invite.tenant }), ...(terms && { terms }) },
+  });
   if (error || !created.user) {
     if (/already|exists|registered/i.test(error?.message ?? "")) {
       await markRegistered();
@@ -51,5 +68,17 @@ export async function POST(request: NextRequest) {
   }
 
   await markRegistered();
+  if (terms) {
+    // audit trail of who accepted which version (the account keeps it too)
+    const { error: logError } = await admin.from("app_data").upsert({
+      collection: "_legal",
+      id: email,
+      data: { id: email, email, ...terms, ...(invite.tenant && { tenant: invite.tenant }) },
+      updated_at: acceptedAt,
+      updated_by: email,
+      ...(invite.tenant !== undefined && { tenant: invite.tenant ?? "" }),
+    });
+    if (logError) console.error("terms acceptance not logged", logError.code);
+  }
   return NextResponse.json({ ok: true });
 }
