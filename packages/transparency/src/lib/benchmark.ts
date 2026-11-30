@@ -165,6 +165,35 @@ export const uncovered = (role: string) => fnv(`cov|${norm(role)}`) % 100 < 8;
 export type MarketBand = "sotto" | "q1" | "q3" | "sopra";
 export const marketBand = (pay: number, s: BenchmarkStats): MarketBand => (pay < s.q1 ? "sotto" : pay < s.median ? "q1" : pay <= s.q3 ? "q3" : "sopra");
 
+/**
+ * A role searched by hand on the Benchmarks page (any title, not only the uploaded roles). Stored by
+ * the server only (collection `benchmarkSearches`, not served by /api/data).
+ */
+export interface BenchmarkSearch {
+  id: string;
+  role: string;
+  level?: string;
+  ccnl?: string;
+  qualification?: string;
+  scope: BenchmarkScope;
+  sector?: string;
+  stats: BenchmarkStats;
+  createdAt: string;
+  createdBy?: string;
+}
+
+/** Benchmark search credits of a company (free plan): null = unlimited. */
+export interface BenchmarkCredits {
+  total: number;
+  used: number;
+  left: number;
+  /** Spark staff: searches don't spend credits. */
+  unlimited?: boolean;
+}
+
+/** Qualifications offered in the search form. */
+export const QUALIFICATIONS = ["Dirigente", "Quadro", "Impiegato", "Operaio", "Apprendista"];
+
 /** What the model sees about a role: no names, no company pay. */
 export interface BenchmarkInput {
   role: string;

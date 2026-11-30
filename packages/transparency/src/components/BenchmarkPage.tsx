@@ -15,6 +15,7 @@ import { SALARY_METRICS } from "../lib/models/constants";
 import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { useBenchmarkRunner } from "./benchmarkRunner";
+import { BenchmarkSearch } from "./BenchmarkSearch";
 import { eur, gap, num, pct } from "./format";
 
 const selectCls = "rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand";
@@ -29,7 +30,12 @@ const base = (e: Employee) => {
 };
 const toneOf = (d: number | null) => (d == null ? "text-muted" : d < -0.1 ? "text-red-600" : d > 0.1 ? "text-emerald-700" : "");
 
-type Tab = "dashboard" | "ruoli";
+type Tab = "dashboard" | "ruoli" | "cerca";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "ruoli", label: "Ruoli" },
+  { id: "cerca", label: "Cerca un ruolo" },
+];
 type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => BenchmarkDoc | undefined;
 
 /**
@@ -47,7 +53,7 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const tab: Tab = params.get("tab") === "ruoli" ? "ruoli" : "dashboard";
+  const tab: Tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "dashboard";
   const doc = analyses.find((a) => a.id === params.get("analisi")) ?? analyses[0];
   const go = (patch: { tab?: Tab; analisi?: string }) => {
     const q = new URLSearchParams(params.toString());
@@ -105,7 +111,24 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
         )}
       </div>
 
-      {!doc ? (
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-lg bg-canvas p-0.5 text-[12.5px] font-semibold">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => go({ tab: t.id })}
+              className={`rounded-md px-3 py-1.5 transition-colors ${tab === t.id ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+            >
+              {tr(t.label)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "cerca" ? (
+        <BenchmarkSearch />
+      ) : !doc ? (
         <div className="card flex flex-col items-center gap-3 px-5 py-12 text-center">
           <div className="text-[13.5px] font-semibold">{tr("Carica i dati per vedere i benchmark delle tue posizioni")}</div>
           {canManage && (
@@ -116,23 +139,12 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
               <Upload className="h-3.5 w-3.5" /> {tr("Carica dati")}
             </Link>
           )}
+          <button type="button" onClick={() => go({ tab: "cerca" })} className="text-[12.5px] font-semibold text-brand hover:underline">
+            {tr("Oppure cerca un ruolo")}
+          </button>
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex rounded-lg bg-canvas p-0.5 text-[12.5px] font-semibold">
-              {(["dashboard", "ruoli"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => go({ tab: t })}
-                  className={`rounded-md px-3 py-1.5 transition-colors ${tab === t ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
-                >
-                  {t === "dashboard" ? tr("Dashboard") : tr("Ruoli")}
-                </button>
-              ))}
-            </div>
-          </div>
           {failed && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-900">
               <span className="flex-1">{tr("Dati di mercato non disponibili al momento.")}</span>

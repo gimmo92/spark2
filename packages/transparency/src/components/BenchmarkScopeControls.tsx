@@ -10,7 +10,20 @@ const NO_DATA = { size: ["grande"], seniority: ["junior"] };
 const labelCls = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted";
 
 /** Scope of a benchmark comparison: geography (down to region and city), company size, sector, seniority. */
-export function BenchmarkScopeControls({ scope, onChange, companySector, disabled }: { scope: BenchmarkScope; onChange: (s: BenchmarkScope) => void; companySector?: string; disabled?: boolean }) {
+export function BenchmarkScopeControls({
+  scope,
+  onChange,
+  companySector,
+  disabled,
+  hideSector,
+}: {
+  scope: BenchmarkScope;
+  onChange: (s: BenchmarkScope) => void;
+  companySector?: string;
+  disabled?: boolean;
+  /** The sector is asked elsewhere (role search). */
+  hideSector?: boolean;
+}) {
   const set = (patch: Partial<BenchmarkScope>) => onChange(cleanScope({ ...scope, ...patch }));
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -58,6 +71,7 @@ export function BenchmarkScopeControls({ scope, onChange, companySector, disable
           ))}
         </select>
       </label>
+      {!hideSector && (
       <label>
         <span className={labelCls}>{tr("Settore")}</span>
         <select disabled={disabled} className={selectCls} value={scope.allSectors ? "all" : "company"} onChange={(e) => set({ allSectors: e.target.value === "all" })}>
@@ -65,6 +79,7 @@ export function BenchmarkScopeControls({ scope, onChange, companySector, disable
           <option value="all">{tr("Tutti i settori")}</option>
         </select>
       </label>
+      )}
       <label>
         <span className={labelCls}>{tr("Seniority")}</span>
         <select disabled={disabled} className={selectCls} value={scope.seniority} onChange={(e) => set({ seniority: e.target.value as BenchmarkScope["seniority"] })}>

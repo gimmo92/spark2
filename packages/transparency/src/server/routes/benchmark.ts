@@ -2,7 +2,7 @@ import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { AI_MODEL, Anthropic, aiConfigured, claude, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
+import { AI_MODEL, Anthropic, aiConfigured, claude, getSupabaseAdmin, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
 import { ALL_SECTORS, SENIORITIES, SIZES, cleanScope, cleanStats, geoLabel, type BenchmarkInput, type BenchmarkScope, type BenchmarkStats } from "../../lib/benchmark";
 
 const MAX_ROLES = 400;
@@ -65,13 +65,41 @@ async function estimate(client: ReturnType<typeof claude>, roles: BenchmarkInput
   return message.parsed_output;
 }
 
+/** Market range of each role (batches in parallel) and the sector used or recognised. */
+export async function estimateRoles(roles: BenchmarkInput[], scope: BenchmarkScope, given?: string) {
+  const client = claude();
+  const batches: BenchmarkInput[][] = [];
+  for (let i = 0; i < roles.length; i += BATCH) batches.push(roles.slice(i, i + BATCH));
+  const results = await Promise.all(batches.map((b, i) => estimate(client, b, i * BATCH, scope, given)));
+  const out: { role: string; stats: BenchmarkStats | null }[] = [];
+  for (const a of results.flatMap((x) => x.roles)) {
+    const r = roles[a.index];
+    if (!r || out.some((o) => o.role === r.role)) continue;
+    out.push({ role: r.role, stats: cleanStats(a) });
+  }
+  // the sector the model recognised, when none was given
+  const sector = given || results[0]?.settore.trim().slice(0, 60) || undefined;
+  return { roles: out, sector };
+}
+
+/** Role titles of the company's uploaded data (`payAnalyses`), lower case. */
+async function uploadedRoles(caller: Caller) {
+  const q = getSupabaseAdmin().from("app_data").select("data->snapshot->employees").eq("collection", "payAnalyses");
+  const { data, error } = await (caller.tenant === undefined ? q : q.eq("tenant", caller.tenant)).limit(200);
+  if (error) throw new Error(error.message);
+  const roles = new Set<string>();
+  for (const row of (data ?? []) as { employees?: { role?: unknown }[] | null }[])
+    for (const e of row.employees ?? []) if (typeof e?.role === "string" && e.role.trim()) roles.add(e.role.trim().toLowerCase());
+  return roles;
+}
+
 /**
  * POST /api/transparency/benchmark `{ roles, scope }`: market salary range of each role in a scope
  * (geography, company size, sector, seniority), estimated by Claude from title, CCNL level and
  * qualification (no names, no company pay). Needs
  * `transparency.manage` and ANTHROPIC_API_KEY.
  */
-export function createBenchmarkRoute(config: CallerConfig) {
+export function createBenchmarkRoute(config: CallerConfig, opts: { onlyUploadedRoles?: boolean } = {}) {
   async function POST(request: NextRequest) {
     const caller = await requireCaller(config);
     if (caller instanceof NextResponse) return caller;
@@ -91,20 +119,20 @@ export function createBenchmarkRoute(config: CallerConfig) {
     const scope = cleanScope(body.scope);
     const given = text(body.sector, 60);
     if (throttled(`bench:${caller.tenant ?? ""}`, 20)) return NextResponse.json({ error: "rate" }, { status: 429 });
-
-    const client = claude();
-    const batches: BenchmarkInput[][] = [];
-    for (let i = 0; i < roles.length; i += BATCH) batches.push(roles.slice(i, i + BATCH));
-    try {
-      const results = await Promise.all(batches.map((b, i) => estimate(client, b, i * BATCH, scope, given)));
-      const out: { role: string; stats: BenchmarkStats | null }[] = [];
-      for (const a of results.flatMap((x) => x.roles)) {
-        const r = roles[a.index];
-        if (!r || out.some((o) => o.role === r.role)) continue;
-        out.push({ role: r.role, stats: cleanStats(a) });
+    // free plan: unlimited figures only for the roles of the uploaded data (other roles go through
+    // the credit-based search, /api/transparency/benchmark-search); staff are not limited
+    if (opts.onlyUploadedRoles && !caller.staff) {
+      try {
+        const own = await uploadedRoles(caller);
+        if (roles.some((r) => !own.has(r.role.toLowerCase()))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+      } catch (e) {
+        console.error("benchmark roles check", e);
+        return NextResponse.json({ error: "config" }, { status: 503 });
       }
-      // the sector the model recognised, when none was given
-      const sector = given || results[0]?.settore.trim().slice(0, 60) || undefined;
+    }
+
+    try {
+      const { roles: out, sector } = await estimateRoles(roles, scope, given);
       return NextResponse.json({ roles: out, scope, sector, source: AI_MODEL });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });
