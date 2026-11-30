@@ -180,6 +180,10 @@ export interface BenchmarkSearch {
   stats: BenchmarkStats;
   createdAt: string;
   createdBy?: string;
+  /** Kept in the company's list ("Salva"); unsaved results are only shown once. */
+  saved?: boolean;
+  /** The company's own pay for the role, given with "Guadagna crediti" (compared on the role page). */
+  own?: { pay: number; people?: number; variable?: number };
 }
 
 /** Benchmark search credits of a company (free plan): null = unlimited. */

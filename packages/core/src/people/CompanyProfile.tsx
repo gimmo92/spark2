@@ -30,7 +30,7 @@ export function CompanyProfile() {
         }}
       >
         <Field label="Settore">
-          <input disabled={!canManage} className={inputCls} value={value} onChange={(e) => setDraft(e.target.value)} placeholder={tr("es. Assicurazioni")} />
+          <input disabled={!canManage} className={inputCls} value={value} onChange={(e) => setDraft(e.target.value)} placeholder={tr("es. Manifatturiero")} />
         </Field>
         {canManage && (
           <div className="flex justify-end">

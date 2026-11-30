@@ -6,6 +6,8 @@ import { estimateRoles } from "./benchmark";
 
 /** Searches of a company (server-only collection: never served by /api/data, written only here). */
 const SEARCHES = "benchmarkSearches";
+/** Pay data given by companies for a role ("Guadagna crediti"): customer data for the benchmarks. */
+const CONTRIBUTIONS = "benchmarkContributions";
 /** Credits used per company (server-only collection, id `benchmark`). */
 const CREDITS = "_credits";
 const CREDITS_ID = "benchmark";
@@ -47,7 +49,10 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     try {
       const { data, error } = await rows(caller, SEARCHES).limit(500);
       if (error) throw new Error(error.message);
-      const searches = (data ?? []).map((r) => r.data as BenchmarkSearch).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const searches = (data ?? [])
+        .map((r) => r.data as BenchmarkSearch)
+        .filter((d) => d.saved)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       return NextResponse.json({ searches, credits: await credits(caller) });
     } catch (e) {
       console.error("benchmark searches", e);
@@ -67,13 +72,24 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     const input = { role, level: text(body?.level, 60) || undefined, ccnl: text(body?.ccnl, 80) || undefined, qualification: text(body?.qualification, 60) || undefined };
     const sector = text(body?.sector, 60) || undefined;
     const scope = cleanScope(body?.scope);
+    // "Guadagna crediti": the company's own pay for the role earns one credit and the role's benchmark
+    const c = body?.contribution as { pay?: unknown; people?: unknown; variable?: unknown } | undefined;
+    const pay = Number(c?.pay);
+    const own = c
+      ? {
+          pay: Math.round(pay),
+          ...(Number(c.people) >= 1 && { people: Math.min(100_000, Math.round(Number(c.people))) }),
+          ...(Number(c.variable) > 0 && { variable: Math.round(Number(c.variable)) }),
+        }
+      : undefined;
+    if (own && (!Number.isFinite(pay) || pay < 8_000 || pay > 1_000_000)) return NextResponse.json({ error: "pay" }, { status: 400 });
     if (throttled(`bsearch:${caller.tenant ?? ""}`, 10)) return NextResponse.json({ error: "rate" }, { status: 429 });
 
     let before: { used: number; extra: number } | undefined;
     try {
       if (opts.credits != null && !caller.staff) {
         before = await usedCredits(caller);
-        if (before.used >= opts.credits + before.extra) return NextResponse.json({ error: "credits", credits: await credits(caller) }, { status: 402 });
+        if (!own && before.used >= opts.credits + before.extra) return NextResponse.json({ error: "credits", credits: await credits(caller) }, { status: 402 });
       }
     } catch (e) {
       console.error("benchmark credits", e);
@@ -81,11 +97,23 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     }
 
     try {
+      const now = new Date().toISOString();
+      const tenant = caller.tenant === undefined ? {} : { tenant: caller.tenant };
+      const onConflict = caller.tenant === undefined ? "collection,id" : "tenant,collection,id";
+      if (own) {
+        // kept whatever the estimate gives: it is the company's data (staff tests are flagged)
+        const id = `bc${Date.now()}`;
+        const contribution = { id, ...input, sector, scope, ...own, createdAt: now, createdBy: caller.email, ...(caller.staff && { byStaff: true }) };
+        const rows: { collection: string; id: string; data: unknown; updated_at: string; updated_by: string }[] = [{ collection: CONTRIBUTIONS, id, data: contribution, updated_at: now, updated_by: caller.email, ...tenant }];
+        if (before) rows.push({ collection: CREDITS, id: CREDITS_ID, data: { id: CREDITS_ID, used: before.used, extra: before.extra + 1 }, updated_at: now, updated_by: caller.email, ...tenant });
+        const { error } = await db().upsert(rows, { onConflict });
+        if (error) throw new Error(error.message);
+        if (before) before = { ...before, extra: before.extra + 1 };
+      }
       const { roles, sector: recognised } = await estimateRoles([input], scope, sector);
       const stats = roles[0]?.stats ?? null;
-      // nothing usable: no credit spent
-      if (!stats) return NextResponse.json({ error: "no_data" }, { status: 422 });
-      const now = new Date().toISOString();
+      // nothing usable: no credit spent (a contribution keeps its credit)
+      if (!stats) return NextResponse.json({ error: "no_data", credits: await credits(caller) }, { status: 422 });
       const search: BenchmarkSearch = {
         id: `bs${Date.now()}`,
         ...Object.fromEntries(Object.entries(input).filter(([, v]) => v)),
@@ -95,11 +123,12 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         stats,
         createdAt: now,
         createdBy: caller.email,
+        // a contribution's benchmark is free and kept in the list at once
+        ...(own && { own, saved: true }),
       };
-      const tenant = caller.tenant === undefined ? {} : { tenant: caller.tenant };
       const upserts = [{ collection: SEARCHES, id: search.id, data: search, updated_at: now, updated_by: caller.email, ...tenant }];
-      if (before) upserts.push({ collection: CREDITS, id: CREDITS_ID, data: { id: CREDITS_ID, used: before.used + 1, extra: before.extra } as never, updated_at: now, updated_by: caller.email, ...tenant });
-      const { error } = await db().upsert(upserts, { onConflict: caller.tenant === undefined ? "collection,id" : "tenant,collection,id" });
+      if (before && !own) upserts.push({ collection: CREDITS, id: CREDITS_ID, data: { id: CREDITS_ID, used: before.used + 1, extra: before.extra } as never, updated_at: now, updated_by: caller.email, ...tenant });
+      const { error } = await db().upsert(upserts, { onConflict });
       if (error) throw new Error(error.message);
       return NextResponse.json({ search, credits: await credits(caller) });
     } catch (e) {
@@ -109,5 +138,23 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     }
   }
 
-  return { GET, POST };
+  /** PATCH `{ id, saved }`: keep a result in the company's list, or take it out. */
+  async function PATCH(request: NextRequest) {
+    const caller = await requireCaller(config);
+    if (caller instanceof NextResponse) return caller;
+    if (!caller.modules.includes("transparency") || !caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    const body = (await request.json().catch(() => null)) as { id?: unknown; saved?: unknown } | null;
+    const id = text(body?.id, 40);
+    if (!id) return NextResponse.json({ error: "body" }, { status: 400 });
+    const { data, error } = await rows(caller, SEARCHES).eq("id", id).maybeSingle();
+    if (error) return NextResponse.json({ error: "config" }, { status: 503 });
+    if (!data) return NextResponse.json({ error: "missing" }, { status: 404 });
+    const doc: BenchmarkSearch = { ...(data.data as BenchmarkSearch), saved: body?.saved === true };
+    const q = db().update({ data: doc, updated_at: new Date().toISOString(), updated_by: caller.email }).eq("collection", SEARCHES).eq("id", id);
+    const { error: e2 } = await (caller.tenant === undefined ? q : q.eq("tenant", caller.tenant));
+    if (e2) return NextResponse.json({ error: "config" }, { status: 503 });
+    return NextResponse.json({ search: doc });
+  }
+
+  return { GET, POST, PATCH };
 }

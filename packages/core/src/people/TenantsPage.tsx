@@ -409,7 +409,7 @@ function NewTenantModal({ onClose, onCreated }: { onClose: () => void; onCreated
         className="space-y-3"
       >
         <Field label="Nome azienda">
-          <input autoFocus className={inputCls} value={form.name} onChange={set("name")} placeholder={tr("es. Rossi Assicurazioni S.p.A.")} />
+          <input autoFocus className={inputCls} value={form.name} onChange={set("name")} placeholder={tr("es. Rossi S.p.A.")} />
         </Field>
         <p className="flex items-center gap-1.5 pt-1 text-[11px] font-bold uppercase tracking-wide text-muted">
           <Building2 className="h-3.5 w-3.5" /> {tr("Primo amministratore")}

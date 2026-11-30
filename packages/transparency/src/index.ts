@@ -10,6 +10,7 @@ export * from "./components/RoleWeights";
 export * from "./components/JobGradingPage";
 export * from "./components/BenchmarkPage";
 export * from "./components/BenchmarkDetail";
+export { BenchmarkSearchPage } from "./components/BenchmarkSearch";
 export * from "./components/SalaryBandsPage";
 export * from "./components/CcnlPage";
 export type { BenchmarkDoc, BenchmarkStats } from "./lib/benchmark";

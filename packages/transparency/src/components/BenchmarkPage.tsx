@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Search, Upload } from "lucide-react";
+import { Coins, Eye, Gift, Search, Upload } from "lucide-react";
 import { Tooltip, localeTag, tr, useAccess, useOrg } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import { LevelTaxonomy } from "../lib/analysis/LevelTaxonomy";
@@ -15,7 +15,7 @@ import { SALARY_METRICS } from "../lib/models/constants";
 import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { useBenchmarkRunner } from "./benchmarkRunner";
-import { BenchmarkSearch } from "./BenchmarkSearch";
+import { BenchmarkSearchList, BenchmarkSearchModal, useBenchmarkSearches } from "./BenchmarkSearch";
 import { eur, gap, num, pct } from "./format";
 
 const selectCls = "rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand";
@@ -30,11 +30,11 @@ const base = (e: Employee) => {
 };
 const toneOf = (d: number | null) => (d == null ? "text-muted" : d < -0.1 ? "text-red-600" : d > 0.1 ? "text-emerald-700" : "");
 
-type Tab = "dashboard" | "ruoli" | "cerca";
+type Tab = "dashboard" | "ruoli" | "cercati";
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "ruoli", label: "Ruoli" },
-  { id: "cerca", label: "Cerca un ruolo" },
+  { id: "cercati", label: "Ruoli cercati" },
 ];
 type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => BenchmarkDoc | undefined;
 
@@ -44,7 +44,19 @@ type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => Benchmark
  * Figures are prepared in the background when data is uploaded; missing ones are filled on open.
  * The route needs <Suspense> (tab and data in the URL).
  */
-export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "/benchmarks/dettaglio" }: { uploadHref?: string; detailHref?: string }) {
+export function BenchmarkPage({
+  uploadHref = "/caricamento-dati",
+  detailHref = "/benchmarks/dettaglio",
+  searchHref = "/benchmarks/ricerca",
+  roleSearch = false,
+}: {
+  uploadHref?: string;
+  detailHref?: string;
+  /** Page of a searched role. */
+  searchHref?: string;
+  /** Role search with credits (free plan: route /api/transparency/benchmark-search). */
+  roleSearch?: boolean;
+}) {
   const { analyses } = usePayAnalyses();
   const { get, sectorOf, familyOf } = useBenchmarks();
   const { run, scope, isRunning } = useBenchmarkRunner();
@@ -62,6 +74,12 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
     router.replace(`${pathname}?${q.toString()}`, { scroll: false });
   };
   const [failed, setFailed] = useState(false);
+  // roles searched by hand (free plan: credits)
+  const searches = useBenchmarkSearches(roleSearch);
+  const [searching, setSearching] = useState<"search" | "contribute" | null>(null);
+  const [added, setAdded] = useState<string>();
+  const searched = searches.searches ?? [];
+  const tabs = TABS.filter((t) => t.id !== "cercati" || searched.length);
 
   const people = useMemo(() => (doc ? (CompensationAnalysis.fromSnapshot(doc.snapshot)?.employees ?? []) : []), [doc]);
   const org = useOrg();
@@ -85,11 +103,38 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
 
   const roleHref = (role: string) => (doc ? `${detailHref}?analysis=${encodeURIComponent(doc.id)}&role=${encodeURIComponent(role)}` : "#");
   const pending = loading || (!!missing.length && canManage && !failed);
+  const ghostCls = "flex items-center gap-1.5 rounded-lg border border-[#dfe3ea] bg-white px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-brand hover:bg-brand-soft";
+  // top right: credits left, earn credits, use credits (free plan); a plain search elsewhere
+  const searchButtons = roleSearch && canManage && searches.searches !== null && (
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      {searches.limited && (
+        <Tooltip label={tr("1 credito = 1 benchmark. Guadagni 1 credito per ogni ruolo di cui inserisci i dati.")}>
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold tabular-nums ${searches.out ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
+            <Coins className="h-3.5 w-3.5" />
+            {tr("{0} crediti", [searches.credits!.left])}
+          </span>
+        </Tooltip>
+      )}
+      {searches.limited && (
+        <button type="button" onClick={() => setSearching("contribute")} className={ghostCls}>
+          <Gift className="h-3.5 w-3.5" /> {tr("Guadagna crediti")}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => setSearching("search")}
+        className={searches.limited ? "btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white" : ghostCls}
+      >
+        <Search className="h-3.5 w-3.5" />
+        {searches.limited ? tr("Usa crediti gratis ({0})", [searches.credits!.left]) : tr("Cerca un ruolo")}
+      </button>
+    </div>
+  );
 
   return (
     <div className="space-y-3.5">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 flex-1 text-[14px] font-semibold">{tr("Benchmarks")}</h1>
+        <h1 className="text-[14px] font-semibold">{tr("Benchmarks")}</h1>
         {analyses.length > 1 && doc && (
           <label className="flex items-center gap-2 text-[12.5px] text-muted">
             {tr("Dati")}
@@ -109,11 +154,13 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
             </select>
           </label>
         )}
+        {searchButtons}
       </div>
 
+      {(doc || searched.length > 0) && (
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-lg bg-canvas p-0.5 text-[12.5px] font-semibold">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -125,9 +172,31 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
           ))}
         </div>
       </div>
+      )}
 
-      {tab === "cerca" ? (
-        <BenchmarkSearch />
+      {searching && (
+        <BenchmarkSearchModal
+          contribute={searching === "contribute"}
+          credits={searches.credits}
+          limited={searches.limited}
+          onSearch={searches.search}
+          onSave={(id) => searches.setSaved(id, true)}
+          onClose={() => setSearching(null)}
+          onDone={(s) => {
+            setSearching(null);
+            setAdded(s.id);
+            go({ tab: "cercati" });
+          }}
+        />
+      )}
+
+      {tab === "cercati" && searched.length > 0 ? (
+        <BenchmarkSearchList
+          searches={searched}
+          highlight={added}
+          href={(s) => `${searchHref}?id=${encodeURIComponent(s.id)}`}
+          onRemove={canManage ? (s) => void searches.setSaved(s.id, false) : undefined}
+        />
       ) : !doc ? (
         <div className="card flex flex-col items-center gap-3 px-5 py-12 text-center">
           <div className="text-[13.5px] font-semibold">{tr("Carica i dati per vedere i benchmark delle tue posizioni")}</div>
@@ -139,9 +208,11 @@ export function BenchmarkPage({ uploadHref = "/caricamento-dati", detailHref = "
               <Upload className="h-3.5 w-3.5" /> {tr("Carica dati")}
             </Link>
           )}
-          <button type="button" onClick={() => go({ tab: "cerca" })} className="text-[12.5px] font-semibold text-brand hover:underline">
-            {tr("Oppure cerca un ruolo")}
-          </button>
+          {roleSearch && canManage && searches.limited && (
+            <button type="button" onClick={() => setSearching("search")} className="text-[12.5px] font-semibold text-brand hover:underline">
+              {tr("Oppure cerca subito un ruolo con i crediti gratuiti ({0})", [searches.credits!.left])}
+            </button>
+          )}
         </div>
       ) : (
         <>
