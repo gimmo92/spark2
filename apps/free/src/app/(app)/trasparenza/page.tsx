@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Trasparenza retributiva · Spark" };
 export default function TrasparenzaPage() {
   return (
     <Suspense fallback={<div className="card h-40 animate-pulse" />}>
-      <TransparencyPage />
+      <TransparencyPage demoView />
     </Suspense>
   );
 }

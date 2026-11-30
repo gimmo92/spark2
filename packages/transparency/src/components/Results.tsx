@@ -37,10 +37,12 @@ interface Props {
   employeeHref?: string;
   initialView?: ResultsView;
   onView?: (view: ResultsView) => void;
+  /** Invented data (demo view): people have no page to open. */
+  demo?: boolean;
 }
 
 /** Results of one analysis: EU dashboard, gaps by CCNL level / qualification / cost centre, employees. */
-export function Results({ analysis, name, jobGradingHref = "/job-grading", analysisId, employeeHref = "/trasparenza/dipendente", initialView, onView }: Props) {
+export function Results({ analysis, name, jobGradingHref = "/job-grading", analysisId, employeeHref = "/trasparenza/dipendente", initialView, onView, demo }: Props) {
   const all = analysis.employees;
   const [view, setViewState] = useState<View>(initialView ?? "dashboard");
   const setView = (v: View) => {
@@ -67,8 +69,10 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
   const qualifications = useMemo(() => scoped.qualificationGroups(metric, true, rga), [scoped, metric, rgaKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasCdr = scoped.hasCostCenterData();
   const costCenters = useMemo(() => (hasCdr ? scoped.costCenters(metric, true, rga) : []), [scoped, metric, hasCdr, rgaKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const opener: PersonOpener = { href: (e) => `${employeeHref}?analisi=${encodeURIComponent(analysisId)}&dip=${e.index}` };
-  const openPerson = (e: Employee) => router.push(opener.href!(e));
+  const opener: PersonOpener = demo ? { onOpen: () => undefined } : { href: (e) => `${employeeHref}?analisi=${encodeURIComponent(analysisId)}&dip=${e.index}` };
+  const openPerson = (e: Employee) => {
+    if (opener.href) router.push(opener.href(e));
+  };
   const payOf = useMemo(() => scoped.salaryOf(metric, true, false, rga), [scoped, metric, rgaKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const equal = useEqualValueBands(population, payOf);
   const roleRows = useMemo(() => GapGroupAnalyzer.byRole(population, payOf).sort((a, b) => b.nTotal - a.nTotal), [population, payOf]);

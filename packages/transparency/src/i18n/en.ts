@@ -510,4 +510,10 @@ export const EN: Record<string, string> = {
   "Nessuna ricerca.": "No searches yet.",
   Qualsiasi: "Any",
   Cerca: "Search",
+  "Demo con dati di esempio: persone e retribuzioni sono inventate.": "Demo with sample data: people and pay are invented.",
+  "Carica i tuoi dati": "Upload your data",
+  "Esci dalla demo": "Leave the demo",
+  "Carica i dati per vedere i divari retributivi della tua azienda": "Upload your data to see your company's pay gaps",
+  "Guarda la demo": "See the demo",
+  "Azienda demo": "Demo company",
 };
