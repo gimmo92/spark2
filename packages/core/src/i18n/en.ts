@@ -494,4 +494,7 @@ export const EN: Record<string, string> = {
   "Accettati ({0})": "Accepted ({0})",
   "Termini": "Terms",
   "Account": "Account",
+  "L'email di invito non è partita: riprova.": "The invite email was not sent: try again.",
+  "Questo utente si è già registrato.": "This user has already registered.",
+  Inviato: "Sent",
 };

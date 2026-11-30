@@ -76,6 +76,42 @@ async function tenantUsers(tenant: string) {
 }
 
 /**
+ * `POST { invite: { tenant, email } }`: staff (re)send the registration invite to a user of a company
+ * (Spark panel → user list). The code is created once and reused; registered accounts are refused.
+ */
+async function sendTenantInvite(request: NextRequest, staffEmail: string, tenant: string, email: string) {
+  if (!sendgridConfigured()) return NextResponse.json({ error: "email_config" }, { status: 503 });
+  if (!tenant || !/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "email" }, { status: 400 });
+  const db = getSupabaseAdmin();
+  const [{ data: users, error: e1 }, { data: existing, error: e2 }] = await Promise.all([
+    db.from("app_data").select("data").eq("tenant", tenant).eq("collection", "users").limit(10000),
+    db.from("registration_invites").select("*").eq("email", email).maybeSingle(),
+  ]);
+  if (e1 || e2) return NextResponse.json({ error: "config" }, { status: 503 });
+  const user = (users ?? []).map((r) => r.data as User).find((u) => (u.email ?? "").toLowerCase() === email);
+  if (!user) return NextResponse.json({ error: "missing" }, { status: 404 });
+  // an email belongs to one tenant only
+  if (existing && (existing.tenant ?? "") !== tenant) return NextResponse.json({ error: "taken" }, { status: 409 });
+  if (existing?.registered_at) return NextResponse.json({ error: "registered" }, { status: 409 });
+
+  const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+  const code = (existing?.code as string | undefined) ?? newInviteCode();
+  const link = `${request.nextUrl.origin}/registrazione?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
+  try {
+    await sendInviteEmail({ to: email, name: name || undefined, code, link });
+  } catch (e) {
+    console.error("tenant invite email failed", e);
+    return NextResponse.json({ error: "send_failed" }, { status: 502 });
+  }
+  const sentAt = new Date().toISOString();
+  const { error } = await db
+    .from("registration_invites")
+    .upsert({ email, code, full_name: name || null, invited_by: staffEmail, sent_at: sentAt, tenant }, { onConflict: "email" });
+  if (error) return NextResponse.json({ error: "config" }, { status: 503 });
+  return NextResponse.json({ ok: true, sentAt });
+}
+
+/**
  * New tenant: creates the company, its first user (level ADMIN) and the registration invite, then
  * emails the invite. The new admin then invites their own colleagues from the user list.
  */
@@ -83,7 +119,8 @@ export async function POST(request: NextRequest) {
   const auth = await staffOnly();
   if (auth instanceof NextResponse) return auth;
 
-  const body = (await request.json().catch(() => ({}))) as { name?: string; firstName?: string; lastName?: string; email?: string };
+  const body = (await request.json().catch(() => ({}))) as { name?: string; firstName?: string; lastName?: string; email?: string; invite?: { tenant?: string; email?: string } };
+  if (body.invite) return sendTenantInvite(request, auth.email, String(body.invite.tenant ?? ""), String(body.invite.email ?? "").trim().toLowerCase());
   const name = String(body.name ?? "").trim();
   const firstName = String(body.firstName ?? "").trim();
   const lastName = String(body.lastName ?? "").trim();

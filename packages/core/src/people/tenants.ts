@@ -35,4 +35,6 @@ export const TENANT_ERRORS: Record<string, string> = {
   taken: "Questa email è già usata da un'altra azienda.",
   missing: "Azienda non trovata.",
   send: "Azienda creata, ma l'email di invito non è partita: reinviala dalla Lista Utenti.",
+  send_failed: "L'email di invito non è partita: riprova.",
+  registered: "Questo utente si è già registrato.",
 };

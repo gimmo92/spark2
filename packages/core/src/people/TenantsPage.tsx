@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRightLeft, Building2, Check, ListChecks, LogIn, Plus, Users } from "lucide-react";
+import { ArrowRightLeft, Building2, Check, ListChecks, Loader2, LogIn, Plus, Send, Users } from "lucide-react";
 import { Badge, Field, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
 import { FeatureToggles, type Feature } from "../spark/FeatureToggles";
 import { localeTag, tr } from "../i18n/i18n";
@@ -291,6 +291,24 @@ function TenantUsersModal({ tenant, onClose }: { tenant: TenantDTO; onClose: () 
     };
   }, [tenant.id]);
   const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(localeTag()) : "");
+  const [sending, setSending] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const invite = async (u: TenantUserDTO) => {
+    setSending(u.email);
+    setSent(null);
+    setError(null);
+    const r = await fetch("/api/tenants", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invite: { tenant: tenant.id, email: u.email } }),
+    }).catch(() => null);
+    const body = (await r?.json().catch(() => ({}))) as { sentAt?: string; error?: string };
+    setSending(null);
+    if (r?.ok && body.sentAt) {
+      setUsers((list) => list?.map((x) => (x.email === u.email ? { ...x, account: "invitato", invitedAt: body.sentAt } : x)) ?? list);
+      setSent(u.email);
+    } else setError(TENANT_ERRORS[body?.error ?? "config"] ?? TENANT_ERRORS.config);
+  };
 
   return (
     <Modal title={tr("Utenti di {0}", [tenant.name])} onClose={onClose} width="max-w-3xl">
@@ -306,6 +324,7 @@ function TenantUsersModal({ tenant, onClose }: { tenant: TenantDTO; onClose: () 
                 <th className="px-3 py-2">{tr("Livello")}</th>
                 <th className="px-3 py-2">{tr("Account")}</th>
                 <th className="px-3 py-2">{tr("Termini")}</th>
+                <th className="py-2 pl-3" />
               </tr>
             </thead>
             <tbody>
@@ -323,6 +342,25 @@ function TenantUsersModal({ tenant, onClose }: { tenant: TenantDTO; onClose: () 
                     )}
                   </td>
                   <td className="px-3 py-2 text-[12.5px] text-muted">{u.terms ? tr("Accettati ({0})", [u.terms]) : "—"}</td>
+                  <td className="py-2 pl-3 text-right">
+                    {u.account !== "registrato" && u.active && (
+                      sent === u.email ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 text-[12px] font-semibold text-emerald-700">
+                          <Check className="h-3.5 w-3.5" /> {tr("Inviato")}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={sending !== null}
+                          onClick={() => void invite(u)}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-50"
+                        >
+                          {sending === u.email ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                          {tr(u.account === "invitato" ? "Reinvia invito" : "Invia invito")}
+                        </button>
+                      )
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
