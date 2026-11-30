@@ -4,13 +4,13 @@
  * the version accepted is stored on each account and in `app_data` `_legal`.
  * Draft written by the team: to be reviewed by a lawyer.
  */
-export const LEGAL_VERSION = "2026-11-29";
+export const LEGAL_VERSION = "2026-01-01";
 
-/** The provider (Spark): fill in before inviting companies. */
+/** The provider of Spark. */
 export const PROVIDER = {
-  name: "[RAGIONE SOCIALE]",
-  vat: "[P.IVA]",
-  address: "[SEDE LEGALE]",
+  name: "Peoplefirst S.r.l.",
+  vat: "03981510120",
+  address: "Via Bertolotti 1, 21023 Besozzo (VA)",
   email: "info@tryspark.it",
 };
 
@@ -54,7 +54,7 @@ export const TERMS: LegalDocument = {
       title: "5. Benchmark e dati aggregati",
       paragraphs: [
         "Il Cliente autorizza Spark ad aggregare e anonimizzare i dati caricati per costruire statistiche e benchmark di mercato (ad esempio intervalli retributivi per ruolo, livello, settore e area geografica) da offrire a tutti gli utenti dei propri servizi.",
-        "I dati aggregati non contengono nomi né informazioni riferibili a una persona o al Cliente: un valore viene mostrato solo se calcolato sui dati di almeno 5 aziende diverse. I dati così anonimizzati non sono più dati personali e restano utilizzabili da Spark anche dopo la fine del servizio.",
+        "I dati aggregati non contengono nomi né informazioni riferibili a una persona o al Cliente. I dati così anonimizzati non sono più dati personali e restano utilizzabili da Spark anche dopo la fine del servizio.",
       ],
     },
     {

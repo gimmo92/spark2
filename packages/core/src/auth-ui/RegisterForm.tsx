@@ -54,10 +54,11 @@ function RegisterSteps({ terms }: { terms?: RegisterTerms }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, code, password, ...(terms && accepted && { terms: terms.version }) }),
     });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; message?: string };
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; session?: boolean; error?: string; message?: string };
     setBusy(false);
     if (!res.ok || !data.ok) return setError(tr(ERRORS[data.error ?? ""] ?? data.message ?? "Registrazione non riuscita. Riprova."));
-    router.replace("/login?registered=1");
+    // logged in by the server: straight to the app (the app layout mounts fresh and loads the viewer)
+    router.replace(data.session ? "/" : "/login?registered=1");
   };
 
   return (

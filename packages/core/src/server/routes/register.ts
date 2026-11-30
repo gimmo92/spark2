@@ -1,4 +1,7 @@
+import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { TWOFA_COOKIE, TWOFA_TTL_S, authSecretConfigured, cookieOptions, signToken } from "../../auth/twofa";
+import { getSupabaseServer } from "../../supabase/server";
 import { SPARK_ACCESS_FLAG } from "../../auth/access";
 import { adminConfigured, getSupabaseAdmin } from "../../supabase/admin";
 
@@ -80,5 +83,23 @@ async function register(request: NextRequest, termsVersion: string | undefined) 
     });
     if (logError) console.error("terms acceptance not logged", logError.code);
   }
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, session: await openSession(email, password, created.user.id) });
+}
+
+/**
+ * Logs the new user straight in: the registration code reached their mailbox, so it already proves the
+ * email (the second factor of a normal login). Session cookies + `spark_2fa`; false = go through login.
+ */
+async function openSession(email: string, password: string, uid: string) {
+  if (!authSecretConfigured()) return false;
+  try {
+    const supabase = await getSupabaseServer(); // writes the session cookies on success
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error || data.user?.id !== uid) return false;
+    (await cookies()).set(TWOFA_COOKIE, await signToken({ sub: uid }, TWOFA_TTL_S), cookieOptions(TWOFA_TTL_S));
+    return true;
+  } catch (e) {
+    console.error("auto login after registration failed", e);
+    return false;
+  }
 }
