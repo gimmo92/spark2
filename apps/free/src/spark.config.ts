@@ -15,6 +15,8 @@ export default defineConfig({
   multiTenant: true,
   // no "working on company X" bar: staff switch company from the Spark panel
   tenantBar: false,
+  // welcome wizard for a new company's admin: sector, activity, size, headquarters, contracts (AI analyses, benchmarks)
+  onboarding: true,
   home: "/trasparenza",
   messages: { en: EN },
   // the rest of Spark is shown locked: what a company gets when it moves to a paid plan

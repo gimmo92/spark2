@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { useData, useOrg, useSettings } from "@spark/core";
-import { DEFAULT_SCOPE, benchmarkKey, cleanScope, effectiveSector, uncovered, type BenchmarkDoc, type BenchmarkScope, type BenchmarkStats } from "../lib/benchmark";
+import { benchmarkKey, cleanScope, profileScope, effectiveSector, uncovered, type BenchmarkDoc, type BenchmarkScope, type BenchmarkStats } from "../lib/benchmark";
 import type { Employee } from "../lib/models/Employee";
 import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks } from "../store";
@@ -26,9 +26,10 @@ const runKey = (analysisId: string, scope: BenchmarkScope) => `${analysisId}|${J
 export function useBenchmarkRunner() {
   const { get, sectorOf, add } = useBenchmarks();
   const email = useData().viewer?.email;
-  const { sector: companySector } = useOrg();
-  const [stored] = useSettings<BenchmarkScope>("benchmark", DEFAULT_SCOPE);
-  const defaultScope = cleanScope(stored);
+  const { sector: companySector, profile } = useOrg();
+  // the company's saved default scope, else the one from its profile (region, size)
+  const [stored] = useSettings<Partial<BenchmarkScope>>("benchmark", {});
+  const defaultScope = stored.area ? cleanScope(stored) : profileScope(profile);
   const busy = useSyncExternalStore(subscribe, snapshot, () => "");
 
   const run = useCallback(

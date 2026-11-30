@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
 import { GhostButton, Modal, PrimaryButton, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
-import { DEFAULT_SCOPE, QUALIFICATIONS, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
+import { QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { eur, gap, num } from "./format";
 
@@ -93,7 +93,7 @@ export function BenchmarkSearchModal({
 }) {
   const org = useOrg();
   const [form, setForm] = useState<Form>({ role: "", level: "", ccnl: "", qualification: "", sector: "", pay: "", variable: "", people: "" });
-  const [scope, setScope] = useState<BenchmarkScope>(DEFAULT_SCOPE);
+  const [scope, setScope] = useState<BenchmarkScope>(() => profileScope(org.profile));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BenchmarkSearch | null>(null);

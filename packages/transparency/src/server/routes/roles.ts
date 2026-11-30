@@ -33,7 +33,7 @@ const Answer = z.object({
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
 
-async function weigh(client: ReturnType<typeof claude>, roles: RoleInput[], offset: number) {
+async function weigh(client: ReturnType<typeof claude>, roles: RoleInput[], offset: number, company?: string) {
   const list = roles.map((r, i) => ({
     index: offset + i,
     ruolo: r.role,
@@ -52,7 +52,7 @@ async function weigh(client: ReturnType<typeof claude>, roles: RoleInput[], offs
     fallbacks: "default",
     output_config: { effort: "medium", format: betaZodOutputFormat(Answer) },
     system: SYSTEM,
-    messages: [{ role: "user", content: `Ruoli da valutare (JSON):\n${JSON.stringify(list)}` }],
+    messages: [{ role: "user", content: `${company ? `Azienda: ${company}\n\n` : ""}Ruoli da valutare (JSON):\n${JSON.stringify(list)}` }],
   });
   if (message.stop_reason === "refusal" || !message.parsed_output) throw new Error(`no_output:${message.stop_reason}`);
   return message.parsed_output.roles;
@@ -71,7 +71,9 @@ export function createRoleWeightsRoute(config: CallerConfig) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     if (!aiConfigured()) return NextResponse.json({ error: "ai_config" }, { status: 503 });
 
-    const body = (await request.json().catch(() => null)) as { roles?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { roles?: unknown; company?: unknown } | null;
+    // the company's profile (sector, activity, size, contracts): no names, no pay
+    const company = text(body?.company, 600);
     if (!Array.isArray(body?.roles) || !body.roles.length || body.roles.length > MAX_ROLES) return NextResponse.json({ error: "body" }, { status: 400 });
     const roles: RoleInput[] = [];
     for (const raw of body.roles as Record<string, unknown>[]) {
@@ -93,7 +95,7 @@ export function createRoleWeightsRoute(config: CallerConfig) {
     const batches: RoleInput[][] = [];
     for (let i = 0; i < roles.length; i += BATCH) batches.push(roles.slice(i, i + BATCH));
     try {
-      const answers = (await Promise.all(batches.map((b, i) => weigh(client, b, i * BATCH)))).flat();
+      const answers = (await Promise.all(batches.map((b, i) => weigh(client, b, i * BATCH, company)))).flat();
       const out: { role: string; scores: RoleScores; rationale: string }[] = [];
       for (const a of answers) {
         const r = roles[a.index];

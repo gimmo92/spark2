@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { CheckCheck, FileText, Loader2, RotateCcw, Sparkles } from "lucide-react";
-import { Badge, GhostButton, PrimaryButton, Tooltip, inputCls, tr, useData } from "@spark/core";
+import { Badge, GhostButton, PrimaryButton, Tooltip, companyContext, inputCls, tr, useData, useOrg } from "@spark/core";
 import type { ComparisonRow } from "../lib/analysis/GapGroupAnalyzer";
 import type { Employee } from "../lib/models/Employee";
 import {
@@ -138,6 +138,10 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
   const email = useData().viewer?.email;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
+  // the company's profile (welcome wizard) tailors the AI proposals
+  const org = useOrg();
+  // (apps with the welcome wizard only: elsewhere the profile is empty and nothing is sent)
+  const company = Object.keys(org.profile).length ? companyContext(org.sector, org.profile) : undefined;
 
   const save = (role: string, scores: RoleScores, patch: Partial<RoleWeightDoc>) =>
     ({ id: roleId(role), role, scores, source: "manuale", confirmed: true, updatedAt: new Date().toISOString(), updatedBy: email, ...patch }) as RoleWeightDoc;
@@ -156,7 +160,7 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
     const r = await fetch("/api/transparency/role-profiles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ roles: todo.map(({ role, level, ccnl, qualification, description }) => ({ role, level, ccnl, qualification, description })) }),
+      body: JSON.stringify({ company, roles: todo.map(({ role, level, ccnl, qualification, description }) => ({ role, level, ccnl, qualification, description })) }),
     }).catch(() => null);
     const body = (await r?.json().catch(() => ({}))) as { roles?: { role: string; description: string; skills: string[] }[]; error?: string };
     setEnriching(false);
@@ -179,6 +183,7 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
       headers: { "Content-Type": "application/json" },
       // the role profile (job description, required skills) makes the weighting more accurate
       body: JSON.stringify({
+        company,
         roles: todo.map(({ role, n, level, ccnl, qualification, description }) => {
           const p = profiles.get(role);
           return { role, n, level, ccnl, qualification, description: p?.description || description, skills: p?.skills };

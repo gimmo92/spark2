@@ -11,6 +11,7 @@ import { RouteGuard } from "../access/navAccess";
 import { tr } from "../i18n/i18n";
 import { TenantBar, TenantPicker } from "../people/TenantsPage";
 import { SparkPanel } from "../spark/SparkPanel";
+import { CompanyOnboarding } from "../people/CompanyProfile";
 
 function Toasts() {
   const { toasts } = useCore();
@@ -128,6 +129,7 @@ export function AppShell({ config, children }: { config: SparkConfig; children: 
           </main>
         </div>
       </div>
+      {config.onboarding && <CompanyOnboarding />}
       <Toasts />
     </SparkProvider>
   );

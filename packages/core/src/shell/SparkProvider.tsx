@@ -1,5 +1,6 @@
 "use client";
 
+import type { CompanyProfileData } from "../people/companyProfileData";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { applyModules, buOfTeam, collectionsOf, type OrgConfig, type SparkConfig } from "../config";
 import { DataProvider, useCollection, useData, useSettings } from "../data/DataProvider";
@@ -146,9 +147,12 @@ export interface OrgSettings {
   businessUnits?: OrgConfig["businessUnits"];
   /** Sector of the company (La mia azienda → Modifica azienda), used e.g. by market benchmarks. */
   sector?: string;
+  /** Activity, size, headquarters, contracts (welcome wizard / Modifica azienda). */
+  profile?: CompanyProfileData;
 }
 
 const NO_BUS: NonNullable<OrgConfig["businessUnits"]> = [];
+const NO_PROFILE: CompanyProfileData = {};
 
 /** Organisation data from the client config and the in-app settings, plus helpers. */
 export function useOrg(): OrgConfig & {
@@ -164,6 +168,10 @@ export function useOrg(): OrgConfig & {
   /** Sector of the company ("" = not set). */
   sector: string;
   setSector: (sector: string) => void;
+  /** Company profile ({} = not given yet). */
+  profile: CompanyProfileData;
+  /** Saves the profile (and the sector, when given). */
+  setProfile: (profile: CompanyProfileData, sector?: string) => void;
 } {
   const { org } = useCoreCtx().config;
   const [stored, patch] = useSettings<OrgSettings>("org", {});
@@ -185,8 +193,10 @@ export function useOrg(): OrgConfig & {
       setBusinessUnits: (list: NonNullable<OrgConfig["businessUnits"]>) => patch({ businessUnits: list }),
       sector: stored.sector ?? "",
       setSector: (sector: string) => patch({ sector }),
+      profile: stored.profile ?? NO_PROFILE,
+      setProfile: (profile: CompanyProfileData, sector?: string) => patch({ profile, ...(sector !== undefined && { sector }) }),
     }),
-    [org, companies, teams, businessUnits, stored.sector, patch],
+    [org, companies, teams, businessUnits, stored.sector, stored.profile, patch],
   );
 }
 

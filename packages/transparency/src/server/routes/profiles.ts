@@ -20,7 +20,7 @@ const Answer = z.object({
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
 type Input = { role: string; level?: string; ccnl?: string; qualification?: string; description?: string };
 
-async function enrich(client: ReturnType<typeof claude>, roles: Input[], offset: number) {
+async function enrich(client: ReturnType<typeof claude>, roles: Input[], offset: number, company?: string) {
   const list = roles.map((r, i) => ({
     index: offset + i,
     ruolo: r.role,
@@ -36,7 +36,7 @@ async function enrich(client: ReturnType<typeof claude>, roles: Input[], offset:
     fallbacks: "default",
     output_config: { effort: "low", format: betaZodOutputFormat(Answer) },
     system: SYSTEM,
-    messages: [{ role: "user", content: `Ruoli (JSON):\n${JSON.stringify(list)}` }],
+    messages: [{ role: "user", content: `${company ? `Azienda: ${company}\n\n` : ""}Ruoli (JSON):\n${JSON.stringify(list)}` }],
   });
   if (message.stop_reason === "refusal" || !message.parsed_output) throw new Error(`no_output:${message.stop_reason}`);
   return message.parsed_output.roles;
@@ -55,7 +55,9 @@ export function createRoleProfilesRoute(config: CallerConfig) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     if (!aiConfigured()) return NextResponse.json({ error: "ai_config" }, { status: 503 });
 
-    const body = (await request.json().catch(() => null)) as { roles?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { roles?: unknown; company?: unknown } | null;
+    // the company's profile (sector, activity, size, contracts): no names, no pay
+    const company = text(body?.company, 600);
     if (!Array.isArray(body?.roles) || !body.roles.length || body.roles.length > MAX_ROLES) return NextResponse.json({ error: "body" }, { status: 400 });
     const roles: Input[] = [];
     for (const raw of body.roles as Record<string, unknown>[]) {
@@ -69,7 +71,7 @@ export function createRoleProfilesRoute(config: CallerConfig) {
     const batches: Input[][] = [];
     for (let i = 0; i < roles.length; i += BATCH) batches.push(roles.slice(i, i + BATCH));
     try {
-      const answers = (await Promise.all(batches.map((b, i) => enrich(client, b, i * BATCH)))).flat();
+      const answers = (await Promise.all(batches.map((b, i) => enrich(client, b, i * BATCH, company)))).flat();
       const out: { role: string; description: string; skills: string[] }[] = [];
       for (const a of answers) {
         const r = roles[a.index];

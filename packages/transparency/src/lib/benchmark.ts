@@ -1,4 +1,4 @@
-import type { Doc } from "@spark/core";
+import { REGIONS, type CompanyProfileData, type Doc } from "@spark/core";
 
 /** Estimated market range of a role, annual gross EUR, full time. */
 export interface BenchmarkStats {
@@ -19,10 +19,7 @@ export const AREAS = [
 ] as const;
 export type Area = (typeof AREAS)[number]["id"];
 
-export const REGIONS = [
-  "Abruzzo", "Basilicata", "Calabria", "Campania", "Emilia-Romagna", "Friuli-Venezia Giulia", "Lazio", "Liguria", "Lombardia", "Marche",
-  "Molise", "Piemonte", "Puglia", "Sardegna", "Sicilia", "Toscana", "Trentino-Alto Adige", "Umbria", "Valle d'Aosta", "Veneto",
-];
+export { REGIONS };
 
 export const SIZES = [
   { id: "", label: "Qualsiasi dimensione" },
@@ -53,6 +50,20 @@ export interface BenchmarkScope {
 }
 
 export const DEFAULT_SCOPE: BenchmarkScope = { area: "italia", size: "", seniority: "auto" };
+
+/**
+ * Default scope of a company from its profile (welcome wizard / Modifica azienda): its region and
+ * city, its size (large companies: any size, no market data for them yet).
+ */
+export function profileScope(p: CompanyProfileData | undefined): BenchmarkScope {
+  return cleanScope({
+    area: p?.region ? "regione" : "italia",
+    region: p?.region,
+    city: p?.city,
+    size: p?.size === "grande" ? "" : (p?.size ?? ""),
+    seniority: "auto",
+  });
+}
 
 const label = <T extends { id: string; label: string }>(list: readonly T[], id: string) => list.find((x) => x.id === id)?.label ?? id;
 

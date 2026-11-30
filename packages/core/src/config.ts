@@ -121,6 +121,11 @@ export interface SparkConfig {
   tenantModules?: string[];
   /** Multi-tenant apps: the "Stai lavorando su X · Cambia azienda" bar shown to staff above every page (default true). */
   tenantBar?: boolean;
+  /**
+   * Welcome wizard for the company's admins on first access (sector, activity, size, headquarters,
+   * contracts), used to tailor AI analyses and benchmarks (default false; on in `apps/free`).
+   */
+  onboarding?: boolean;
   /** Tooltip of the `locked` menu entries (default "Non incluso nel tuo piano"). Italian, translated with tr(). */
   lockedHint?: string;
   /** localStorage key prefix for the browser-only fallback. */
