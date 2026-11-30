@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Globe, Loader2, Plus } from "lucide-react";
 import { useAccess } from "../access/useAccess";
 import { useCore, useOrg } from "../shell/SparkProvider";
 import { Field, GhostButton, Modal, PrimaryButton, inputCls } from "../ui/ui";
@@ -246,6 +246,35 @@ export function CompanyOnboarding() {
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const show = hydrated && !!viewer && !viewer.staff && allowed("companies.manage") && !profile.completedAt && !later;
+  // prefill from the company's website (domain of the admin's email), only what is still empty
+  const [lookup, setLookup] = useState<{ status: "idle" | "loading" | "done"; domain?: string }>({ status: "idle" });
+  const empty = !sector && !profile.activity;
+  useEffect(() => {
+    if (!show || !empty || lookup.status !== "idle") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one lookup when the wizard opens
+    setLookup({ status: "loading" });
+    fetch("/api/company-lookup", { method: "POST" })
+      .then(async (r) => {
+        const body = (await r.json().catch(() => ({}))) as { found?: boolean; domain?: string; sector?: string; profile?: CompanyProfileData };
+        if (r.ok && body.found) {
+          setDraft((prev) => {
+            const cur = prev ?? { sector, ...profile };
+            const p = body.profile ?? {};
+            return {
+              ...cur,
+              sector: cur.sector || body.sector || "",
+              activity: cur.activity || p.activity,
+              employees: cur.employees ?? p.employees,
+              size: cur.size || p.size,
+              region: cur.region || p.region,
+              city: cur.city || p.city,
+            };
+          });
+          setLookup({ status: "done", domain: body.domain });
+        } else setLookup({ status: "done" });
+      })
+      .catch(() => setLookup({ status: "done" }));
+  }, [show, empty, lookup.status, sector, profile]);
   if (!show) return null;
 
   const d = draft ?? { sector, ...profile };
@@ -287,6 +316,16 @@ export function CompanyOnboarding() {
       }
     >
       <p className="mb-3 text-[13.5px] font-semibold">{tr(s.title)}</p>
+      {lookup.status === "loading" && (
+        <p className="mb-3 flex items-center gap-2 rounded-lg bg-canvas px-3 py-2 text-[12.5px] text-muted">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {tr("Cerco informazioni sulla tua azienda dal sito web…")}
+        </p>
+      )}
+      {lookup.domain && step < 2 && (
+        <p className="mb-3 flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-[12.5px] text-brand">
+          <Globe className="h-3.5 w-3.5 shrink-0" /> {tr("Precompilato da {0}: controlla e correggi se serve.", [lookup.domain])}
+        </p>
+      )}
       {s.body}
       {step === 0 && <p className="mt-3 text-[12px] text-muted">{tr("Servono a personalizzare le analisi AI e i benchmark di mercato. Puoi cambiarli quando vuoi in La mia azienda.")}</p>}
     </Modal>

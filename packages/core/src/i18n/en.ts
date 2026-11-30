@@ -545,4 +545,6 @@ export const EN: Record<string, string> = {
   "Turismo e ristorazione": "Tourism and hospitality",
   "Istruzione e formazione": "Education and training",
   "Non profit": "Non-profit",
+  "Cerco informazioni sulla tua azienda dal sito web…": "Looking up your company on its website…",
+  "Precompilato da {0}: controlla e correggi se serve.": "Prefilled from {0}: check and correct if needed.",
 };
