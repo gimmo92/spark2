@@ -55,9 +55,9 @@ export async function sendInviteEmail({ to, name, code, link }: { to: string; na
     to,
     name,
     subject: "Il tuo invito a Spark",
-    text: `${hello}\n\nsei stato invitato su Spark, la piattaforma per obiettivi e MBO.\n\nIl tuo codice di registrazione è: ${code}\n\nCompleta la registrazione e scegli la tua password qui:\n${link}\n\nSe non ti aspettavi questo invito, ignora questa email.`,
+    text: `${hello}\n\nsei stato invitato su Spark, la piattaforma che riunisce retribuzioni, trasparenza salariale, obiettivi e performance delle persone.\n\nIl tuo codice di registrazione è: ${code}\n\nCompleta la registrazione e scegli la tua password qui:\n${link}\n\nSe non ti aspettavi questo invito, ignora questa email.`,
     blocks: [
-      { p: `${hello}\nsei stato invitato su Spark, la piattaforma per obiettivi e MBO.` },
+      { p: `${hello}\nsei stato invitato su Spark, la piattaforma che riunisce retribuzioni, trasparenza salariale, obiettivi e performance delle persone.` },
       { label: "Il tuo codice di registrazione", code },
       { button: "Completa la registrazione", href: link },
       { note: "Se non ti aspettavi questo invito, ignora questa email." },
