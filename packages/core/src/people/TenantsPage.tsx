@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRightLeft, Building2, Check, ListChecks, LogIn, Plus } from "lucide-react";
+import { ArrowRightLeft, Building2, Check, ListChecks, LogIn, Plus, Users } from "lucide-react";
 import { Badge, Field, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
 import { FeatureToggles, type Feature } from "../spark/FeatureToggles";
 import { localeTag, tr } from "../i18n/i18n";
-import { TENANT_ERRORS, type TenantDTO } from "./tenants";
+import { TENANT_ERRORS, type TenantDTO, type TenantUserDTO } from "./tenants";
 
 /** Work on another tenant (or go back to the list with ""): the whole app reloads on its data, on `next` (default home). */
 export async function switchTenant(id: string, next = "/") {
@@ -92,6 +92,7 @@ export function TenantsPage({
   onHidden: (tenant: string, hidden: string[]) => void;
 }) {
   const [entries, setEntries] = useState<TenantDTO | null>(null);
+  const [people, setPeople] = useState<TenantDTO | null>(null);
   const [tenants, setTenants] = useState<TenantDTO[] | null>(null);
   const [current, setCurrent] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -199,7 +200,17 @@ export function TenantsPage({
                     </div>
                   </td>
                   <td className="px-3 py-[9px] text-[12.5px] text-muted">{new Date(t.created_at).toLocaleDateString(localeTag())}</td>
-                  <td className="px-3 py-[9px] text-right text-[12.5px] font-semibold tabular-nums">{t.users}</td>
+                  <td className="px-3 py-[5px] text-right">
+                    <Tooltip label={tr("Utenti di {0}", [t.name])}>
+                      <button
+                        type="button"
+                        onClick={() => setPeople(t)}
+                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-semibold tabular-nums text-brand hover:bg-brand-soft"
+                      >
+                        <Users className="h-3.5 w-3.5" /> {t.users}
+                      </button>
+                    </Tooltip>
+                  </td>
                   <td className="px-3 py-[5px] pr-4 text-right">
                     <Tooltip label={tr("Voci di menu")}>
                       <button
@@ -244,6 +255,7 @@ export function TenantsPage({
           </div>
         </Modal>
       )}
+      {people && <TenantUsersModal tenant={people} onClose={() => setPeople(null)} />}
       {creating && (
         <NewTenantModal
           onClose={() => setCreating(false)}
@@ -255,6 +267,69 @@ export function TenantsPage({
         />
       )}
     </div>
+  );
+}
+
+const ACCOUNT_TONE = { registrato: "green", invitato: "amber", "senza invito": "grey" } as const;
+
+/** Users of one company (Spark panel): level, invite / registration state, terms accepted. */
+function TenantUsersModal({ tenant, onClose }: { tenant: TenantDTO; onClose: () => void }) {
+  const [users, setUsers] = useState<TenantUserDTO[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/tenants?users=${encodeURIComponent(tenant.id)}`, { cache: "no-store" })
+      .then(async (r) => {
+        const body = (await r.json().catch(() => ({}))) as { users?: TenantUserDTO[]; error?: string };
+        if (!alive) return;
+        if (r.ok && body.users) setUsers(body.users);
+        else setError(TENANT_ERRORS[body.error ?? "config"] ?? TENANT_ERRORS.config);
+      })
+      .catch(() => alive && setError(TENANT_ERRORS.config));
+    return () => {
+      alive = false;
+    };
+  }, [tenant.id]);
+  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(localeTag()) : "");
+
+  return (
+    <Modal title={tr("Utenti di {0}", [tenant.name])} onClose={onClose} width="max-w-3xl">
+      {error && <p className="text-[12.5px] font-semibold text-amber-900">{tr(error)}</p>}
+      {!users && !error && <p className="text-[12.5px] text-muted">{tr("Caricamento…")}</p>}
+      {users && users.length === 0 && <p className="text-[12.5px] text-muted">{tr("Nessun utente.")}</p>}
+      {users && users.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[620px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-line text-[11px] font-bold uppercase text-[#9aa2b1]">
+                <th className="py-2 pr-3">{tr("Nome")}</th>
+                <th className="px-3 py-2">{tr("Livello")}</th>
+                <th className="px-3 py-2">{tr("Account")}</th>
+                <th className="px-3 py-2">{tr("Termini")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.email} className="border-b border-line last:border-0">
+                  <td className="py-2 pr-3">
+                    <div className={`text-[13px] font-semibold ${u.active ? "" : "text-faint line-through"}`}>{u.name}</div>
+                    <div className="text-[12px] text-muted">{u.email}</div>
+                  </td>
+                  <td className="px-3 py-2 text-[12.5px]">{tr(u.level)}</td>
+                  <td className="px-3 py-2">
+                    <Badge tone={ACCOUNT_TONE[u.account]}>{tr(u.account === "registrato" ? "Registrato" : u.account === "invitato" ? "Invitato" : "Senza invito")}</Badge>
+                    {(u.registeredAt || u.invitedAt) && (
+                      <span className="ml-2 text-[12px] text-muted">{date(u.registeredAt ?? u.invitedAt)}</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-[12.5px] text-muted">{u.terms ? tr("Accettati ({0})", [u.terms]) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
   );
 }
 

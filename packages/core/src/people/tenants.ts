@@ -8,6 +8,21 @@ export interface TenantDTO {
   users: number;
 }
 
+/** A user of a tenant as listed in the Spark panel (`GET /api/tenants?users=<id>`). */
+export interface TenantUserDTO {
+  name: string;
+  email: string;
+  /** Access level name (built-in or the company's own). */
+  level: string;
+  active: boolean;
+  /** "registrato": account created; "invitato": invite sent, not registered yet; "senza invito". */
+  account: "registrato" | "invitato" | "senza invito";
+  invitedAt?: string;
+  registeredAt?: string;
+  /** Version of the terms accepted at registration, if any. */
+  terms?: string;
+}
+
 /** Messages for errors returned by /api/tenants. */
 export const TENANT_ERRORS: Record<string, string> = {
   config: "Aziende non disponibili: esegui su Supabase le migrazioni multi-tenant.",

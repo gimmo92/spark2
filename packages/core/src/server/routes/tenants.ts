@@ -7,7 +7,8 @@ import { cookieOptions } from "../../auth/twofa";
 import { sendInviteEmail, sendgridConfigured } from "../../email/sendgrid";
 import { ADMIN_LEVEL } from "../../access/permissions";
 import type { User } from "../../people/data";
-import type { TenantDTO } from "../../people/tenants";
+import type { AccessConfig } from "../../access/permissions";
+import type { TenantDTO, TenantUserDTO } from "../../people/tenants";
 import { getSupabaseAdmin } from "../../supabase/admin";
 
 /** Multi-tenant apps only: tenants are managed by Spark staff (SPARK_STAFF_EMAILS). */
@@ -22,11 +23,16 @@ const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 32) || "azienda";
 
-/** Every tenant with its number of users, and the one the staff member is working on. */
-export async function GET() {
+/**
+ * Every tenant with its number of users, and the one the staff member is working on.
+ * `?users=<tenant id>`: that tenant's users with their account state (invite, registration, terms).
+ */
+export async function GET(request: NextRequest) {
   const auth = await staffOnly();
   if (auth instanceof NextResponse) return auth;
   const db = getSupabaseAdmin();
+  const usersOf = request.nextUrl.searchParams.get("users");
+  if (usersOf) return tenantUsers(usersOf);
   const [{ data: tenants, error }, { data: users, error: e2 }] = await Promise.all([
     db.from("tenants").select("id, name, plan, created_at").order("created_at", { ascending: false }),
     db.from("app_data").select("tenant").eq("collection", "users").limit(100000),
@@ -36,6 +42,37 @@ export async function GET() {
   for (const u of users ?? []) count.set(u.tenant as string, (count.get(u.tenant as string) ?? 0) + 1);
   const list: TenantDTO[] = (tenants ?? []).map((t) => ({ ...(t as Omit<TenantDTO, "users">), users: count.get(t.id as string) ?? 0 }));
   return NextResponse.json({ tenants: list, current: (await cookies()).get(TENANT_COOKIE)?.value ?? "" });
+}
+
+async function tenantUsers(tenant: string) {
+  const db = getSupabaseAdmin();
+  const [users, access, invites, legal] = await Promise.all([
+    db.from("app_data").select("data").eq("tenant", tenant).eq("collection", "users").limit(10000),
+    db.from("app_data").select("data").eq("tenant", tenant).eq("collection", "settings").eq("id", "access").maybeSingle(),
+    db.from("registration_invites").select("email, sent_at, registered_at").eq("tenant", tenant),
+    db.from("app_data").select("data").eq("tenant", tenant).eq("collection", "_legal"),
+  ]);
+  if (users.error || invites.error) return NextResponse.json({ error: "config" }, { status: 503 });
+  const levels = new Map(((access.data?.data as AccessConfig | undefined)?.levels ?? []).map((l) => [l.id, l.name]));
+  const invite = new Map((invites.data ?? []).map((i) => [String(i.email).toLowerCase(), i]));
+  const terms = new Map((legal.data ?? []).map((r) => [String((r.data as { email?: string }).email ?? "").toLowerCase(), String((r.data as { version?: string }).version ?? "")]));
+  const list: TenantUserDTO[] = (users.data ?? []).map((r) => {
+    const u = r.data as User;
+    const email = (u.email ?? "").toLowerCase();
+    const inv = invite.get(email);
+    return {
+      name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || email,
+      email,
+      level: levels.get(u.level) ?? (u.level === ADMIN_LEVEL ? "Amministratore" : u.level === "MANAGER" ? "Manager" : u.level === "UTENTE" ? "Utente" : u.level),
+      active: u.status !== "disattivato",
+      account: inv?.registered_at ? "registrato" : inv ? "invitato" : "senza invito",
+      ...(inv?.sent_at && { invitedAt: inv.sent_at as string }),
+      ...(inv?.registered_at && { registeredAt: inv.registered_at as string }),
+      ...(terms.get(email) && { terms: terms.get(email) }),
+    };
+  });
+  list.sort((a, b) => a.name.localeCompare(b.name, "it"));
+  return NextResponse.json({ users: list });
 }
 
 /**

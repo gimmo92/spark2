@@ -488,4 +488,10 @@ export const EN: Record<string, string> = {
   "e": "and",
   "Condizioni del servizio": "Terms of service",
   "Accordo sul trattamento dei dati (DPA)": "Data processing agreement (DPA)",
+  "Utenti di {0}": "Users of {0}",
+  "Nessun utente.": "No users.",
+  "Senza invito": "Not invited",
+  "Accettati ({0})": "Accepted ({0})",
+  "Termini": "Terms",
+  "Account": "Account",
 };
