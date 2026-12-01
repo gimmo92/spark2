@@ -1,5 +1,6 @@
 import { INPS_BY_QUALIFICA, INPS_BY_SECTION, INPS_YEAR } from "./inpsData";
-import { SES_BY_SECTION, SES_BY_SIZE, SES_DISTRIBUTION, SES_OCCUPATIONS, SES_SECTIONS } from "./sesData";
+import { ISTAT_CONTRACT_INDEX, ISTAT_LAST_MONTH } from "./istatData";
+import { SES_BY_AGE, SES_BY_SECTION, SES_BY_SIZE, SES_BY_TENURE, SES_DISTRIBUTION, SES_OCCUPATIONS, SES_SECTIONS } from "./sesData";
 import { AREAS, type BenchmarkScope } from "./benchmark";
 
 /** Regions of each macro-area (INPS / ISTAT split). */
@@ -99,10 +100,12 @@ export function sesReference() {
   const lines = Object.entries(SES_OCCUPATIONS).map(([id, name]) => {
     const [d1, med, d9] = SES_DISTRIBUTION[id] ?? [];
     const [small, mid, large] = SES_BY_SIZE[id] ?? [];
+    const [young, middle, older, everyAge] = SES_BY_AGE[id] ?? [];
     const sectors = SES_BY_SECTION[id] ?? {};
     const all = sectors["*"];
     const parts = [
       d1 && med && d9 ? `distribuzione: 1° decile ${times(d1 / med)}, 9° decile ${times(d9 / med)} la mediana` : "",
+      young && middle && older && everyAge ? `età rispetto alla media: sotto i 30 ${times(young / everyAge)}, 30–49 ${times(middle / everyAge)}, 50 e oltre ${times(older / everyAge)}` : "",
       small && (mid || large)
         ? `dimensione rispetto a 10–49 dipendenti: ${[mid && `50–249 ${pct(mid / small)}`, large && `250–499 ${pct(large / small)}`].filter(Boolean).join(", ")}`
         : "",
@@ -115,10 +118,21 @@ export function sesReference() {
     ].filter(Boolean);
     return `- ${name}: ${parts.join("; ")}`;
   });
+  const tenureLabels = ["meno di 1 anno", "1–5 anni", "6–9", "10–14", "15–19", "20–29", "30 e oltre"];
+  const tenureAll = SES_BY_TENURE[7];
+  const tenure = tenureAll
+    ? `Anzianità nell'azienda (tutte le professioni, 2022), rispetto alla media: ${SES_BY_TENURE.slice(0, 7)
+        .map((v, i) => (v ? `${tenureLabels[i]} ${times(v / tenureAll)}` : ""))
+        .filter(Boolean)
+        .join(", ")}.`
+    : "";
   return [
-    "Struttura delle retribuzioni Eurostat (indagine SES, Italia; distribuzione 2018 a tempo pieno, dimensione e settore 2022), per gruppo professionale: scegli il gruppo del ruolo.",
+    "Struttura delle retribuzioni Eurostat (indagine SES, Italia; distribuzione 2018 a tempo pieno, età, dimensione e settore 2022), per gruppo professionale: scegli il gruppo del ruolo.",
     ...lines,
-  ].join("\n");
+    tenure,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** Short names of the ISCO groups, for the UI. */
@@ -147,4 +161,23 @@ export function sesAverage(isco: string | undefined, section: string | undefined
   const bySize = sizeIndex != null ? SES_BY_SIZE[isco]?.[sizeIndex] : undefined;
   if (bySize) return { group, context: ["10–49 dipendenti", "50–249 dipendenti", "250–499 dipendenti"][sizeIndex!]!, value: bySize, year: 2022 };
   return bySection["*"] ? { group, context: "Tutti i settori", value: bySection["*"], year: 2022 } : undefined;
+}
+
+/**
+ * Contractual pay growth from ISTAT (index per employee, executives excluded) from the 2025 average
+ * to the latest month, overall and per contract group, as text for the benchmark prompt: brings the
+ * 2025 INPS levels up to date with the role's contract.
+ */
+export function istatReference() {
+  const [y, m] = ISTAT_LAST_MONTH.split("-");
+  const growth = (v: [string, number, number]) => pct(v[2] / v[1]);
+  const all = ISTAT_CONTRACT_INDEX.Z2520;
+  const groups = Object.entries(ISTAT_CONTRACT_INDEX)
+    .filter(([id]) => id !== "Z2520")
+    .map(([, v]) => `${v[0]} ${growth(v)}`)
+    .join(", ");
+  return [
+    `Aggiornamento a oggi (ISTAT, retribuzioni contrattuali per dipendente esclusi i dirigenti, dalla media 2025 a ${m}/${y}): settore privato ${all ? growth(all) : "n.d."}.`,
+    `Per contratto: ${groups}. Porta i livelli 2025 a oggi con l'aumento del contratto del ruolo (o del settore privato se il contratto non è indicato); 0% = contratto non ancora rinnovato.`,
+  ].join("\n");
 }

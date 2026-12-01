@@ -211,3 +211,21 @@ export const SES_BY_SECTION: Record<string, Record<string, number>> = {
     "*": 25128,
   },
 };
+
+/** 2022 mean by age (companies with 10+ employees): [under 30, 30-49, 50 and over, every age]. */
+export const SES_BY_AGE: Record<string, (number | null)[]> = {
+  OC1: [36063, 107117, 149402, 129937],
+  OC2: [30003, 42731, 49228, 44773],
+  OC3: [30974, 40902, 48537, 42419],
+  OC4: [26192, 33237, 38268, 34349],
+  OC5: [24691, 27921, 29478, 27782],
+  OC7: [25338, 30518, 31948, 30259],
+  OC8: [28044, 31433, 32703, 31577],
+  OC9: [23768, 25446, 25225, 25128],
+};
+
+/**
+ * 2022 mean by length of service with the company, every occupation and sector (10+ employees):
+ * [under 1 year, 1-5, 6-9, 10-14, 15-19, 20-29, 30 and over, every length].
+ */
+export const SES_BY_TENURE: (number | null)[] = [27866, 32029, 35960, 39722, 41526, 44617, 49737, 36715];
