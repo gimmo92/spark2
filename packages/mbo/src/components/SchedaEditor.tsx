@@ -747,59 +747,28 @@ function ItemBase({ def, item, onLocal }: { def: ObjectiveDef; item: SchedaItem;
   return (
     <BaseInput
       def={def}
-      shared
       value={shared.lastYear ?? (item.base != null && item.base > 0 ? item.base : undefined)}
       onChange={(lastYear) => updateObjective(shared.id, { lastYear: lastYear != null && lastYear > 0 ? lastYear : undefined })}
     />
   );
 }
 
-/** Last year's actual of an objective, with the target it gives; labelled optional only when the levels don't use it. */
-export function BaseInput({
-  def,
-  value,
-  onChange,
-  catalog = false,
-  shared = false,
-}: {
-  def: ObjectiveDef;
-  value?: number;
-  onChange: (v: number | undefined) => void;
-  /** On the objective itself (catalog): the value every scheda uses. */
-  catalog?: boolean;
-  /** In a scheda, the objective's value: editing it changes every scheda that uses the objective. */
-  shared?: boolean;
-}) {
-  const r = def.relative;
-  const used = !!r && typeOf(def) === "quantitativo" && needsBase(r);
-  const effective = value != null && value > 0 ? value : undefined;
-  const target = effective != null && r && used && (r.targetOf ?? "base") === "base" ? (effective * r.target) / 100 : undefined;
+/** Last year's actual of an objective; labelled optional only when the levels don't use it. */
+export function BaseInput({ def, value, onChange }: { def: ObjectiveDef; value?: number; onChange: (v: number | undefined) => void }) {
+  const used = !!def.relative && typeOf(def) === "quantitativo" && needsBase(def.relative);
   return (
-    <div className="flex flex-wrap items-end gap-4">
-      <Block label={used ? tr("Actual anno precedente") : tr("Actual anno precedente (facoltativo)")}>
-        <span className="relative block w-[160px]">
-          <input
-            type="number"
-            min={0}
-            className={`${inputCls} ${def.unit ? "pr-10" : ""} text-right font-semibold tabular-nums`}
-            value={value ?? ""}
-            onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-          />
-          {def.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">{def.unit}</span>}
-        </span>
-      </Block>
-      <p className="pb-2 text-[11.5px] text-muted">
-        {(catalog || shared) && effective == null
-          ? tr("Vale per tutte le schede che usano questo obiettivo.")
-          : !used
-          ? (catalog || shared ? tr("Vale per tutte le schede che usano questo obiettivo.") + " " : "") +
-            tr("Solo di riferimento: i livelli di questo obiettivo non lo usano.")
-          : target != null
-            ? (catalog || shared ? tr("Vale per tutte le schede che usano questo obiettivo.") + " " : "") +
-              tr("Target {0} ({1}% dell'anno precedente): i livelli si calcolano da qui.", [formatValue(def, Math.round(target * 100) / 100), def.relative?.target])
-            : tr("I livelli sono in % dell'actual dell'anno precedente: inseriscilo per calcolarli.")}
-      </p>
-    </div>
+    <Block label={used ? tr("Actual anno precedente") : tr("Actual anno precedente (facoltativo)")}>
+      <span className="relative block w-[160px]">
+        <input
+          type="number"
+          min={0}
+          className={`${inputCls} ${def.unit ? "pr-10" : ""} text-right font-semibold tabular-nums`}
+          value={value ?? ""}
+          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+        />
+        {def.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">{def.unit}</span>}
+      </span>
+    </Block>
   );
 }
 
@@ -1146,7 +1115,7 @@ export function CustomObjectiveEditor({
           )}
 
           {lastYearField && showBase(def, options.relativeLevels) && (
-            <BaseInput catalog def={def} value={def.lastYear} onChange={(lastYear) => onChange({ lastYear })} />
+            <BaseInput def={def} value={def.lastYear} onChange={(lastYear) => onChange({ lastYear })} />
           )}
           {type === "progetto" && <ActivitiesEditor def={def} onChange={onChange} />}
           {relative && <RelativeLevelsEditor value={scale} unit={def.unit} onChange={(r) => onChange(relativePatch(r))} extra={levelsExtra} />}
