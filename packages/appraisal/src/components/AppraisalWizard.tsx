@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import { GhostButton, Modal, MultiSelect, PrimaryButton, Switch, Tooltip, fullName, inputCls, tr, type User } from "@spark/core";
+import { GhostButton, Modal, MultiSelect, PrimaryButton, Switch, Tooltip, fullName, inputCls, tr, useCollection, useSparkConfig, type User } from "@spark/core";
 import {
   BEHAVIOUR_LIBRARY,
   DIRECTIONS,
@@ -23,9 +23,10 @@ import {
   type SectionKind,
 } from "../lib/appraisal";
 import { useAppraisal } from "../store";
+import type { LinkedSkill } from "../lib/skillLink";
 import { Block, DirectionPill } from "./ui";
 
-const STEPS = ["Titolo e descrizione", "Tipologia", "Utenti", "Comportamenti", "Sezioni aggiuntive", "Notifiche", "Riepilogo"];
+const STEPS = ["Titolo e descrizione", "Tipologia", "Utenti", "Competenze", "Sezioni aggiuntive", "Notifiche", "Riepilogo"];
 const KINDS: { value: SectionKind; label: string }[] = [
   { value: "text", label: "Testo libero" },
   { value: "yesno", label: "Sì / No + commento" },
@@ -50,6 +51,11 @@ function Wizard({ initial }: { initial?: Appraisal }) {
   const [step, setStep] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const set = (p: Partial<Appraisal>) => setA((x) => ({ ...x, ...p }));
+  // the skills of the Competenze library (module on) are what the appraisal rates
+  const { modules } = useSparkConfig();
+  const [library] = useCollection<LinkedSkill>("skills");
+  const skillsOn = modules.some((m) => m.id === "skills");
+  const fromSkill = (s: LinkedSkill) => ({ id: `bh-${s.id}`, skillId: s.id, name: s.name, description: s.description, weight: 1, levels: s.behaviours });
   const active = users.filter((u) => u.status === "attivo");
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
@@ -71,7 +77,7 @@ function Wizard({ initial }: { initial?: Appraisal }) {
   if (!a.directions.length) errors[1] = tr("Scegli almeno una tipologia");
   else if (a.weighted && !a.directions.some((d) => (a.directionWeights[d] ?? 0) > 0)) errors[1] = tr("Dai un peso ad almeno una tipologia");
   if (!a.evaluateeIds.length) errors[2] = tr("Seleziona le persone da valutare");
-  if (!a.behaviours.length || a.behaviours.some((b) => !b.name.trim())) errors[3] = tr("Aggiungi i comportamenti e dai un nome a ciascuno");
+  if (!a.behaviours.length || a.behaviours.some((b) => !b.name.trim())) errors[3] = tr("Aggiungi le competenze da valutare");
   if (a.sections.some((s) => !s.title.trim() || !s.directions.length)) errors[4] = tr("Ogni sezione ha un titolo e almeno una tipologia");
   const firstError = Object.keys(errors).map(Number)[0];
 
@@ -332,6 +338,51 @@ function Wizard({ initial }: { initial?: Appraisal }) {
 
         {step === 3 && (
           <div className="space-y-4">
+            {skillsOn && (
+              <Block label={tr("Dalla libreria competenze")}>
+                {library.length ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-[320px] flex-1">
+                      <MultiSelect
+                        options={[...library].sort((x, y) => x.category.localeCompare(y.category, "it") || x.name.localeCompare(y.name, "it")).map((s) => ({ value: s.id, label: s.name, group: s.category, hint: s.transversal ? tr("Trasversale") : undefined }))}
+                        value={a.behaviours.filter((b) => b.skillId).map((b) => b.skillId!)}
+                        onChange={(ids) =>
+                          set({
+                            behaviours: [
+                              ...a.behaviours.filter((b) => !b.skillId || ids.includes(b.skillId)),
+                              ...library.filter((s) => ids.includes(s.id) && !a.behaviours.some((b) => b.skillId === s.id)).map(fromSkill),
+                            ],
+                          })
+                        }
+                        placeholder={tr("Scegli le competenze da valutare")}
+                        searchPlaceholder={tr("Cerca competenza…")}
+                        allLabel={tr("Seleziona tutte")}
+                      />
+                    </div>
+                    {a.evaluateeIds.length > 0 && (
+                      <GhostButton
+                        className="!px-3"
+                        onClick={() => {
+                          // skills that apply to at least one person evaluated (assigned to them, their role or team, or transversal)
+                          const people = a.evaluateeIds.map((id) => byId.get(id)).filter((u): u is User => !!u);
+                          const fit = library.filter((s) => s.transversal || s.assignments?.some((x) => people.some((p) => (x.kind === "utente" ? p.id : x.kind === "ruolo" ? p.role : p.team) === x.target)));
+                          set({ behaviours: [...a.behaviours, ...fit.filter((s) => !a.behaviours.some((b) => b.skillId === s.id)).map(fromSkill)] });
+                        }}
+                      >
+                        {tr("Aggiungi quelle assegnate alle persone valutate")}
+                      </GhostButton>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[12.5px] text-muted">
+                    {tr("La libreria è vuota.")}{" "}
+                    <Link href="/competenze" className="font-semibold text-brand hover:underline">
+                      {tr("Vai alla libreria competenze")}
+                    </Link>
+                  </p>
+                )}
+              </Block>
+            )}
             <div className="space-y-2">
               {a.behaviours.map((b, i) => (
                 <div key={b.id} className="grid items-start gap-2 rounded-xl border border-line p-3 sm:grid-cols-[1fr_1.6fr_90px_auto]">
@@ -359,9 +410,9 @@ function Wizard({ initial }: { initial?: Appraisal }) {
             </div>
             <div className="flex flex-wrap gap-2">
               <GhostButton onClick={() => set({ behaviours: [...a.behaviours, { id: uid("bh"), name: "", weight: 1 }] })} className="!px-3 inline-flex items-center gap-1.5 border border-dashed border-brand/50 !text-brand">
-                <Plus className="h-3.5 w-3.5" /> {tr("Nuovo comportamento")}
+                <Plus className="h-3.5 w-3.5" /> {tr("Competenza solo per questa valutazione")}
               </GhostButton>
-              {BEHAVIOUR_LIBRARY.filter((l) => !a.behaviours.some((b) => b.name === l.name)).map((l) => (
+              {!skillsOn && BEHAVIOUR_LIBRARY.filter((l) => !a.behaviours.some((b) => b.name === l.name)).map((l) => (
                 <button
                   key={l.name}
                   type="button"
@@ -503,7 +554,7 @@ function Wizard({ initial }: { initial?: Appraisal }) {
             </dd>
             <dt className="font-semibold text-muted">{tr("Persone valutate")}</dt>
             <dd>{tr("{0} persone · {1} schede da compilare", [a.evaluateeIds.length, a.evaluateeIds.reduce((s, id) => s + (a.network[id]?.length ?? 0), 0)])}</dd>
-            <dt className="font-semibold text-muted">{tr("Comportamenti")}</dt>
+            <dt className="font-semibold text-muted">{tr("Competenze")}</dt>
             <dd>{a.behaviours.map((b) => b.name).join(", ") || "—"}</dd>
             <dt className="font-semibold text-muted">{tr("Scala")}</dt>
             <dd>{a.scale.map((s, i) => `${i + 1} ${s}`).join(" · ")}</dd>

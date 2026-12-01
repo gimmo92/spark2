@@ -3,6 +3,7 @@ import { companyNav, defineConfig, type Doc } from "@spark/core";
 import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
 import { appraisalModule } from "@spark/appraisal";
+import { skillsModule } from "@spark/skills";
 import { BUSINESS_UNITS, COMPANIES, TEAMS, buildSeedUsers, migrateUsers, EMAIL_DOMAIN } from "./seed/users";
 import { SEED_OBJECTIVES, SEED_PRESETS, SEED_WORKFLOWS, buildSeedSchede } from "./seed/mbo";
 import { LEGACY_LETTER_IDS, SEED_LETTERS } from "./seed/letters";
@@ -23,7 +24,7 @@ export default defineConfig({
     businessUnits: BUSINESS_UNITS,
     teams: TEAMS,
   },
-  modules: [mboModule, transparencyModule, appraisalModule],
+  modules: [mboModule, transparencyModule, appraisalModule, skillsModule],
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
@@ -46,9 +47,10 @@ export default defineConfig({
       id: "competenze",
       label: "Competenze",
       icon: BookOpen,
+      module: "skills",
       children: [
-        { label: "Libreria competenze", href: "/competenze/libreria", locked: true },
-        { label: "Genera con AI", href: "/competenze/genera", locked: true },
+        { label: "Libreria competenze", href: "/competenze" },
+        { label: "Genera con AI", href: "/competenze/genera", permission: "skills.manage" },
         { label: "Piani di carriera", href: "/competenze/piani-carriera", locked: true },
       ],
     },
@@ -107,6 +109,7 @@ export default defineConfig({
   settingsTabs: [
     { label: "Permessi", href: "/impostazioni/permessi", permission: "access.manage" },
     { label: "MBO", href: "/impostazioni/mbo", permission: "mbo.settings.manage", module: "mbo" },
+    { label: "Competenze", href: "/impostazioni/competenze", permission: "skills.manage", module: "skills" },
   ],
   seed: () => {
     const users = buildSeedUsers();

@@ -24,6 +24,10 @@ export interface Behaviour {
   description?: string;
   /** Relative weight in the index (any positive number, normalised). */
   weight: number;
+  /** Skill of the Competenze library it comes from. */
+  skillId?: string;
+  /** Expected behaviour at each level (from the skill), shown while rating. */
+  levels?: string[];
 }
 
 export interface Section {

@@ -19,6 +19,8 @@ export interface ReportPerson {
   managerId?: string;
   managerName?: string;
   result: PersonResult;
+  /** Expected level per behaviour (skills of the Competenze library assigned to the person). */
+  expected?: Record<string, number>;
   note?: string;
   /** Comments and section answers, reviewer named only when the direction isn't anonymous. */
   feedback: { direction: Direction; reviewer?: string; behaviourId?: string; sectionId?: string; text: string }[];

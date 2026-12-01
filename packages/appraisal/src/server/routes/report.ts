@@ -3,6 +3,7 @@ import { getSupabaseAdmin, requireCaller, type CallerConfig } from "@spark/core/
 import type { User } from "@spark/core";
 import { formIndex, personResult, type Appraisal, type AppraisalForm, type Calibration } from "../../lib/appraisal";
 import type { ManagerRow, ReportDTO, ReportListDTO, ReportPerson } from "../../lib/report";
+import { skillExpected, type LinkedSkill } from "../../lib/skillLink";
 import { rows } from "../notify";
 
 const full = (u?: User) => (u ? `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || u.email : "");
@@ -41,7 +42,11 @@ export function createAppraisalReportRoute(config: CallerConfig) {
       }
       const a = appraisals.find((x) => x.id === id);
       if (!a) return NextResponse.json({ error: "missing" }, { status: 404 });
-      const [forms, calibrations] = await Promise.all([rows<AppraisalForm>(db, "appraisalForms", caller.tenant), rows<Calibration>(db, "appraisalCalibrations", caller.tenant)]);
+      const [forms, calibrations, skills] = await Promise.all([
+        rows<AppraisalForm>(db, "appraisalForms", caller.tenant),
+        rows<Calibration>(db, "appraisalCalibrations", caller.tenant),
+        a.behaviours.some((b) => b.skillId) ? rows<LinkedSkill>(db, "skills", caller.tenant) : Promise.resolve([] as LinkedSkill[]),
+      ]);
       const mine = forms.filter((f) => f.appraisalId === a.id);
       const people: ReportPerson[] = a.evaluateeIds.filter(visible).map((pid) => {
         const u = caller.byId.get(pid) as User | undefined;
@@ -56,6 +61,12 @@ export function createAppraisalReportRoute(config: CallerConfig) {
           }
         }
         const manager = u?.managerId ? (caller.byId.get(u.managerId) as User | undefined) : undefined;
+        const expected: Record<string, number> = {};
+        for (const b of a.behaviours) {
+          const skill = b.skillId ? skills.find((s) => s.id === b.skillId) : undefined;
+          const lv = skill && u ? skillExpected(skill, u) : undefined;
+          if (lv != null) expected[b.id] = lv;
+        }
         return {
           id: pid,
           name: full(u) || pid,
@@ -66,6 +77,7 @@ export function createAppraisalReportRoute(config: CallerConfig) {
           managerId: u?.managerId,
           managerName: manager ? full(manager) : undefined,
           result: personResult(a, forms, pid, cal),
+          ...(Object.keys(expected).length && { expected }),
           ...(manage && cal?.note && { note: cal.note }),
           feedback,
         };

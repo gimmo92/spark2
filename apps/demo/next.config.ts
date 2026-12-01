@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   // shared Spark packages are TypeScript source: compile them with the app
-  transpilePackages: ["@spark/core", "@spark/mbo", "@spark/transparency", "@spark/appraisal"],
+  transpilePackages: ["@spark/core", "@spark/mbo", "@spark/transparency", "@spark/appraisal", "@spark/skills"],
   turbopack: {
     root: path.join(__dirname, "../.."),
     rules: {

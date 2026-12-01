@@ -110,7 +110,8 @@ function PersonReport({ r, p }: { r: ReportDTO; p: ReportPerson }) {
         <table className="w-full min-w-[560px] text-[13px]">
           <thead>
             <tr className="border-b border-line text-left text-[11px] font-bold uppercase tracking-wide text-muted">
-              <th className="px-4 py-2.5">{tr("Comportamento")}</th>
+              <th className="px-4 py-2.5">{tr("Competenza")}</th>
+              {p.expected && <th className="px-3 py-2.5 text-right">{tr("Atteso")}</th>}
               <th className="w-[200px] px-3 py-2.5">{tr("Media (1–{0})", [max])}</th>
               {dirs.map((d) => (
                 <th key={d} className="px-3 py-2.5 text-right">
@@ -125,6 +126,11 @@ function PersonReport({ r, p }: { r: ReportDTO; p: ReportPerson }) {
               return (
                 <tr key={b.id} className="border-b border-line last:border-0">
                   <td className="px-4 py-2.5 font-semibold">{b.name}</td>
+                  {p.expected && (
+                    <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${p.expected[b.id] == null ? "text-faint" : row?.mean != null && row.mean < p.expected[b.id] - 0.25 ? "text-amber-700" : "text-emerald-700"}`}>
+                      {p.expected[b.id] ?? "—"}
+                    </td>
+                  )}
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2">
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#eef1f5]">

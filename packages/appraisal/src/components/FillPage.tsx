@@ -130,7 +130,7 @@ function FormEditor({ a, f }: { a: Appraisal; f: AppraisalForm }) {
       )}
 
       <section className="card space-y-1 p-5">
-        <h2 className="mb-2 text-[14px] font-bold">{tr("Comportamenti")}</h2>
+        <h2 className="mb-2 text-[14px] font-bold">{tr("Competenze")}</h2>
         {a.behaviours.map((b) => {
           const bad = tried && missing.includes(b.id);
           return (
@@ -159,6 +159,7 @@ function FormEditor({ a, f }: { a: Appraisal; f: AppraisalForm }) {
                   );
                 })}
               </div>
+              {scores[b.id] && b.levels?.[scores[b.id] - 1] && <p className="mt-1.5 text-[12px] italic text-muted">{b.levels[scores[b.id] - 1]}</p>}
               <textarea
                 rows={1}
                 disabled={locked}

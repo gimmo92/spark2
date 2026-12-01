@@ -42,7 +42,7 @@ function dict(file) {
 
 const core = dict(path.join(ROOT, "packages/core/src/i18n/en.ts"));
 // feature modules: each has its own dictionary, merged over the core one
-const modules = ["mbo", "transparency", "appraisal"].map((m) => ({ name: `@spark/${m}`, dir: `packages/${m}/src`, dict: dict(path.join(ROOT, `packages/${m}/src/i18n/en.ts`)) }));
+const modules = ["mbo", "transparency", "appraisal", "skills"].map((m) => ({ name: `@spark/${m}`, dir: `packages/${m}/src`, dict: dict(path.join(ROOT, `packages/${m}/src/i18n/en.ts`)) }));
 const scopes = [
   { name: "@spark/core", dir: "packages/core/src", dicts: [core] },
   ...modules.map((m) => ({ name: m.name, dir: m.dir, dicts: [core, m.dict] })),

@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { PlaceholderPage } from "@/components/PlaceholderPage";
 
 const PAGES: Record<string, { title: string; module?: boolean }> = {
-  competenze: { title: "Competenze", module: true },
   okr: { title: "OKR", module: true },
 };
 
