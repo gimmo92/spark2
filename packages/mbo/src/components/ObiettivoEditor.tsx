@@ -11,7 +11,8 @@ import { MultiSelect } from "@spark/core";
 import { RelativeLevelsEditor, Block, ChoiceButtons, CustomObjectiveEditor, LevelsEditor, PresetPicker, SectionTitle, baseError, customError, levelsError } from "./SchedaEditor";
 import { CATEGORY_ICON } from "./ObiettiviTable";
 import { StatusPill } from "./SchedeTable";
-import { GhostButton, PrimaryButton, inputCls } from "@spark/core";
+import { GhostButton, PrimaryButton, Switch, inputCls } from "@spark/core";
+import { useLinkableAppraisals, type AppraisalLink } from "../lib/appraisalLink";
 import { tr } from "@spark/core";
 
 /** Route entry: /mbo/obiettivi/[id] (edit) or /mbo/obiettivi/nuovo (create). */
@@ -160,6 +161,7 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
       activityLevels: typeOf(draft) === "progetto" && draft.activityLevels ? true : undefined,
       relative: relative ? scaled.relative : undefined,
       lastYear: draft.lastYear != null && draft.lastYear > 0 ? draft.lastYear : undefined,
+      appraisal: draft.appraisal?.ids.length && (typeOf(draft) === "quantitativo" || typeOf(draft) === "qualitativo_pct") ? draft.appraisal : undefined,
       category: draft.category,
       cycle: draft.cycle,
       unit: draft.unit.trim(),
@@ -279,6 +281,7 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
       <section className="card p-5">
         <SectionTitle n={2} title={tr("Misurazione e livelli standard")} />
         <CustomObjectiveEditor def={draft} onChange={patch} showName={false} lastYearField error={submitted && !nameError ? (draftError ?? undefined) : undefined} />
+        {(typeOf(draft) === "quantitativo" || typeOf(draft) === "qualitativo_pct") && <AppraisalLinkEditor value={draft.appraisal} onChange={(appraisal) => patch({ appraisal })} />}
       </section>
 
       <section className="card p-5">
@@ -501,6 +504,47 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
       </section>
 
       <div className="flex justify-end">{actions}</div>
+    </div>
+  );
+}
+
+/** "Risultato dalle valutazioni": the actual comes from one or more appraisals (whole index or some skills). */
+function AppraisalLinkEditor({ value, onChange }: { value?: AppraisalLink; onChange: (v: AppraisalLink | undefined) => void }) {
+  const list = useLinkableAppraisals();
+  if (!list) return null;
+  const ids = value?.ids ?? [];
+  const behaviours = list.filter((a) => ids.includes(a.id)).flatMap((a) => a.behaviours.map((b) => ({ value: b.id, label: b.name, group: a.title })));
+  return (
+    <div className="mt-5 rounded-xl border border-line p-4">
+      <label className="flex items-center gap-3">
+        <Switch checked={!!value} onChange={(on) => onChange(on ? { ids: [] } : undefined)} label={tr("Risultato dalle valutazioni")} />
+        <span className="text-[13px] font-bold">{tr("Risultato dalle valutazioni")}</span>
+      </label>
+      {value && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Block label={tr("Valutazioni")}>
+            <MultiSelect
+              options={list.map((a) => ({ value: a.id, label: a.title }))}
+              value={ids}
+              onChange={(v) => onChange({ ids: v, behaviourIds: (value.behaviourIds ?? []).filter((b) => list.some((a) => v.includes(a.id) && a.behaviours.some((x) => x.id === b))) })}
+              placeholder={list.length ? tr("Scegli una o più valutazioni") : tr("Nessuna valutazione avviata")}
+              searchPlaceholder={tr("Cerca valutazione…")}
+            />
+          </Block>
+          <Block label={tr("Skill")}>
+            <MultiSelect
+              options={behaviours}
+              value={value.behaviourIds ?? []}
+              onChange={(v) => onChange({ ...value, behaviourIds: v })}
+              placeholder={tr("Indice complessivo")}
+              searchPlaceholder={tr("Cerca skill…")}
+            />
+          </Block>
+          <p className="text-[12px] text-muted sm:col-span-2">
+            {tr("In Misura l'actual di ogni persona si importa dalle valutazioni, su una scala 0-100.")}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

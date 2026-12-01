@@ -22,6 +22,7 @@ import {
   type Scheda,
 } from "../lib/mbo";
 import { useMbo } from "../store";
+import { appraisalValue, loadLinkedReports } from "../lib/appraisalLink";
 import { StatusPill } from "./SchedeTable";
 import { localeTag, tr } from "@spark/core";
 
@@ -319,8 +320,36 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
     return latest?.measure ?? {};
   });
   const differing = new Set(rows.filter((r) => measured(r.measure)).map((r) => JSON.stringify(r.measure))).size > 1;
-  const draft: Record<string, Measure> = Object.fromEntries(rows.map((r) => [r.key, r.editable ? value : r.measure]));
-  const changed = rows.filter((r) => r.editable && JSON.stringify(value) !== JSON.stringify(r.measure));
+  // objectives linked to appraisals: one value per scheda (its people's results), imported on request
+  const link = def.appraisal?.ids.length ? def.appraisal : undefined;
+  const [imported, setImported] = useState<Record<string, Measure> | null>(null);
+  const [importing, setImporting] = useState(false);
+  const draft: Record<string, Measure> = Object.fromEntries(
+    rows.map((r) => [r.key, !r.editable ? r.measure : link ? (imported?.[r.key] ?? r.measure) : value]),
+  );
+  const changed = rows.filter((r) => r.editable && JSON.stringify(draft[r.key]) !== JSON.stringify(r.measure));
+  const importResults = async () => {
+    if (!link) return;
+    setImporting(true);
+    const reports = await loadLinkedReports(link.ids).catch(() => []);
+    setImporting(false);
+    if (!reports.length) {
+      notify(tr("Risultati delle valutazioni non disponibili"));
+      return;
+    }
+    const next: Record<string, Measure> = {};
+    let found = 0;
+    for (const r of rows) {
+      if (!r.scheda) continue;
+      const xs = r.scheda.assigneeIds.map((id) => appraisalValue(reports, id, link)).filter((x): x is number => x != null);
+      if (xs.length) {
+        next[r.key] = { actual: Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 };
+        found++;
+      }
+    }
+    setImported(next);
+    notify(tr("Importati {0} risultati su {1}", [found, rows.length]));
+  };
 
   const save = () => {
     const bySheet = new Map<string, Scheda>();
@@ -359,6 +388,19 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
         <p className="py-6 text-center text-[13px] text-muted">{tr("L'obiettivo non è usato in nessuna scheda attiva: non c'è nulla da misurare.")}</p>
       ) : (
         <>
+          {link ? (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-canvas px-3.5 py-2.5">
+            <span className="text-[12.5px]">{tr("Actual dalle valutazioni: il risultato di ogni persona, su 0-100.")}</span>
+            <button
+              type="button"
+              disabled={importing || !rows.some((r) => r.editable)}
+              onClick={() => void importResults()}
+              className="ml-auto rounded-lg bg-brand px-3 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-50"
+            >
+              {importing ? tr("Importazione…") : tr("Importa dalle valutazioni")}
+            </button>
+          </div>
+          ) : (
           <div className="mb-4 rounded-xl bg-canvas px-3.5 py-2.5">
             <div className={`flex flex-wrap gap-3 ${type === "progetto" ? "items-start" : "items-center"}`}>
               <span className="text-[12px] font-bold uppercase tracking-wide text-muted">{tr("Actual")}</span>
@@ -369,6 +411,7 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
             </div>
             {differing && <p className="mt-1.5 text-[12px] font-semibold text-amber-700">{tr("Le schede avevano valori diversi: salvando si allineano a questo.")}</p>}
           </div>
+          )}
           <ul className="divide-y divide-line">
             {rows.map((r) => {
               const m = draft[r.key];
@@ -395,12 +438,13 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
                           <Globe className="h-3.5 w-3.5 text-muted" />{" "}{tr("Soglia globale · tutte le schede")}</span>
                       )}
                     </div>
-                    <div className="flex w-[110px] items-center justify-end gap-1.5">
+                    <div className="flex min-w-[110px] items-center justify-end gap-1.5">
                       {!r.editable && (
                         <Tooltip label={tr("Non modificabile con il tuo livello di accesso")}>
                           <Lock className="h-3.5 w-3.5 text-faint" />
                         </Tooltip>
                       )}
+                      {link && m.actual != null && <span className="text-[12.5px] font-semibold tabular-nums">{formatValue(r.def, m.actual)}</span>}
                       {payout == null ? (
                         <span className="text-[12px] text-faint">{tr("Da misurare")}</span>
                       ) : r.threshold ? (

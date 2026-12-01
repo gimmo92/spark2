@@ -314,6 +314,8 @@ export const relativePatch = (r: RelativeScale) => ({ relative: r, levels: resol
 export interface ObjectiveDef {
   id: string;
   name: string;
+  /** Actual taken from the Valutazioni module: the person's result in these appraisals (0-100). */
+  appraisal?: { ids: string[]; behaviourIds?: string[] };
   /** Measurement type; missing = "quantitativo" (objectives saved before types existed). */
   type?: ObjectiveType;
   /** Activities of a "progetto" objective. */
