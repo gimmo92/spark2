@@ -257,7 +257,7 @@ export function CompanyOnboarding() {
   const [later, setLater] = useState(() => typeof window !== "undefined" && sessionStorage.getItem(SKIP_KEY) === "1");
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const show = hydrated && !!viewer && !viewer.staff && allowed("companies.manage") && !profile.completedAt && !later;
+  const show = hydrated && !!viewer && !viewer.staff && !viewer.impersonating && allowed("companies.manage") && !profile.completedAt && !later;
   // prefill from the company's website (domain of the admin's email), only what is still empty
   const [lookup, setLookup] = useState<{ status: "idle" | "loading" | "done"; domain?: string }>({ status: "idle" });
   const empty = !sector && !profile.activity;

@@ -15,6 +15,8 @@ export interface ViewerInfo {
   staff?: boolean;
   tenant?: string;
   tenantName?: string;
+  /** Spark staff viewing the app as this user (read-only): who they are. */
+  impersonating?: { name: string; email: string; by: string };
 }
 
 export interface Viewer extends ViewerInfo {
@@ -35,6 +37,8 @@ export async function loadViewer(
   config: Pick<SparkConfig, "modules" | "permissions"> & { org?: SparkConfig["org"] },
   /** Multi-tenant app: only this tenant's records. Omit in single-tenant apps. */
   tenant?: string,
+  /** Staff only: resolve the viewer as this user (impersonation) instead of the logged-in email. */
+  asUser?: string,
 ): Promise<Viewer | { error: string }> {
   const db = getSupabaseAdmin();
   const rows = () => {
@@ -55,8 +59,17 @@ export async function loadViewer(
   const teams = (orgRow?.data as { teams?: NonNullable<SparkConfig["org"]>["teams"] } | undefined)?.teams ?? config.org?.teams;
   const can = makeChecker(levels, users, buOfTeam(teams ? { teams } : undefined));
 
-  const record = users.find((u) => u.email?.toLowerCase() === email && u.status !== "disattivato");
   const admins = adminEmails();
+  const as = asUser ? users.find((u) => u.id === asUser && u.status !== "disattivato" && u.email) : undefined;
+  if (as) {
+    // exactly what this user gets: their level (or ADMIN_EMAILS), never the staff rights of who is looking
+    const who = as.email!.toLowerCase();
+    const isAdmin = admins.includes(who) || as.level === ADMIN_LEVEL;
+    const level = isAdmin ? ADMIN_LEVEL : as.level;
+    const name = `${as.firstName ?? ""} ${as.lastName ?? ""}`.trim() || who;
+    return { email: who, userId: as.id, level, isAdmin, person: { ...as, level }, users, byId, can, impersonating: { name, email: who, by: email } };
+  }
+  const record = users.find((u) => u.email?.toLowerCase() === email && u.status !== "disattivato");
   const isAdmin = admins.includes(email) || isStaff(email) || record?.level === ADMIN_LEVEL || (tenant === undefined && !admins.length && users.length === 0);
   const level = isAdmin ? ADMIN_LEVEL : (record?.level ?? "");
   const person = record ? { ...record, level } : isAdmin ? { id: `admin:${email}`, level, team: "" } : undefined;

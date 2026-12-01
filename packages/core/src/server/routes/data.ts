@@ -17,7 +17,9 @@ const info = (v: Caller): ViewerDTO => ({
   userId: v.userId,
   level: v.level,
   isAdmin: v.isAdmin,
-  staff: v.staff,
+  // while impersonating the browser sees the user's app, not the staff one (no Spark panel)
+  staff: v.staff && !v.impersonating,
+  ...(v.impersonating && { impersonating: { name: v.impersonating.name, email: v.impersonating.email } }),
   modules: v.modules,
   hiddenFeatures: v.hidden,
   ...(v.tenant !== undefined ? { tenant: v.tenant, tenantName: v.tenantName } : {}),
@@ -101,6 +103,11 @@ export function createDataRoute(config: AppConfig) {
     }
     for (const [c, ids] of allDeletes) {
       if (!allowed(c) || !Array.isArray(ids) || ids.some((x) => typeof x !== "string")) return NextResponse.json({ error: "body" }, { status: 400 });
+    }
+    // impersonation is read-only: nothing is written, every change is refused
+    if (v.impersonating) {
+      const count = allUpserts.reduce((n, [, l]) => n + l.length, 0) + allDeletes.reduce((n, [, l]) => n + l.length, 0);
+      return NextResponse.json({ ok: true, saved: 0, rejected: count });
     }
     const upserts = allUpserts.filter(on);
     const deletes = allDeletes.filter(on);

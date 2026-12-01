@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DatabaseZap, Menu, X } from "lucide-react";
+import { DatabaseZap, LogOut, Menu, VenetianMask, X } from "lucide-react";
 import { Sidebar, SparkLogo } from "./Sidebar";
 import type { SparkConfig } from "../config";
 import { SparkProvider, useCore } from "./SparkProvider";
@@ -12,6 +12,7 @@ import { tr } from "../i18n/i18n";
 import { TenantBar, TenantPicker } from "../people/TenantsPage";
 import { SparkPanel } from "../spark/SparkPanel";
 import { CompanyOnboarding } from "../people/CompanyProfile";
+import { impersonate } from "../spark/impersonate";
 
 function Toasts() {
   const { toasts } = useCore();
@@ -41,6 +42,33 @@ function DataBanner() {
       {dataSource === "local" && (
       <Link href="/login?next=/" className="shrink-0 rounded-lg px-2 py-1 text-amber-900 underline hover:bg-amber-100">{tr("Accedi")}</Link>
       )}
+    </div>
+  );
+}
+
+/** Spark staff viewing the app as a user: whose app this is, and the way out. */
+function ImpersonationBar() {
+  const { viewer } = useCore();
+  const [leaving, setLeaving] = useState(false);
+  if (!viewer?.impersonating) return null;
+  const { name, email } = viewer.impersonating;
+  return (
+    <div role="status" className="sticky top-0 z-40 mb-3 flex items-center gap-2 rounded-xl bg-ink px-3 py-2 text-[12.5px] text-white shadow-md print:hidden">
+      <VenetianMask className="h-4 w-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">
+        {tr("Stai impersonando")} <span className="font-semibold">{name}</span> <span className="text-white/70">· {email} · {tr("sola lettura")}</span>
+      </span>
+      <button
+        type="button"
+        disabled={leaving}
+        onClick={() => {
+          setLeaving(true);
+          void impersonate(null, "/").then((ok) => ok || setLeaving(false));
+        }}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 font-semibold text-ink hover:bg-white/90 disabled:opacity-60"
+      >
+        <LogOut className="h-3.5 w-3.5" /> {tr("Esci dall'impersonificazione")}
+      </button>
     </div>
   );
 }
@@ -120,6 +148,7 @@ export function AppShell({ config, children }: { config: SparkConfig; children: 
             <span className="font-semibold">{config.appName}</span>
           </header>
           <main className="px-4 py-5 lg:px-6 lg:py-4 print:p-0">
+            <ImpersonationBar />
             <DataBanner />
             <TenantGate multiTenant={!!config.multiTenant} showBar={config.tenantBar !== false}>
               <Suspense fallback={null}>

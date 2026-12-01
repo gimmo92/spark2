@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { IMPERSONATE_COOKIE } from "../../auth/impersonate";
 import { PENDING_COOKIE, TWOFA_COOKIE } from "../../auth/twofa";
 import { authConfigured } from "../../supabase/env";
 import { getSupabaseServer } from "../../supabase/server";
@@ -11,5 +12,6 @@ export async function POST(request: NextRequest) {
   const res = NextResponse.redirect(new URL("/login", request.nextUrl.origin), { status: 303 });
   res.cookies.delete(TWOFA_COOKIE);
   res.cookies.delete(PENDING_COOKIE);
+  res.cookies.delete(IMPERSONATE_COOKIE);
   return res;
 }

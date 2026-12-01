@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { isStaff } from "../auth/access";
 import { requireUser } from "../auth/require";
+import { impersonatedUser } from "../auth/impersonate";
 import { resolveTenant } from "../auth/tenant";
 import { loadViewer, type Viewer } from "../auth/viewer";
 import { enabledModules, type SparkConfig } from "../config";
@@ -55,9 +56,13 @@ export async function requireCaller(config: CallerConfig): Promise<NextResponse 
   const hidden = [...new Set([...stored.installation.hidden, ...(own?.hidden ?? [])])];
   // the caller's config: modules switched off don't exist (permissions, collections, rules)
   const scoped = { ...config, modules: config.modules.filter((m) => modules.includes(m.id)) };
-  const viewer = await loadViewer(auth.email, scoped, tenant);
+  const staff = isStaff(auth.email);
+  // staff viewing the app as one of the company's users (cookie set from the Spark panel)
+  const asUser = staff ? await impersonatedUser(tenant) : undefined;
+  const viewer = await loadViewer(auth.email, scoped, tenant, asUser);
   if ("error" in viewer) return NextResponse.json({ error: viewer.error }, { status: 503 });
   if (!viewer.person) return NextResponse.json({ error: "unlinked" }, { status: 403 });
-  return Object.assign(viewer, extra, { tenant, modules, hidden, staff: isStaff(auth.email) });
+  // `staff` stays true while impersonating: uploads are still flagged as staff's and spend no credits
+  return Object.assign(viewer, extra, { tenant, modules, hidden, staff });
 }
 

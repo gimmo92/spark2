@@ -71,6 +71,7 @@ async function tenantUsers(tenant: string) {
     const email = (u.email ?? "").toLowerCase();
     const inv = invite.get(email);
     return {
+      id: u.id,
       name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || email,
       email,
       level: levels.get(u.level) ?? (u.level === ADMIN_LEVEL ? "Amministratore" : u.level === "MANAGER" ? "Manager" : u.level === "UTENTE" ? "Utente" : u.level),

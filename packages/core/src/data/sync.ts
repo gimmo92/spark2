@@ -22,6 +22,8 @@ export interface ViewerDTO {
   /** Multi-tenant app: the tenant whose data is shown ("" = none picked yet). */
   tenant?: string;
   tenantName?: string;
+  /** Spark staff viewing the app as this user (read-only): banner with "Esci". */
+  impersonating?: { name: string; email: string };
 }
 
 /** Where the data lives right now ("denied" = logged in but not allowed to see any data). */

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Building2, Calendar, Mail, Shield, UserRound, Users } from "lucide-react";
+import { ArrowLeft, Building2, Calendar, Mail, Shield, UserRound, Users, VenetianMask } from "lucide-react";
 import { useAccess } from "../access/useAccess";
 import { fullName } from "./data";
 import { useCore } from "../shell/SparkProvider";
@@ -11,10 +11,11 @@ import { Badge, PrimaryButton } from "../ui/ui";
 import { UserFormModal } from "./UserForm";
 import { RegistrationCard } from "./InviteAction";
 import { localeTag, tr } from "../i18n/i18n";
+import { impersonate } from "../spark/impersonate";
 
 export function UserDetail() {
   const { id } = useParams<{ id: string }>();
-  const { users, updateUser, notify } = useCore();
+  const { users, updateUser, notify, viewer } = useCore();
   const { levelName, allowed, canEditUser } = useAccess();
   const [editing, setEditing] = useState(false);
   const u = users.find((x) => x.id === id);
@@ -49,6 +50,15 @@ export function UserDetail() {
             {u.team ? <Badge>{u.team}</Badge> : <Badge tone="grey">{tr("Nessun team")}</Badge>}
           </div>
         </div>
+        {viewer?.staff && u.email && u.status === "attivo" && u.id !== viewer.userId && (
+          <button
+            type="button"
+            onClick={() => void impersonate(u.id).then((ok) => ok || notify(tr("Impossibile impersonare questo utente")))}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-semibold text-brand transition-colors hover:bg-brand-soft"
+          >
+            <VenetianMask className="h-4 w-4" /> {tr("Impersona")}
+          </button>
+        )}
         {canEditUser(u) && (
         <div className="flex gap-2">
           <button

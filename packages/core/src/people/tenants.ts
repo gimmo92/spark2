@@ -12,6 +12,8 @@ export interface TenantDTO {
 
 /** A user of a tenant as listed in the Spark panel (`GET /api/tenants?users=<id>`). */
 export interface TenantUserDTO {
+  /** Id of the users record (impersonation). */
+  id: string;
   name: string;
   email: string;
   /** Access level name (built-in or the company's own). */

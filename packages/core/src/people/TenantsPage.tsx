@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRightLeft, Building2, Check, ListChecks, Loader2, LogIn, Plus, Send, Users } from "lucide-react";
+import { ArrowRightLeft, Building2, Check, ListChecks, Loader2, LogIn, Plus, Send, Users, VenetianMask } from "lucide-react";
 import { Badge, Field, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
 import { FeatureToggles, type Feature } from "../spark/FeatureToggles";
 import { localeTag, tr } from "../i18n/i18n";
 import { TENANT_ERRORS, type TenantDTO, type TenantUserDTO } from "./tenants";
+import { impersonate } from "../spark/impersonate";
 
 /** Work on another tenant (or go back to the list with ""): the whole app reloads on its data, on `next` (default home). */
 export async function switchTenant(id: string, next = "/") {
@@ -310,6 +311,16 @@ function TenantUsersModal({ tenant, onClose }: { tenant: TenantDTO; onClose: () 
   const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(localeTag()) : "");
   const [sending, setSending] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  /** Enter the company, then view the app as this user. */
+  const viewAs = async (u: TenantUserDTO) => {
+    setSending(u.email);
+    const r = await fetch("/api/tenants", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: tenant.id }) });
+    if (!r.ok || !(await impersonate(u.id))) {
+      setSending(null);
+      setError("Impossibile impersonare questo utente");
+    }
+  };
+
   const invite = async (u: TenantUserDTO) => {
     setSending(u.email);
     setSent(null);
@@ -359,7 +370,20 @@ function TenantUsersModal({ tenant, onClose }: { tenant: TenantDTO; onClose: () 
                     )}
                   </td>
                   <td className="px-3 py-2 text-[12.5px] text-muted">{u.terms ? tr("Accettati ({0})", [u.terms]) : "—"}</td>
-                  <td className="py-2 pl-3 text-right">
+                  <td className="whitespace-nowrap py-2 pl-3 text-right">
+                    {u.active && (
+                      <Tooltip label={tr("Vedi l'app come {0}", [u.name])}>
+                        <button
+                          type="button"
+                          aria-label={tr("Impersona")}
+                          disabled={sending !== null}
+                          onClick={() => void viewAs(u)}
+                          className="mr-1 inline-grid h-7 w-7 place-items-center rounded-md align-middle text-[#6c7486] hover:bg-brand-soft hover:text-brand disabled:opacity-50"
+                        >
+                          <VenetianMask className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                    )}
                     {u.account !== "registrato" && u.active && (
                       sent === u.email ? (
                         <span className="inline-flex items-center gap-1 px-2 py-1 text-[12px] font-semibold text-emerald-700">
