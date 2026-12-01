@@ -628,4 +628,7 @@ export const EN: Record<string, string> = {
   "Actual": "Actual",
   "Vale per tutte le schede con questo obiettivo ({0})": "Applies to every sheet with this objective ({0})",
   "Le schede avevano valori diversi: salvando si allineano a questo.": "The sheets had different values: saving aligns them to this one.",
+  "Blocca gli obiettivi già impostati": "Lock objectives already set",
+  "Gli obiettivi già presenti nella scheda non si possono modificare né rimuovere: si possono solo aggiungere obiettivi nuovi.": "Objectives already in the sheet can't be changed or removed: only new objectives can be added.",
+  "Impostato in precedenza: bloccato in questo step": "Set earlier: locked in this step",
 };

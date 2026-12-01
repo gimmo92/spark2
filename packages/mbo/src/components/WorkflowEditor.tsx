@@ -343,6 +343,12 @@ function TypeSettings({ task: t, onChange }: { task: WorkflowTask; onChange: (p:
           title={tr("Il dipendente può proporre i propri obiettivi")}
           hint={tr("La proposta va poi confermata dal responsabile del task.")}
         />
+        <Toggle
+          checked={!!t.lockExisting}
+          onChange={(v) => onChange({ lockExisting: v })}
+          title={tr("Blocca gli obiettivi già impostati")}
+          hint={tr("Gli obiettivi già presenti nella scheda non si possono modificare né rimuovere: si possono solo aggiungere obiettivi nuovi.")}
+        />
         <div className="grid gap-3 sm:grid-cols-[150px_150px_1fr]">
           <Block label={tr("Peso minimo per obiettivo")}>
             <input type="number" min={0} max={100} className={inputCls} value={t.minWeight ?? ""} onChange={(e) => onChange({ minWeight: pct(e.target.value) })} placeholder="%" />

@@ -17,6 +17,8 @@ export interface WorkflowTask {
   notes?: string;
   // definizione
   allowEmployeeProposal?: boolean;
+  /** Objectives already in the scheda when it reaches this step can't be changed or removed (only new ones added). */
+  lockExisting?: boolean;
   /** Weight limits of each objective of the scheda while it is in this step (%). */
   minWeight?: number;
   maxWeight?: number;
