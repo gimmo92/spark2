@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Printer, Search } from "lucide-react";
 import { inputCls, tr } from "@spark/core";
-import { DIRECTIONS, type Direction } from "../lib/appraisal";
+import type { Direction } from "../lib/appraisal";
 import type { ReportDTO, ReportPerson } from "../lib/report";
 import { ReportFrame } from "./ReportFrame";
 import { DirectionPill, idx, sc } from "./ui";
@@ -65,7 +65,7 @@ function PersonReport({ r, p }: { r: ReportDTO; p: ReportPerson }) {
   const a = r.appraisal;
   const max = a.scale.length;
   const res = p.result;
-  const dirs = DIRECTIONS.filter((d) => a.directions.includes(d.value)).map((d) => d.value);
+  const dirs = a.directions;
   const sectionTitle = (id?: string) => a.sections.find((s) => s.id === id)?.title;
   const behaviourName = (id?: string) => a.behaviours.find((b) => b.id === id)?.name;
   const avgIndex = (() => {

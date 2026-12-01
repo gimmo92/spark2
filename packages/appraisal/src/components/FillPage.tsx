@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, Check, ChevronRight, Lock } from "lucide-react";
 import { GhostButton, PrimaryButton, fullName, inputCls, tr, useSparkConfig } from "@spark/core";
-import { directionLabel, itDate, today, type Appraisal, type AppraisalForm, type Section } from "../lib/appraisal";
+import { directionLabel, itDate, today, waitingFor, type Appraisal, type AppraisalForm, type Section } from "../lib/appraisal";
 import { useAppraisal } from "../store";
 import { DirectionPill, StatusPill } from "./ui";
 
@@ -25,7 +25,7 @@ export function FillPage() {
 }
 
 function MyForms({ forms, appraisals }: { forms: AppraisalForm[]; appraisals: Appraisal[] }) {
-  const { users } = useAppraisal();
+  const { users, forms: all } = useAppraisal();
   const name = (id: string) => {
     const u = users.find((x) => x.id === id);
     return u ? fullName(u) : id;
@@ -55,7 +55,11 @@ function MyForms({ forms, appraisals }: { forms: AppraisalForm[]; appraisals: Ap
                       <span className="block truncate text-[13px] font-semibold">{f.direction === "self" ? tr("La tua autovalutazione") : name(f.evaluateeId)}</span>
                     </span>
                     <DirectionPill direction={f.direction} />
-                    <StatusPill status={f.status} />
+                    {f.status !== "completata" && waitingFor(a, all, f) ? (
+                      <span className="inline-flex whitespace-nowrap rounded-full bg-[#eef1f5] px-2 py-[2px] text-[11px] font-semibold text-muted">{tr("In attesa")}</span>
+                    ) : (
+                      <StatusPill status={f.status} />
+                    )}
                     <ChevronRight className="h-4 w-4 text-muted" />
                   </Link>
                 </li>
@@ -70,13 +74,14 @@ function MyForms({ forms, appraisals }: { forms: AppraisalForm[]; appraisals: Ap
 
 function FormEditor({ a, f }: { a: Appraisal; f: AppraisalForm }) {
   const router = useRouter();
-  const { users, updateForm, notify, me } = useAppraisal();
+  const { users, updateForm, notify, me, forms } = useAppraisal();
+  const waiting = waitingFor(a, forms, f);
   const [scores, setScores] = useState(f.scores);
   const [comments, setComments] = useState(f.comments);
   const [answers, setAnswers] = useState(f.answers);
   const [tried, setTried] = useState(false);
   const person = users.find((u) => u.id === f.evaluateeId);
-  const locked = f.status === "completata" || a.status !== "attiva" || f.reviewerId !== me?.id;
+  const locked = f.status === "completata" || a.status !== "attiva" || f.reviewerId !== me?.id || !!waiting;
   const sections = a.sections.filter((s) => s.directions.includes(f.direction));
 
   const missing: string[] = [];
@@ -115,7 +120,12 @@ function FormEditor({ a, f }: { a: Appraisal; f: AppraisalForm }) {
       </div>
       {locked && (
         <p className="flex items-center gap-2 rounded-xl bg-canvas px-3 py-2 text-[12.5px] text-muted">
-          <Lock className="h-3.5 w-3.5" /> {f.status === "completata" ? tr("Inviata: per modificarla chiedi a HR di riaprirla.") : tr("Valutazione non modificabile.")}
+          <Lock className="h-3.5 w-3.5" />{" "}
+          {f.status === "completata"
+            ? tr("Inviata: per modificarla chiedi a HR di riaprirla.")
+            : waiting
+              ? tr("Si apre quando è completata la valutazione {0}.", [tr(directionLabel(waiting))])
+              : tr("Valutazione non modificabile.")}
         </p>
       )}
 

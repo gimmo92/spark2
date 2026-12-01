@@ -57,6 +57,7 @@ export function demoAppraisal(people: PersonLite[]): { appraisal: Appraisal; for
     directions: ["top_down", "peer", "bottom_up"],
     anonymous: { peer: true, bottom_up: true },
     directionWeights: { top_down: 50, peer: 30, bottom_up: 20, self: 0 },
+    weighted: true,
     evaluateeIds: evaluatees.map((p) => p.id),
     network: Object.fromEntries(evaluatees.map((p) => [p.id, defaultNetwork(p, active, ["top_down", "peer", "bottom_up"], 3)])),
     maxPeers: 3,

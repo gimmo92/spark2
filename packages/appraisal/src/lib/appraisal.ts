@@ -58,6 +58,10 @@ export interface Appraisal {
   anonymous: Partial<Record<Direction, boolean>>;
   /** Weight of each direction in the index (normalised over the directions a person actually has). */
   directionWeights: Partial<Record<Direction, number>>;
+  /** Types weighted in the score (`directionWeights`); off = every type counts the same. */
+  weighted?: boolean;
+  /** `directions` is in priority order; with `sequential` a type opens only when the earlier ones are completed (per person). */
+  sequential?: boolean;
   evaluateeIds: string[];
   /** Reviewers of each evaluated person. */
   network: Record<string, Reviewer[]>;
@@ -259,11 +263,12 @@ export function personResult(a: Appraisal, forms: AppraisalForm[], evaluateeId: 
     const v = mean(done.filter((f) => f.direction === d).map((f) => formIndex(a, f)).filter((x): x is number => x != null));
     if (v != null) byDirection[d] = v;
   }
-  // weighted over the directions present (self counts only with a weight)
+  // weighted over the directions present; unweighted = all the same (self only when it's the only result)
   let sum = 0;
   let w = 0;
+  const present = Object.keys(byDirection) as Direction[];
   for (const [d, v] of Object.entries(byDirection) as [Direction, number][]) {
-    const dw = a.directionWeights[d] ?? 0;
+    const dw = a.weighted ? (a.directionWeights[d] ?? 0) : d === "self" && present.length > 1 ? 0 : 1;
     if (dw <= 0) continue;
     sum += v * dw;
     w += dw;
@@ -311,3 +316,13 @@ export function fillTemplate(text: string, v: { nome: string; valutazione: strin
 
 /** "2026-12-31" → "31/12/2026". */
 export const itDate = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "");
+
+/**
+ * With `sequential`, a form waits until every form of the earlier types (order of `directions`) about the
+ * same person is completed. Returns the first type still open before it, if any.
+ */
+export function waitingFor(a: Pick<Appraisal, "directions" | "sequential">, forms: AppraisalForm[], f: AppraisalForm): Direction | undefined {
+  if (!a.sequential) return undefined;
+  const before = a.directions.slice(0, Math.max(a.directions.indexOf(f.direction), 0));
+  return before.find((d) => forms.some((x) => x.appraisalId === f.appraisalId && x.evaluateeId === f.evaluateeId && x.direction === d && x.status !== "completata"));
+}

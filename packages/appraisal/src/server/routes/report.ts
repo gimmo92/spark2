@@ -96,6 +96,7 @@ export function createAppraisalReportRoute(config: CallerConfig) {
           directions: a.directions,
           anonymous: a.anonymous,
           directionWeights: a.directionWeights,
+          weighted: a.weighted,
           behaviours: a.behaviours,
           scale: a.scale,
           sections: a.sections,

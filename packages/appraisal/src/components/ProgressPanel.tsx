@@ -129,7 +129,7 @@ function Panel({ a }: { a: Appraisal }) {
           <thead>
             <tr className="border-b border-line text-left text-[11px] font-bold uppercase tracking-wide text-muted">
               <th className="px-4 py-2.5">{tr("Persona valutata")}</th>
-              {DIRECTIONS.filter((d) => a.directions.includes(d.value)).map((d) => (
+              {a.directions.map((v) => DIRECTIONS.find((d) => d.value === v)!).map((d) => (
                 <th key={d.value} className="px-3 py-2.5 text-center">
                   {tr(d.label)}
                 </th>
@@ -150,7 +150,7 @@ function Panel({ a }: { a: Appraisal }) {
                         {r.name}
                       </button>
                     </td>
-                    {DIRECTIONS.filter((d) => a.directions.includes(d.value)).map((d) => {
+                    {a.directions.map((v) => DIRECTIONS.find((d) => d.value === v)!).map((d) => {
                       const l = r.list.filter((f) => f.direction === d.value);
                       const done = l.filter((f) => f.status === "completata").length;
                       return (

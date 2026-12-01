@@ -69,7 +69,7 @@ function Wizard({ initial }: { initial?: Appraisal }) {
   if (!a.title.trim()) errors[0] = tr("Inserisci il titolo");
   else if (!a.startDate || !a.endDate || a.endDate < a.startDate) errors[0] = tr("Controlla le date");
   if (!a.directions.length) errors[1] = tr("Scegli almeno una tipologia");
-  else if (!a.directions.some((d) => (a.directionWeights[d] ?? 0) > 0)) errors[1] = tr("Dai un peso ad almeno una tipologia");
+  else if (a.weighted && !a.directions.some((d) => (a.directionWeights[d] ?? 0) > 0)) errors[1] = tr("Dai un peso ad almeno una tipologia");
   if (!a.evaluateeIds.length) errors[2] = tr("Seleziona le persone da valutare");
   if (!a.behaviours.length || a.behaviours.some((b) => !b.name.trim())) errors[3] = tr("Aggiungi i comportamenti e dai un nome a ciascuno");
   if (a.sections.some((s) => !s.title.trim() || !s.directions.length)) errors[4] = tr("Ogni sezione ha un titolo e almeno una tipologia");
@@ -167,20 +167,42 @@ function Wizard({ initial }: { initial?: Appraisal }) {
               })}
             </div>
             {a.directions.length > 0 && (
-              <table className="w-full max-w-[620px] text-[13px]">
+              <>
+              {a.directions.length > 1 && (
+                <label className="flex items-center gap-3">
+                  <Switch checked={!!a.sequential} onChange={(v) => set({ sequential: v })} label={tr("Compilazione in sequenza")} />
+                  <span>
+                    <span className="block text-[13px] font-semibold">{tr("Compilazione in sequenza")}</span>
+                    <span className="block text-[12px] text-muted">{tr("Ogni tipologia si apre quando quelle prima sono completate per la stessa persona.")}</span>
+                  </span>
+                </label>
+              )}
+              {a.directions.length > 1 && (
+                <label className="flex items-center gap-3">
+                  <Switch checked={!!a.weighted} onChange={(v) => set({ weighted: v })} label={tr("Pesi diversi per tipologia")} />
+                  <span className="text-[13px] font-semibold">{tr("Pesi diversi per tipologia")}</span>
+                </label>
+              )}
+              <table className="w-full max-w-[720px] text-[13px]">
                 <thead>
                   <tr className="border-b border-line text-left text-[11px] font-bold uppercase tracking-wide text-muted">
+                    <th className="w-[44px] py-2">{tr("Ordine")}</th>
                     <th className="py-2">{tr("Tipologia")}</th>
-                    <th className="py-2">{tr("Peso nell'indice")}</th>
+                    {a.weighted && <th className="py-2">{tr("Peso nel punteggio")}</th>}
                     <th className="py-2">{tr("Anonima")}</th>
+                    <th className="py-2" />
                   </tr>
                 </thead>
                 <tbody>
-                  {DIRECTIONS.filter((d) => a.directions.includes(d.value)).map((d) => (
+                  {a.directions.map((v) => DIRECTIONS.find((d) => d.value === v)!).map((d, i) => (
                     <tr key={d.value} className="border-b border-line last:border-0">
+                      <td className="py-2">
+                        <span className="grid h-6 w-6 place-items-center rounded-full bg-brand text-[11.5px] font-bold text-white">{i + 1}</span>
+                      </td>
                       <td className="py-2">
                         <DirectionPill direction={d.value} />
                       </td>
+                      {a.weighted && (
                       <td className="py-2">
                         <span className="relative inline-block w-[90px]">
                           <input
@@ -194,17 +216,27 @@ function Wizard({ initial }: { initial?: Appraisal }) {
                           <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-muted">%</span>
                         </span>
                       </td>
+                      )}
                       <td className="py-2">
                         <Switch checked={!!a.anonymous[d.value]} onChange={(v) => set({ anonymous: { ...a.anonymous, [d.value]: v } })} label={tr("Anonima")} />
+                      </td>
+                      <td className="py-2 text-right">
+                        <span className="inline-flex">
+                          <OrderButtons
+                            onUp={i > 0 ? () => set({ directions: move(a.directions, i, -1) }) : undefined}
+                            onDown={i < a.directions.length - 1 ? () => set({ directions: move(a.directions, i, 1) }) : undefined}
+                          />
+                        </span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </>
             )}
             {(() => {
               const total = a.directions.reduce((s, d) => s + (a.directionWeights[d] ?? 0), 0);
-              return total !== 100 && total > 0 ? <p className="text-[12px] text-muted">{tr("I pesi sommano {0}%: l'indice li riporta a 100.", [total])}</p> : null;
+              return a.weighted && total !== 100 && total > 0 ? <p className="text-[12px] text-muted">{tr("I pesi sommano {0}%: il punteggio li riporta a 100.", [total])}</p> : null;
             })()}
           </div>
         )}
@@ -305,11 +337,11 @@ function Wizard({ initial }: { initial?: Appraisal }) {
                 <div key={b.id} className="grid items-start gap-2 rounded-xl border border-line p-3 sm:grid-cols-[1fr_1.6fr_90px_auto]">
                   <input className={inputCls} value={b.name} placeholder={tr("Comportamento")} onChange={(e) => set({ behaviours: a.behaviours.map((x) => (x.id === b.id ? { ...x, name: e.target.value } : x)) })} />
                   <input className={inputCls} value={b.description ?? ""} placeholder={tr("Descrizione")} onChange={(e) => set({ behaviours: a.behaviours.map((x) => (x.id === b.id ? { ...x, description: e.target.value } : x)) })} />
-                  <Tooltip label={tr("Peso nell'indice")} className="block">
+                  <Tooltip label={tr("Peso nel punteggio")} className="block">
                     <input
                       type="number"
                       min={1}
-                      aria-label={tr("Peso nell'indice")}
+                      aria-label={tr("Peso nel punteggio")}
                       className={`${inputCls} text-right tabular-nums`}
                       value={b.weight}
                       onChange={(e) => set({ behaviours: a.behaviours.map((x) => (x.id === b.id ? { ...x, weight: Math.max(1, Number(e.target.value) || 1) } : x)) })}
@@ -460,10 +492,11 @@ function Wizard({ initial }: { initial?: Appraisal }) {
               {itDate(a.startDate)} → {itDate(a.endDate)}
             </dd>
             <dt className="font-semibold text-muted">{tr("Tipologie")}</dt>
-            <dd className="flex flex-wrap gap-1.5">
+            <dd className="flex flex-wrap items-center gap-1.5">
+              {a.sequential && <span className="text-[12px] text-muted">{tr("in sequenza:")}</span>}
               {a.directions.map((d) => (
                 <DirectionPill key={d} direction={d}>
-                  <span className="tabular-nums">{a.directionWeights[d] ?? 0}%</span>
+                  {a.weighted && <span className="tabular-nums">{a.directionWeights[d] ?? 0}%</span>}
                   {a.anonymous[d] && <span>· {tr("anonima")}</span>}
                 </DirectionPill>
               ))}
@@ -513,7 +546,7 @@ function move<T>(list: T[], i: number, d: -1 | 1) {
   return next;
 }
 
-function RowActions({ onUp, onDown, onRemove }: { onUp?: () => void; onDown?: () => void; onRemove: () => void }) {
+function OrderButtons({ onUp, onDown }: { onUp?: () => void; onDown?: () => void }) {
   const btn = "grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-canvas hover:text-ink disabled:opacity-30";
   return (
     <>
@@ -527,6 +560,14 @@ function RowActions({ onUp, onDown, onRemove }: { onUp?: () => void; onDown?: ()
           <ArrowDown className="h-3.5 w-3.5" />
         </button>
       </Tooltip>
+    </>
+  );
+}
+
+function RowActions({ onUp, onDown, onRemove }: { onUp?: () => void; onDown?: () => void; onRemove: () => void }) {
+  return (
+    <>
+      <OrderButtons onUp={onUp} onDown={onDown} />
       <Tooltip label={tr("Rimuovi")}>
         <button type="button" aria-label={tr("Rimuovi")} onClick={onRemove} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-red-50 hover:text-red-600">
           <Trash2 className="h-3.5 w-3.5" />

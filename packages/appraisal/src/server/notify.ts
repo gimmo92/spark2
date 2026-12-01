@@ -1,7 +1,7 @@
 import "server-only";
 import { getSupabaseAdmin, sendNotificationEmail, sendgridConfigured } from "@spark/core/server";
 import type { User } from "@spark/core";
-import { fillTemplate, itDate, type Appraisal, type AppraisalForm } from "../lib/appraisal";
+import { fillTemplate, itDate, waitingFor, type Appraisal, type AppraisalForm } from "../lib/appraisal";
 
 type Db = ReturnType<typeof getSupabaseAdmin>;
 
@@ -49,7 +49,8 @@ export async function notifyReviewers({
   only?: string[];
 }): Promise<{ sent: number; failed: number; formIds: string[] }> {
   if (!sendgridConfigured()) throw Object.assign(new Error("email_config"), { code: "email_config" });
-  const pending = forms.filter((f) => f.appraisalId === appraisal.id && f.status !== "completata" && (!only || only.includes(f.id)));
+  // forms still waiting for an earlier type (sequential appraisals) are not due yet
+  const pending = forms.filter((f) => f.appraisalId === appraisal.id && f.status !== "completata" && (!only || only.includes(f.id)) && !waitingFor(appraisal, forms, f));
   const byReviewer = new Map<string, AppraisalForm[]>();
   for (const f of pending) byReviewer.set(f.reviewerId, [...(byReviewer.get(f.reviewerId) ?? []), f]);
   const text = kind === "start" ? appraisal.notifications.start : appraisal.notifications.reminder;

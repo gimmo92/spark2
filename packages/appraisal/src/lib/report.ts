@@ -2,7 +2,7 @@ import type { Appraisal, Direction, PersonResult } from "./appraisal";
 
 /** What GET /api/appraisal/report returns: only people the caller may see, reviewers hidden when anonymous. */
 export interface ReportDTO {
-  appraisal: Pick<Appraisal, "id" | "title" | "description" | "startDate" | "endDate" | "status" | "directions" | "anonymous" | "directionWeights" | "behaviours" | "scale" | "sections">;
+  appraisal: Pick<Appraisal, "id" | "title" | "description" | "startDate" | "endDate" | "status" | "directions" | "anonymous" | "directionWeights" | "weighted" | "behaviours" | "scale" | "sections">;
   people: ReportPerson[];
   /** Managers' scores given in top-down forms (calibration heatmap), only for appraisal.manage. */
   managers?: ManagerRow[];
