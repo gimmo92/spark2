@@ -637,4 +637,13 @@ export const EN: Record<string, string> = {
   "Eredita dalla tua scheda ({0})": "Inherit from your sheet ({0})",
   "Obiettivi della tua scheda già presenti": "Your sheet's objectives are already here",
   "Eredita dalla tua scheda: non hai una scheda {0}": "Inherit from your sheet: you have no sheet for {0}",
+  "Riepilogo": "Summary",
+  "Scenario": "Scenario",
+  "Consuntivo attuale": "Current results",
+  "Budget bonus a target": "On-target bonus budget",
+  "Valore stimato": "Estimated value",
+  "Stima manuale": "Manual estimate",
+  "Sì": "Yes",
+  "Esporta Excel": "Export Excel",
+  "Esportazione non riuscita": "Export failed",
 };

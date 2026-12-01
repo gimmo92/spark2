@@ -3,7 +3,8 @@
 import { useOrg } from "@spark/core";
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Building2, CalendarDays, ChevronDown, FolderOpen, RotateCcw, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { Building2, CalendarDays, ChevronDown, Download, FolderOpen, RotateCcw, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { downloadForecastExcel } from "./forecastExcel";
 import { fullName, type User } from "@spark/core";
 import { BASES, baseValue, emptyScenario, forecastDef, forecastScheda, schedaBonus, sliderRange, type ForecastBase, type ForecastScenario } from "../lib/forecast";
 import {
@@ -227,6 +228,26 @@ export function Forecast() {
               </ul>
             )}
           </Popover>
+          <button
+            type="button"
+            disabled={!scope.length}
+            onClick={() =>
+              void downloadForecastExcel({
+                scenario: sc.name,
+                base: BASES.find((b) => b.value === sc.base)?.label ?? "",
+                year,
+                company,
+                currency,
+                kpi,
+                results,
+                people,
+                bonusOf: bonusOfScheda,
+              }).catch(() => notify(tr("Esportazione non riuscita")))
+            }
+            className="flex items-center gap-1.5 rounded-lg border border-[#dfe3ea] bg-white px-3 py-2 text-[12.5px] font-semibold text-ink hover:bg-canvas disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" /> {tr("Esporta Excel")}
+          </button>
           <button
             type="button"
             onClick={() => setSaving(true)}
