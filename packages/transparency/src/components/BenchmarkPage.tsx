@@ -103,19 +103,27 @@ export function BenchmarkPage({
 
   const roleHref = (role: string) => (doc ? `${detailHref}?analysis=${encodeURIComponent(doc.id)}&role=${encodeURIComponent(role)}` : "#");
   const pending = loading || (!!missing.length && canManage && !failed);
+  // the company's credits (free plan), shown to staff too (their searches don't spend them)
+  const creditsShown = !!searches.credits;
   const ghostCls = "flex items-center gap-1.5 rounded-lg border border-[#dfe3ea] bg-white px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-brand hover:bg-brand-soft";
   // top right: credits left, earn credits, use credits (free plan); a plain search elsewhere
   const searchButtons = roleSearch && canManage && searches.searches !== null && (
     <div className="ml-auto flex flex-wrap items-center gap-2">
-      {searches.limited && (
-        <Tooltip label={tr("1 credito = 1 benchmark. Guadagni 1 credito per ogni ruolo di cui inserisci i dati.")}>
+      {creditsShown && (
+        <Tooltip
+          label={
+            searches.credits!.unlimited
+              ? tr("Crediti dell'azienda. Come staff Spark le tue ricerche non li consumano.")
+              : tr("1 credito = 1 benchmark. Guadagni 1 credito per ogni ruolo di cui inserisci i dati.")
+          }
+        >
           <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold tabular-nums ${searches.out ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
             <Coins className="h-3.5 w-3.5" />
             {tr("{0} crediti", [searches.credits!.left])}
           </span>
         </Tooltip>
       )}
-      {searches.limited && (
+      {creditsShown && (
         <button type="button" onClick={() => setSearching("contribute")} className={ghostCls}>
           <Gift className="h-3.5 w-3.5" /> {tr("Guadagna crediti")}
         </button>
@@ -123,10 +131,10 @@ export function BenchmarkPage({
       <button
         type="button"
         onClick={() => setSearching("search")}
-        className={searches.limited ? "btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white" : ghostCls}
+        className={creditsShown ? "btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white" : ghostCls}
       >
         <Search className="h-3.5 w-3.5" />
-        {searches.limited ? tr("Usa crediti gratis ({0})", [searches.credits!.left]) : tr("Cerca un ruolo")}
+        {creditsShown ? tr("Usa crediti gratis ({0})", [searches.credits!.left]) : tr("Cerca un ruolo")}
       </button>
     </div>
   );
@@ -208,7 +216,7 @@ export function BenchmarkPage({
               <Upload className="h-3.5 w-3.5" /> {tr("Carica dati")}
             </Link>
           )}
-          {roleSearch && canManage && searches.limited && (
+          {roleSearch && canManage && creditsShown && (
             <button type="button" onClick={() => setSearching("search")} className="text-[12.5px] font-semibold text-brand hover:underline">
               {tr("Oppure cerca subito un ruolo con i crediti gratuiti ({0})", [searches.credits!.left])}
             </button>

@@ -540,4 +540,5 @@ export const EN: Record<string, string> = {
   "Confronta una RAL": "Compare a salary",
   "Variabile annuo": "Annual variable pay",
   "1 credito = 1 benchmark. Guadagni 1 credito per ogni ruolo di cui inserisci i dati.": "1 credit = 1 benchmark. You earn 1 credit for each role whose data you enter.",
+  "Crediti dell'azienda. Come staff Spark le tue ricerche non li consumano.": "The company's credits. As Spark staff your searches don't spend them.",
 };
