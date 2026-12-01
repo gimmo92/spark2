@@ -41,7 +41,7 @@ function niceStep(span: number, target = 5) {
  * saved by the user; used on the market side: estimate today, market search later) and its own
  * comparison scope (starts from the company default). The route needs <Suspense>.
  */
-export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli" }: { backHref?: string }) {
+export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkDataDoor = false }: { backHref?: string; /** Smoke test: locked "Dati Spark" badge on some roles (free). */ sparkDataDoor?: boolean }) {
   const params = useSearchParams();
   const { analyses } = usePayAnalyses();
   const { get, sectorOf, familyOf, setFamily } = useBenchmarks();
@@ -140,6 +140,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli" }: { ba
           isco={cached.isco}
           section={cached.section}
           scope={scope}
+          door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}` } : undefined}
           scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
         />
       ) : info && !none && (loading || need || !familyReady) ? (
@@ -259,6 +260,7 @@ export function BenchmarkDetail({
   isco,
   section,
   scope,
+  door,
   people,
   stats,
   scopeText,
@@ -269,6 +271,7 @@ export function BenchmarkDetail({
   isco?: string;
   section?: string;
   scope: BenchmarkScope;
+  door?: { role: string; seed: string };
   people: Employee[];
   stats: BenchmarkStats;
   scopeText: string;
@@ -309,7 +312,7 @@ export function BenchmarkDetail({
         </p>
       </div>
       <div className="card space-y-4 p-4">
-        <BenchmarkSource qualification={qualification} isco={isco} section={section} scope={scope} />
+        <BenchmarkSource qualification={qualification} isco={isco} section={section} scope={scope} door={door} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: "Mediana di mercato", value: eur(stats.median) },

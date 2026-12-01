@@ -583,4 +583,13 @@ export const EN: Record<string, string> = {
   "Altri servizi": "Other services",
   "50–249 dipendenti": "50–249 employees",
   "250–499 dipendenti": "250–499 employees",
+  "Confronto con le retribuzioni reali delle aziende Spark": "Comparison with the actual pay of Spark companies",
+  "Dati Spark": "Spark data",
+  "In arrivo": "Coming soon",
+  "Stiamo raccogliendo le retribuzioni reali di aziende come la tua, per confrontare ogni ruolo con quello che pagano davvero le aziende simili.":
+    "We are collecting the actual pay of companies like yours, to compare every role with what similar companies really pay.",
+  "Il dato di questo ruolo si sblocca appena abbastanza aziende lo condividono, in forma aggregata e anonima.":
+    "This role's figure unlocks as soon as enough companies share it, aggregated and anonymous.",
+  "Puoi contribuire da Guadagna crediti: inserisci la retribuzione di un ruolo e ottieni un credito.":
+    "You can contribute from Earn credits: enter the pay of a role and get one credit.",
 };

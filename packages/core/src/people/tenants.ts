@@ -6,6 +6,8 @@ export interface TenantDTO {
   created_at: string;
   /** Number of user records in the tenant. */
   users: number;
+  /** Clicks on features not built yet (smoke tests, app_data collection `_interest`). */
+  interest?: { id: string; label: string; count: number; roles?: Record<string, number>; last?: string }[];
 }
 
 /** A user of a tenant as listed in the Spark panel (`GET /api/tenants?users=<id>`). */

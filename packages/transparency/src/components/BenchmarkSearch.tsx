@@ -83,7 +83,10 @@ export function BenchmarkSearchModal({
   onSave,
   onDone,
   onClose,
+  sparkDataDoor,
 }: {
+  /** Smoke test: locked "Dati Spark" badge on some results (free). */
+  sparkDataDoor?: boolean;
   contribute?: boolean;
   credits: BenchmarkCredits | null;
   limited: boolean;
@@ -157,7 +160,7 @@ export function BenchmarkSearchModal({
           <StatTiles stats={result.stats} />
         </div>
         <div className="mt-2.5">
-          <BenchmarkSource qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} />
+          <BenchmarkSource qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}` } : undefined} />
         </div>
         <div className="mt-3">
           <MarketChart stats={result.stats} />
@@ -417,7 +420,7 @@ function MarketChart({ stats, marks = [] }: { stats: BenchmarkStats; marks?: { l
  * the market range, the company's own pay when it was given (Guadagna crediti) and any pay typed to
  * compare (compa-ratio, position). The route needs <Suspense>.
  */
-export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { backHref?: string }) {
+export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", sparkDataDoor = false }: { backHref?: string; /** Smoke test: locked "Dati Spark" badge on some benchmarks (free). */ sparkDataDoor?: boolean }) {
   const id = useSearchParams().get("id");
   const { searches } = useBenchmarkSearches();
   const { allowed } = useAccess();
@@ -445,7 +448,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { 
           </div>
           <div className="card space-y-4 p-4">
             <StatTiles stats={s.stats} />
-            <BenchmarkSource qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} />
+            <BenchmarkSource qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}` } : undefined} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">

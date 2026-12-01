@@ -164,6 +164,23 @@ export function TenantsPage({
                   <td className="px-3 py-[9px] pl-4">
                     <span className="text-[13.5px] font-semibold">{t.name}</span>
                     {t.id === current && <span className="ml-2 text-[11.5px] text-brand">{tr("in uso")}</span>}
+                    {t.interest?.map((i) => (
+                      <Tooltip
+                        key={i.id}
+                        label={tr("Clic su \"{0}\" (smoke test): {1}", [
+                          tr(i.label),
+                          Object.entries(i.roles ?? {})
+                            .sort((a, b) => b[1] - a[1])
+                            .slice(0, 5)
+                            .map(([role, n]) => `${role} (${n})`)
+                            .join(", ") || "–",
+                        ])}
+                      >
+                        <span className="ml-2 inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand tabular-nums">
+                          {tr(i.label)} · {i.count}
+                        </span>
+                      </Tooltip>
+                    ))}
                   </td>
                   <td className="px-3 py-[9px]">
                     <Tooltip label={t.plan === "test" ? tr("Azienda di test: esclusa dai dati aggregati. Clic per renderla reale") : tr("Segna come azienda di test")}>

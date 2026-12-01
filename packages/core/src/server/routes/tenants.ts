@@ -33,14 +33,24 @@ export async function GET(request: NextRequest) {
   const db = getSupabaseAdmin();
   const usersOf = request.nextUrl.searchParams.get("users");
   if (usersOf) return tenantUsers(usersOf);
-  const [{ data: tenants, error }, { data: users, error: e2 }] = await Promise.all([
+  const [{ data: tenants, error }, { data: users, error: e2 }, { data: interest }] = await Promise.all([
     db.from("tenants").select("id, name, plan, created_at").order("created_at", { ascending: false }),
     db.from("app_data").select("tenant").eq("collection", "users").limit(100000),
+    db.from("app_data").select("tenant, data").eq("collection", "_interest").limit(10000),
   ]);
   if (error || e2) return NextResponse.json({ error: "config" }, { status: 503 });
   const count = new Map<string, number>();
   for (const u of users ?? []) count.set(u.tenant as string, (count.get(u.tenant as string) ?? 0) + 1);
-  const list: TenantDTO[] = (tenants ?? []).map((t) => ({ ...(t as Omit<TenantDTO, "users">), users: count.get(t.id as string) ?? 0 }));
+  const clicks = new Map<string, NonNullable<TenantDTO["interest"]>>();
+  for (const r of interest ?? []) {
+    const d = r.data as NonNullable<TenantDTO["interest"]>[number];
+    if (d?.id && d.count) clicks.set(r.tenant as string, [...(clicks.get(r.tenant as string) ?? []), d]);
+  }
+  const list: TenantDTO[] = (tenants ?? []).map((t) => ({
+    ...(t as Omit<TenantDTO, "users">),
+    users: count.get(t.id as string) ?? 0,
+    ...(clicks.get(t.id as string) && { interest: clicks.get(t.id as string) }),
+  }));
   return NextResponse.json({ tenants: list, current: (await cookies()).get(TENANT_COOKIE)?.value ?? "" });
 }
 

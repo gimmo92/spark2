@@ -11,6 +11,9 @@ const CONTRIBUTIONS = "benchmarkContributions";
 /** Credits used per company (server-only collection, id `benchmark`). */
 const CREDITS = "_credits";
 const CREDITS_ID = "benchmark";
+/** Clicks on features not built yet (smoke tests), per company: server-only, read by the Spark panel. */
+const INTEREST = "_interest";
+const INTEREST_LABELS: Record<string, string> = { "spark-data": "Dati Spark" };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -63,12 +66,35 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
   async function POST(request: NextRequest) {
     const caller = await requireCaller(config);
     if (caller instanceof NextResponse) return caller;
-    if (!caller.modules.includes("transparency") || !caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-    if (!aiConfigured()) return NextResponse.json({ error: "ai_config" }, { status: 503 });
+    if (!caller.modules.includes("transparency") || !caller.can(caller.person, "transparency.view")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
 
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    // smoke test: a click on a feature that is not there yet (staff clicks are not counted)
+    const interest = text(body?.interest, 40);
+    if (interest) {
+      if (!INTEREST_LABELS[interest]) return NextResponse.json({ error: "body" }, { status: 400 });
+      if (caller.staff || throttled(`interest:${caller.tenant ?? ""}`, 30)) return NextResponse.json({ ok: true });
+      try {
+        const { data } = await rows(caller, INTEREST).eq("id", interest).maybeSingle();
+        const prev = (data?.data ?? {}) as { count?: number; roles?: Record<string, number> };
+        const roleName = text(body?.role, 120);
+        const roles = { ...(prev.roles ?? {}) };
+        if (roleName && (roles[roleName] || Object.keys(roles).length < 200)) roles[roleName] = (roles[roleName] ?? 0) + 1;
+        const now = new Date().toISOString();
+        const doc = { id: interest, label: INTEREST_LABELS[interest], count: (Number(prev.count) || 0) + 1, roles, last: now, lastBy: caller.email };
+        const tenant = caller.tenant === undefined ? {} : { tenant: caller.tenant };
+        await db().upsert([{ collection: INTEREST, id: interest, data: doc, updated_at: now, updated_by: caller.email, ...tenant }], {
+          onConflict: caller.tenant === undefined ? "collection,id" : "tenant,collection,id",
+        });
+      } catch (e) {
+        console.error("interest", e);
+      }
+      return NextResponse.json({ ok: true });
+    }
+    if (!aiConfigured()) return NextResponse.json({ error: "ai_config" }, { status: 503 });
     const role = text(body?.role, 120);
     if (!role) return NextResponse.json({ error: "body" }, { status: 400 });
+    if (!caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
     const input = { role, level: text(body?.level, 60) || undefined, ccnl: text(body?.ccnl, 80) || undefined, qualification: text(body?.qualification, 60) || undefined };
     const sector = text(body?.sector, 60) || undefined;
     const scope = cleanScope(body?.scope);

@@ -547,4 +547,6 @@ export const EN: Record<string, string> = {
   "Non profit": "Non-profit",
   "Cerco informazioni sulla tua azienda dal sito web…": "Looking up your company on its website…",
   "Precompilato da {0}: controlla e correggi se serve.": "Prefilled from {0}: check and correct if needed.",
+  'Clic su "{0}" (smoke test): {1}': 'Clicks on "{0}" (smoke test): {1}',
+  "Dati Spark": "Spark data",
 };

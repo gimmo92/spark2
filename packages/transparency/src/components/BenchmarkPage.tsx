@@ -49,7 +49,10 @@ export function BenchmarkPage({
   detailHref = "/benchmarks/dettaglio",
   searchHref = "/benchmarks/ricerca",
   roleSearch = false,
+  sparkDataDoor = false,
 }: {
+  /** Smoke test: locked "Dati Spark" badge on some benchmarks (free). */
+  sparkDataDoor?: boolean;
   uploadHref?: string;
   detailHref?: string;
   /** Page of a searched role. */
@@ -185,6 +188,7 @@ export function BenchmarkPage({
       {searching && (
         <BenchmarkSearchModal
           contribute={searching === "contribute"}
+          sparkDataDoor={sparkDataDoor}
           credits={searches.credits}
           limited={searches.limited}
           onSearch={searches.search}
