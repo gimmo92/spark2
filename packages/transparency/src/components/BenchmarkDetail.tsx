@@ -136,6 +136,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
           level={info.level}
           people={info.people}
           stats={cached.stats}
+          ccnl={info.ccnl ?? undefined}
           qualification={info.qualification || cached.inpsQualifica}
           isco={cached.isco}
           section={cached.section}
@@ -256,6 +257,7 @@ function RoleFamily({
 export function BenchmarkDetail({
   role,
   level,
+  ccnl,
   qualification,
   isco,
   section,
@@ -267,6 +269,7 @@ export function BenchmarkDetail({
 }: {
   role: string;
   level?: string;
+  ccnl?: string;
   qualification?: string;
   isco?: string;
   section?: string;
@@ -312,7 +315,7 @@ export function BenchmarkDetail({
         </p>
       </div>
       <div className="card space-y-4 p-4">
-        <BenchmarkSource qualification={qualification} isco={isco} section={section} scope={scope} door={door} />
+        <BenchmarkSource ccnl={ccnl} level={level} qualification={qualification} isco={isco} section={section} scope={scope} door={door} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: "Mediana di mercato", value: eur(stats.median) },

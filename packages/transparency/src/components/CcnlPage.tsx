@@ -435,7 +435,7 @@ function TableEditor({ ccnl, levels, table, onClose, onSave }: { ccnl: string; l
               <input type="date" className={inputCls} value={draft.expires ?? ""} onChange={(e) => setDraft({ ...draft, expires: e.target.value || undefined })} />
             </Field>
             <Field label="Mensilità">
-              <input type="number" min={12} max={16} className={inputCls} value={draft.mensilita} onChange={(e) => setDraft({ ...draft, mensilita: Math.min(16, Math.max(12, Number(e.target.value) || 13)) })} />
+              <input type="number" min={12} max={16} step={0.5} className={inputCls} value={draft.mensilita} onChange={(e) => setDraft({ ...draft, mensilita: Math.min(16, Math.max(12, Number(e.target.value) || 13)) })} />
             </Field>
           </div>
           <div className="flex items-end gap-2 sm:col-span-2">

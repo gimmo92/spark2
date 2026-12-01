@@ -3,6 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { AI_MODEL, Anthropic, aiConfigured, claude, getSupabaseAdmin, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
+import { libraryMinimum } from "../../lib/ccnl";
 import { INPS_QUALIFICHE, inpsReference, istatReference, sesReference } from "../../lib/inps";
 import { SES_OCCUPATIONS, SES_SECTIONS } from "../../lib/sesData";
 import { ALL_SECTORS, SENIORITIES, SIZES, cleanScope, cleanStats, geoLabel, type BenchmarkInput, type BenchmarkScope, type BenchmarkStats } from "../../lib/benchmark";
@@ -14,7 +15,7 @@ const SYSTEM = `Sei un esperto di retribuzioni del mercato del lavoro italiano (
 Per ogni ruolo stimi la retribuzione annua lorda (RAL) di mercato in euro, a tempo pieno, esclusi variabile e benefit, nel perimetro indicato:
 area geografica (tutta Italia, macro-area, regione o città: tieni conto delle differenze territoriali), dimensione dell'azienda, settore e seniority.
 Restituisci cinque valori crescenti: minimo, primo quartile, mediana, terzo quartile, massimo del mercato per quel ruolo in quel perimetro.
-Usa il titolo del ruolo (e i suoi titoli equivalenti, se indicati: sono lo stesso lavoro), il livello e il contratto CCNL (i minimi tabellari sono un pavimento) e la qualifica. Se la seniority è "dal livello CCNL", deducila dal livello.
+Usa il titolo del ruolo (e i suoi titoli equivalenti, se indicati: sono lo stesso lavoro), il livello e il contratto CCNL (i minimi tabellari sono un pavimento: se c'è "minimo_ccnl_annuo", minimo ufficiale annuo del livello, nessun valore può essere più basso) e la qualifica. Se la seniority è "dal livello CCNL", deducila dal livello.
 Ti do anche le medie ufficiali INPS (per qualifica nell'area del perimetro e per settore): usale come ancora. La mediana di un ruolo tipico di una qualifica, nell'area e nel settore indicati, deve essere coerente con quelle medie, tenendo conto che la media INPS comprende variabile, straordinari e mensilità aggiuntive (la RAL senza variabile è quindi in genere un po' più bassa). Ruoli specialistici o di maggiore responsabilità possono scostarsene. Lo scostamento di una sezione ATECO dalla media indica la direzione dell'effetto settore, ma riflette anche il diverso mix di qualifiche (es. più quadri nella finanza): non applicarlo per intero.
 Ti do infine la struttura delle retribuzioni Eurostat per gruppo professionale: individua il gruppo del ruolo e usala per l'ampiezza del range (minimo e massimo vicini al 1° e 9° decile, in proporzione alla mediana), per l'effetto della dimensione aziendale e per quello del settore a parità di professione. Usa i rapporti, non i livelli assoluti (sono anni passati): i livelli in euro restano ancorati a INPS. Per la seniority usa età e anzianità Eurostat: junior (0–3 anni) vicino a "sotto i 30" e "1–5 anni", intermedio (3–8 anni) vicino a "30–49", senior (oltre 8 anni) tra "30–49" e "50 e oltre" / "10–19 anni"; con seniority dal livello CCNL deducila dal livello.
 Se il settore non è indicato, riconoscilo dall'insieme dei ruoli e dei contratti (es. assicurativo, tecnologia, servizi ambientali), usalo per le stime e restituiscilo in "settore" (due o tre parole, in italiano).
@@ -58,6 +59,7 @@ async function estimate(client: ReturnType<typeof claude>, roles: BenchmarkInput
     ...(r.aliases?.length && { titoli_equivalenti: r.aliases }),
     ...(r.level && { livello: r.level }),
     ...(r.ccnl && { ccnl: r.ccnl }),
+    ...(libraryMinimum(r.ccnl, r.level) && { minimo_ccnl_annuo: libraryMinimum(r.ccnl, r.level)!.annual }),
     ...(r.qualification && { qualifica: r.qualification }),
   }));
   const message = await client.beta.messages.parse({
@@ -85,7 +87,10 @@ export async function estimateRoles(roles: BenchmarkInput[], scope: BenchmarkSco
     if (!r || out.some((o) => o.role === r.role)) continue;
     const isco = SES_OCCUPATIONS[a.gruppo_isco.trim().toUpperCase()] ? a.gruppo_isco.trim().toUpperCase() : undefined;
     const qualifica = INPS_QUALIFICHE.find((q) => q.toLowerCase() === a.qualifica_inps.trim().toLowerCase());
-    out.push({ role: r.role, stats: cleanStats(a), ...(isco && { isco }), ...(qualifica && { qualifica }) });
+    // the official CCNL minimum of the level is a floor for every figure
+    const floor = libraryMinimum(r.ccnl, r.level)?.annual;
+    const raw = floor ? { min: Math.max(a.min, floor), q1: Math.max(a.q1, floor), median: Math.max(a.median, floor), q3: Math.max(a.q3, floor), max: Math.max(a.max, floor) } : a;
+    out.push({ role: r.role, stats: cleanStats(raw), ...(isco && { isco }), ...(qualifica && { qualifica }) });
   }
   // the sector the model recognised, when none was given
   const sector = given || results[0]?.settore.trim().slice(0, 60) || undefined;

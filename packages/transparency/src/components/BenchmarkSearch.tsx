@@ -160,7 +160,7 @@ export function BenchmarkSearchModal({
           <StatTiles stats={result.stats} />
         </div>
         <div className="mt-2.5">
-          <BenchmarkSource qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}` } : undefined} />
+          <BenchmarkSource ccnl={result.ccnl} level={result.level} qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}` } : undefined} />
         </div>
         <div className="mt-3">
           <MarketChart stats={result.stats} />
@@ -448,7 +448,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
           </div>
           <div className="card space-y-4 p-4">
             <StatTiles stats={s.stats} />
-            <BenchmarkSource qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}` } : undefined} />
+            <BenchmarkSource ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}` } : undefined} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">

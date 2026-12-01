@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Lock } from "lucide-react";
 import { Badge, GhostButton, Modal, Tooltip, tr } from "@spark/core";
 import type { BenchmarkScope } from "../lib/benchmark";
+import { libraryMinimum } from "../lib/ccnl";
 import { inpsAverage, sesAverage } from "../lib/inps";
 import { INPS_YEAR } from "../lib/inpsData";
 
@@ -29,7 +30,12 @@ export function BenchmarkSource({
   section,
   scope,
   door,
+  ccnl,
+  level,
 }: {
+  /** CCNL and level of the role: their official annual minimum (Spark library) is shown. */
+  ccnl?: string;
+  level?: string;
   qualification?: string;
   isco?: string;
   section?: string;
@@ -39,6 +45,7 @@ export function BenchmarkSource({
 }) {
   const ref = inpsAverage(qualification, scope);
   const ses = sesAverage(isco, section, scope);
+  const minimum = libraryMinimum(ccnl, level);
   const [open, setOpen] = useState(false);
   const showDoor = !!door && hash(door.seed) % 3 === 0;
 
@@ -78,6 +85,14 @@ export function BenchmarkSource({
           <span className="inline-flex items-center gap-1.5">
             <Badge tone="navy">INPS</Badge>
             {tr("Media {0} · {1}: {2}", [tr(ref.qualifica), tr(ref.where), eur(ref.value)])}
+          </span>
+        </Tooltip>
+      )}
+      {minimum && (
+        <Tooltip label={tr("Minimo contrattuale annuo del livello (minimo mensile × mensilità): {0}", [minimum.table])}>
+          <span className="inline-flex items-center gap-1.5">
+            <Badge tone="amber">CCNL</Badge>
+            {tr("Minimo livello {0}: {1}", [minimum.level, eur(minimum.annual)])}
           </span>
         </Tooltip>
       )}

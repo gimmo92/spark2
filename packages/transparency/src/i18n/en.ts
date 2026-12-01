@@ -592,4 +592,6 @@ export const EN: Record<string, string> = {
     "This role's figure unlocks as soon as enough companies share it, aggregated and anonymous.",
   "Puoi contribuire da Guadagna crediti: inserisci la retribuzione di un ruolo e ottieni un credito.":
     "You can contribute from Earn credits: enter the pay of a role and get one credit.",
+  "Minimo contrattuale annuo del livello (minimo mensile × mensilità): {0}": "Annual contractual minimum of the level (monthly minimum × number of monthly payments): {0}",
+  "Minimo livello {0}: {1}": "Level {0} minimum: {1}",
 };
