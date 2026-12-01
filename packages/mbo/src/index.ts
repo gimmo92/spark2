@@ -16,3 +16,4 @@ export * from "./components/SchedeTable";
 export * from "./components/SettingsMbo";
 export * from "./components/WorkflowEditor";
 export * from "./components/WorkflowList";
+export * from "./components/MyWorkflowTasks";

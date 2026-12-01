@@ -7,7 +7,8 @@ import { fullName } from "./data";
 import { tr } from "../i18n/i18n";
 
 /** Profilo: the logged-in user (from the server's viewer + their record in Lista Utenti). */
-export function MyProfile() {
+/** `children`: sections the app adds below the header (e.g. MBO "Le mie attività"). */
+export function MyProfile({ children }: { children?: React.ReactNode } = {}) {
   const { viewer, hydrated, users } = useCore();
   const { me, levelName, isAdmin } = useAccess();
   const org = useOrg();
@@ -32,6 +33,7 @@ export function MyProfile() {
           {viewer?.email && <p className="text-[12.5px] text-muted">{viewer.email}</p>}
         </div>
       </div>
+      {children}
       {me && (manager || reports.length > 0) && (
         <div className="card grid gap-4 p-5 sm:grid-cols-2">
           <div>

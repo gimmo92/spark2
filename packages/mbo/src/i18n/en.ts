@@ -616,4 +616,11 @@ export const EN: Record<string, string> = {
   "peso minimo {0}%": "minimum weight {0}%",
   "peso massimo {0}%": "maximum weight {0}%",
   "Regole dello step {0}": "Rules of step {0}",
+  "Le mie attività": "My tasks",
+  "Nessuna attività da completare": "No tasks to complete",
+  "Completa": "Complete",
+  "Completato: la scheda passa a \"{0}\"": "Done: the sheet moves to \"{0}\"",
+  "Completato: workflow concluso": "Done: workflow completed",
+  "Scadenza {0}": "Due {0}",
+  Apri: "Open",
 };
