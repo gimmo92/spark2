@@ -401,11 +401,16 @@ export const YEARS = [2026, 2025, 2024];
 
 export type Catalog = ObjectiveDef[];
 export const catalogById = (catalog: Catalog, id?: string) => catalog.find((o) => o.id === id);
+/** The catalog objective behind a scheda item (also a personalized copy's origin); none for one-off objectives. */
+export const sharedObjective = (catalog: Catalog, it: SchedaItem) => catalogById(catalog, it.custom ? it.custom.originId : it.objectiveId);
 export const itemDef = (catalog: Catalog, it: SchedaItem): ObjectiveDef | undefined => {
   const def = it.custom ?? catalogById(catalog, it.objectiveId);
   if (!def) return undefined;
-  // last year's actual: the scheda's own, otherwise the objective's
-  const base = it.base != null && it.base > 0 ? it.base : def.lastYear != null && def.lastYear > 0 ? def.lastYear : undefined;
+  // last year's actual: one value per catalog objective, shared by every scheda that uses it (also its
+  // personalized copies); a scheda's own `base` only for one-off objectives, or saved before, when the objective has none
+  const pick = (n?: number) => (n != null && n > 0 ? n : undefined);
+  const shared = sharedObjective(catalog, it);
+  const base = shared ? (pick(shared.lastYear) ?? pick(it.base)) : (pick(it.base) ?? pick(def.lastYear));
   // relative levels (the scheda's own scale, or the objective's): computed from it (none yet = no levels, payout 0)
   const rel = (!it.custom && it.relative) || def.relative;
   if (rel && typeOf(def) === "quantitativo")

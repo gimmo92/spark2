@@ -623,4 +623,5 @@ export const EN: Record<string, string> = {
   "Completato: workflow concluso": "Done: workflow completed",
   "Scadenza {0}": "Due {0}",
   Apri: "Open",
+  "Vale per tutte le schede che usano questo obiettivo.": "Applies to every sheet that uses this objective.",
 };

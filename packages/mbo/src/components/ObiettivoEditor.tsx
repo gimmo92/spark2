@@ -8,7 +8,7 @@ import { fullName } from "@spark/core";
 import { CATEGORIES, CYCLES, cycleLabel, formatValue, needsBase, relativePatch, schedeUsing, toRelative, typeDefaults, typeOf, type Level, type ObjectiveDef, type RelativeScale, type Scheda } from "../lib/mbo";
 import { useMbo, useMboOptions } from "../store";
 import { MultiSelect } from "@spark/core";
-import { BaseInput, RelativeLevelsEditor, showBase, Block, ChoiceButtons, CustomObjectiveEditor, LevelsEditor, PresetPicker, SectionTitle, baseError, customError, levelsError } from "./SchedaEditor";
+import { RelativeLevelsEditor, Block, ChoiceButtons, CustomObjectiveEditor, LevelsEditor, PresetPicker, SectionTitle, baseError, customError, levelsError } from "./SchedaEditor";
 import { CATEGORY_ICON } from "./ObiettiviTable";
 import { StatusPill } from "./SchedeTable";
 import { GhostButton, PrimaryButton, inputCls } from "@spark/core";
@@ -129,7 +129,7 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
     if (!(a.weight > 0 && a.weight <= 100)) rowErrors[id] = "Il peso deve essere tra 1 e 100%";
     else if (relative) {
       const own = { ...scaled, relative: a.relative ?? scaled.relative };
-      const e = (a.relative ? customError({ ...own, name: own.name || "-" }) : null) ?? baseError(own, a.base);
+      const e = (a.relative ? customError({ ...own, name: own.name || "-" }) : null) ?? baseError(own, draft.lastYear ?? a.base);
       if (e) rowErrors[id] = e;
     } else if (a.levels && !perActivity) {
       const e = levelsError(a.levels, typeOf(draft));
@@ -337,8 +337,8 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
                           ) : relative ? (
                             <>
                             {a.relative && <span className="font-semibold text-violet-700">{tr("livelli personalizzati")} · </span>}
-                            {(a.base ?? draft.lastYear ?? 0) > 0 ? (
-                              tr("actual anno precedente {0}", [formatValue(draft, (a.base ?? draft.lastYear)!)])
+                            {(draft.lastYear ?? a.base ?? 0) > 0 ? (
+                              tr("actual anno precedente {0}", [formatValue(draft, (draft.lastYear ?? a.base)!)])
                             ) : !withBase ? (
                               tr("livelli standard")
                             ) : (
@@ -394,15 +394,6 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
                         </p>
                       </div>
 
-                      {showBase(scaled, options.relativeLevels) && (
-                        <div className="rounded-lg bg-canvas p-3">
-                          <BaseInput
-                            def={{ ...scaled, relative: a.relative ?? scaled.relative }}
-                            value={a.base}
-                            onChange={(base) => patchAssignment(id, { base })}
-                          />
-                        </div>
-                      )}
                       {relative && scaled.relative && (
                         <div className="rounded-lg bg-canvas p-3">
                           <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">

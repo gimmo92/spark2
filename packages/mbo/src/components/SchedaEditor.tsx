@@ -30,6 +30,7 @@ import {
   activityDefaultLevels,
   activityKind,
   catalogById,
+  sharedObjective,
   evenWeights,
   itemDef,
   formatValue,
@@ -225,7 +226,7 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
     const def = itemDef(objectives, it);
     const r = def ? itemRuleError(rules, it, typeOf(def)) : null;
     if (r) ruleErrors[it.id] = r;
-    const e = (it.custom ? customError(it.custom) : null) ?? baseError(def, it.base) ?? r;
+    const e = (it.custom ? customError(it.custom) : null) ?? baseError(def, def?.base) ?? r;
     if (e) errors[it.id] = e;
   });
   const err = (k: string) => (submitted ? errors[k] : undefined);
@@ -447,7 +448,7 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
                         {ruleErrors[it.id] && (
                           <span className="block truncate text-[11.5px] font-semibold text-red-600">{ruleErrors[it.id]}</span>
                         )}
-                        {baseError(def, it.base) === BASE_MISSING && (
+                        {baseError(def, def.base) === BASE_MISSING && (
                           <span className="block truncate text-[11.5px] font-semibold text-amber-700">{tr("Manca l'actual anno precedente")}</span>
                         )}
                       </span>
@@ -484,7 +485,7 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
                   {isOpen && (
                     <div className="space-y-3.5 border-t border-line px-3.5 py-3.5">
                       {showBase(def, options.relativeLevels) && (
-                        <BaseInput def={def} value={it.base} onChange={(base) => updateItem(it.id, { base })} />
+                        <ItemBase def={def} item={it} onLocal={(base) => updateItem(it.id, { base })} />
                       )}
                       {it.custom ? (
                         <CustomObjectiveEditor
@@ -663,50 +664,67 @@ export function showBase(def: ObjectiveDef, option?: boolean) {
   return !!def.relative && t === "quantitativo" && needsBase(def.relative);
 }
 
-/** Last year's actual of an objective in one scheda, with the target it gives (required only when the levels use it). */
+/**
+ * Last year's actual of a scheda item: for a catalog objective (or its personalized copy) it is the objective's
+ * own value, shared by every scheda (editing it here updates the objective); one-off objectives keep their own.
+ */
+function ItemBase({ def, item, onLocal }: { def: ObjectiveDef; item: SchedaItem; onLocal: (v: number | undefined) => void }) {
+  const { objectives, updateObjective } = useMbo();
+  const shared = sharedObjective(objectives, item);
+  if (!shared) return <BaseInput def={def} value={item.base} onChange={onLocal} />;
+  return (
+    <BaseInput
+      def={def}
+      shared
+      value={shared.lastYear ?? (item.base != null && item.base > 0 ? item.base : undefined)}
+      onChange={(lastYear) => updateObjective(shared.id, { lastYear: lastYear != null && lastYear > 0 ? lastYear : undefined })}
+    />
+  );
+}
+
+/** Last year's actual of an objective, with the target it gives; labelled optional only when the levels don't use it. */
 export function BaseInput({
   def,
   value,
   onChange,
   catalog = false,
+  shared = false,
 }: {
   def: ObjectiveDef;
   value?: number;
   onChange: (v: number | undefined) => void;
-  /** On the objective itself (catalog): the default of every scheda, never required here. */
+  /** On the objective itself (catalog): the value every scheda uses. */
   catalog?: boolean;
+  /** In a scheda, the objective's value: editing it changes every scheda that uses the objective. */
+  shared?: boolean;
 }) {
   const r = def.relative;
   const used = !!r && typeOf(def) === "quantitativo" && needsBase(r);
-  // in a scheda, an empty field uses the objective's value
-  const fallback = !catalog && def.lastYear != null && def.lastYear > 0 ? def.lastYear : undefined;
-  const effective = value != null && value > 0 ? value : fallback;
+  const effective = value != null && value > 0 ? value : undefined;
   const target = effective != null && r && used && (r.targetOf ?? "base") === "base" ? (effective * r.target) / 100 : undefined;
-  const required = used && !catalog && fallback == null;
   return (
     <div className="flex flex-wrap items-end gap-4">
-      <Block label={required ? tr("Actual anno precedente") : tr("Actual anno precedente (facoltativo)")}>
+      <Block label={used ? tr("Actual anno precedente") : tr("Actual anno precedente (facoltativo)")}>
         <span className="relative block w-[160px]">
           <input
             type="number"
             min={0}
             className={`${inputCls} ${def.unit ? "pr-10" : ""} text-right font-semibold tabular-nums`}
             value={value ?? ""}
-            placeholder={fallback != null ? formatValue(def, fallback) : undefined}
             onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
           />
           {def.unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">{def.unit}</span>}
         </span>
       </Block>
       <p className="pb-2 text-[11.5px] text-muted">
-        {catalog
-          ? tr("Valore di default per tutte le schede: ogni scheda può inserire il suo.")
-          : fallback != null && !(value != null && value > 0)
-            ? tr("Vuoto: si usa quello dell'obiettivo ({0}).", [formatValue(def, fallback)])
+        {(catalog || shared) && effective == null
+          ? tr("Vale per tutte le schede che usano questo obiettivo.")
           : !used
-          ? tr("Solo di riferimento: i livelli di questo obiettivo non lo usano.")
+          ? (catalog || shared ? tr("Vale per tutte le schede che usano questo obiettivo.") + " " : "") +
+            tr("Solo di riferimento: i livelli di questo obiettivo non lo usano.")
           : target != null
-            ? tr("Target {0} ({1}% dell'anno precedente): i livelli si calcolano da qui.", [formatValue(def, Math.round(target * 100) / 100), def.relative?.target])
+            ? (catalog || shared ? tr("Vale per tutte le schede che usano questo obiettivo.") + " " : "") +
+              tr("Target {0} ({1}% dell'anno precedente): i livelli si calcolano da qui.", [formatValue(def, Math.round(target * 100) / 100), def.relative?.target])
             : tr("I livelli sono in % dell'actual dell'anno precedente: inseriscilo per calcolarli.")}
       </p>
     </div>
