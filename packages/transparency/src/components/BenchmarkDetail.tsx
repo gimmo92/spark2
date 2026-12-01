@@ -136,7 +136,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli" }: { ba
           level={info.level}
           people={info.people}
           stats={cached.stats}
-          qualification={info.qualification}
+          qualification={info.qualification || cached.inpsQualifica}
           isco={cached.isco}
           section={cached.section}
           scope={scope}

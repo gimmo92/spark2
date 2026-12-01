@@ -119,6 +119,8 @@ export interface BenchmarkDoc extends Doc {
   /** Eurostat occupation group (ISCO, "OC2"…) and ATECO section the estimate used (Eurostat reference). */
   isco?: string;
   section?: string;
+  /** INPS qualifica the estimate assumed (used for the INPS reference when the role has none). */
+  inpsQualifica?: string;
   /** Internal: what computed the figures (not shown). */
   source: string;
   fetchedAt: string;
@@ -195,6 +197,8 @@ export interface BenchmarkSearch {
   /** Eurostat occupation group (ISCO, "OC2"…) and ATECO section the estimate used (Eurostat reference). */
   isco?: string;
   section?: string;
+  /** INPS qualifica the estimate assumed (used for the INPS reference when none was given). */
+  inpsQualifica?: string;
   createdAt: string;
   createdBy?: string;
   /** Kept in the company's list ("Salva"); unsaved results are only shown once. */

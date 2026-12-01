@@ -52,7 +52,7 @@ export function useBenchmarkRunner() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ scope, sector: known, roles: todo.map(({ role, aliases: aka, level, ccnl, qualification }) => ({ role, aliases: aka, level, ccnl, qualification })) }),
         });
-        const body = (await r.json().catch(() => ({}))) as { roles?: { role: string; stats: BenchmarkStats | null; isco?: string }[]; sector?: string; section?: string; source?: string };
+        const body = (await r.json().catch(() => ({}))) as { roles?: { role: string; stats: BenchmarkStats | null; isco?: string; qualifica?: string }[]; sector?: string; section?: string; source?: string };
         if (!r.ok || !body.roles) return "error";
         const sector = known || body.sector || "";
         const now = new Date().toISOString();
@@ -73,6 +73,7 @@ export function useBenchmarkRunner() {
                 ...(sector && { sector }),
                 stats: x.stats,
                 ...(x.isco && { isco: x.isco }),
+                ...(x.qualifica && { inpsQualifica: x.qualifica }),
                 ...(body.section && { section: body.section }),
                 source: body.source ?? "",
                 fetchedAt: now,

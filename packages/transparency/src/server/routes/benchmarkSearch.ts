@@ -122,6 +122,7 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         ...((sector || recognised) && { sector: sector || recognised }),
         stats,
         ...(roles[0]?.isco && { isco: roles[0].isco }),
+        ...(roles[0]?.qualifica && { inpsQualifica: roles[0].qualifica }),
         ...(section && { section }),
         createdAt: now,
         createdBy: caller.email,

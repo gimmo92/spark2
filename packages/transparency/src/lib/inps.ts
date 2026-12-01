@@ -10,7 +10,7 @@ const MACRO_AREAS: Record<string, string[]> = {
   "sud-isole": ["Abruzzo", "Molise", "Campania", "Puglia", "Basilicata", "Calabria", "Sicilia", "Sardegna"],
 };
 
-const QUALIFICHE = ["Apprendisti", "Operai", "Impiegati", "Quadri", "Dirigenti"];
+export const INPS_QUALIFICHE = ["Apprendisti", "Operai", "Impiegati", "Quadri", "Dirigenti"];
 
 const eur = (n: number) => `${Math.round(n).toLocaleString("it-IT")} €`;
 
@@ -68,7 +68,7 @@ export function inpsAverage(qualification: string | undefined, scope: BenchmarkS
 export function inpsReference(scope: BenchmarkScope) {
   const regions = scopeRegions(scope);
   const where = scope.area === "regione" ? scope.region : AREAS.find((a) => a.id === scope.area)?.label;
-  const byQualifica = QUALIFICHE.map((q) => {
+  const byQualifica = INPS_QUALIFICHE.map((q) => {
     const italy = INPS_BY_QUALIFICA[q]?.Italia?.[1];
     if (!italy) return "";
     const local = regions && average(q, regions);
