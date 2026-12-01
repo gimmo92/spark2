@@ -636,4 +636,5 @@ export const EN: Record<string, string> = {
   "Aggiunti {0} obiettivi dalla tua scheda": "{0} objectives added from your sheet",
   "Eredita dalla tua scheda ({0})": "Inherit from your sheet ({0})",
   "Obiettivi della tua scheda già presenti": "Your sheet's objectives are already here",
+  "Eredita dalla tua scheda: non hai una scheda {0}": "Inherit from your sheet: you have no sheet for {0}",
 };

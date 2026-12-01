@@ -135,8 +135,9 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
   // "Blocca gli obiettivi già impostati": the items saved before this step can't be changed or removed
   const locked = new Set(goalSetting && step?.task.lockExisting ? (scheda?.items ?? []).map((i) => i.id) : []);
   // "Eredita dalla tua scheda": the objectives of the scheda of whoever is defining them (same cycle)
+  const canInherit = goalSetting && !!step?.task.inheritOwn;
   const ownScheda =
-    goalSetting && step?.task.inheritOwn && me
+    canInherit && me
       ? schede.find((s) => s.id !== scheda?.id && s.cycle === cycle && s.status !== "archiviata" && s.assigneeIds.includes(me.id))
       : undefined;
   const people = assigneeIds.map((id) => users.find((u) => u.id === id)).filter((u) => !!u).map((u) => fullName(u!));
@@ -455,7 +456,7 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
           >
             <Sparkles className="h-3.5 w-3.5" />{" "}{tr("Crea nuovo obiettivo")}</button>
         </div>
-        {ownScheda && (
+        {canInherit && (
           <button
             type="button"
             disabled={!inheritable.length}
@@ -463,7 +464,11 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
             className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12.5px] font-semibold text-brand transition-colors hover:bg-brand-soft disabled:text-muted disabled:hover:bg-transparent"
           >
             <Copy className="h-3.5 w-3.5" />
-            {inheritable.length ? tr("Eredita dalla tua scheda ({0})", [inheritable.length]) : tr("Obiettivi della tua scheda già presenti")}
+            {!ownScheda
+              ? tr("Eredita dalla tua scheda: non hai una scheda {0}", [tr(cycleLabel(cycle))])
+              : inheritable.length
+                ? tr("Eredita dalla tua scheda ({0})", [inheritable.length])
+                : tr("Obiettivi della tua scheda già presenti")}
           </button>
         )}
 
