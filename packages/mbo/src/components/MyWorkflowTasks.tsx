@@ -29,7 +29,7 @@ type Pending =
 /**
  * Profilo → "Le mie attività": the workflow steps waiting for the logged-in user. A scheda follows the
  * workflow it was sent to, or the active workflow of its cycle covering its assignees' company (at the
- * step matching its status); people covered by an active workflow without a scheda yet are at its
+ * first step); people covered by an active workflow without a scheda yet are at its
  * definition step. A task belongs to its roles (dipendente = the assignees, responsabile = their
  * manager, hr / direzione = whoever may approve their schede beyond the manager, admin = administrators).
  * "Completa" moves the scheda to the next step (and its status along); "Crea scheda" opens a new one.

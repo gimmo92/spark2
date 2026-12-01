@@ -144,7 +144,7 @@ export const activeWorkflow = (workflows: Workflow[], cycle: string, company?: s
 
 /**
  * The workflow step a scheda is at: the one it was sent to ("Invia a workflow"), else, when an active
- * workflow of its cycle covers its assignees' company, the step matching its status (first step if none).
+ * workflow of its cycle covers its assignees' company, its first step.
  * `done`: the workflow was completed.
  */
 export function schedaStep(s: Scheda, workflows: Workflow[], companyOf: (userId: string) => string | undefined) {
@@ -156,7 +156,6 @@ export function schedaStep(s: Scheda, workflows: Workflow[], companyOf: (userId:
   }
   const workflow = activeWorkflow(workflows, s.cycle, s.assigneeIds.map(companyOf).find(Boolean));
   if (!workflow) return undefined;
-  const found = workflow.tasks.findIndex((t) => t.type === STEP_FOR[s.status]);
-  const index = found < 0 ? 0 : found;
-  return { workflow, task: workflow.tasks[index], index, sent: false, done: false };
+  // not sent yet: the workflow starts from its first step, whatever the scheda's status
+  return { workflow, task: workflow.tasks[0], index: 0, sent: false, done: false };
 }
