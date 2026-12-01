@@ -1,0 +1,21 @@
+{
+  "name": "@spark/appraisal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spark module: appraisals (multi-rater evaluation of behaviours, synthetic index, reports, calibration).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./routes/*": "./src/server/routes/*.ts"
+  },
+  "dependencies": {
+    "@spark/core": "*",
+    "lucide-react": "^1.77.0",
+    "server-only": "^0.0.1"
+  },
+  "peerDependencies": {
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

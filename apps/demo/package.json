@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@spark/appraisal": "*",
     "@spark/core": "*",
     "@spark/mbo": "*",
     "@spark/transparency": "*",

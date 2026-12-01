@@ -2,6 +2,7 @@ import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, S
 import { companyNav, defineConfig, type Doc } from "@spark/core";
 import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
+import { appraisalModule } from "@spark/appraisal";
 import { BUSINESS_UNITS, COMPANIES, TEAMS, buildSeedUsers, migrateUsers, EMAIL_DOMAIN } from "./seed/users";
 import { SEED_OBJECTIVES, SEED_PRESETS, SEED_WORKFLOWS, buildSeedSchede } from "./seed/mbo";
 import { LEGACY_LETTER_IDS, SEED_LETTERS } from "./seed/letters";
@@ -22,7 +23,7 @@ export default defineConfig({
     businessUnits: BUSINESS_UNITS,
     teams: TEAMS,
   },
-  modules: [mboModule, transparencyModule],
+  modules: [mboModule, transparencyModule, appraisalModule],
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
@@ -55,12 +56,13 @@ export default defineConfig({
       id: "valutazioni",
       label: "Valutazioni",
       icon: Star,
+      module: "appraisal",
       children: [
-        { label: "Lista Valutazioni", href: "/valutazioni/lista", locked: true },
-        { label: "Sezioni aggiuntive", href: "/valutazioni/sezioni", locked: true },
-        { label: "Report Individuale", href: "/valutazioni/report", locked: true },
-        { label: "Skill Matrix", href: "/valutazioni/skill-matrix", locked: true },
-        { label: "Analytics", href: "/valutazioni/analytics", locked: true },
+        { label: "Lista Valutazioni", href: "/valutazioni", permission: "appraisal.manage" },
+        { label: "Da compilare", href: "/valutazioni/compila", permission: "appraisal.fill" },
+        { label: "Report Individuale", href: "/valutazioni/report", permission: "appraisal.reports.view" },
+        { label: "Calibrazione", href: "/valutazioni/calibrazione", permission: "appraisal.reports.view" },
+        { label: "Skill Matrix", href: "/valutazioni/skill-matrix", permission: "appraisal.reports.view" },
       ],
     },
     { label: "OKR", href: "/okr", icon: Goal, locked: true },

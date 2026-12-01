@@ -92,3 +92,17 @@ export async function sendPasswordResetEmail({ to, link }: { to: string; link: s
     ],
   });
 }
+
+/**
+ * Generic notification of a module (e.g. appraisal start / reminder): paragraphs and an optional button.
+ * The text is the module's (already filled in), Italian like every Spark email.
+ */
+export async function sendNotificationEmail({ to, name, subject, text, button }: { to: string; name?: string; subject: string; text: string; button?: { label: string; href: string } }) {
+  await send({
+    to,
+    name,
+    subject,
+    text: button ? `${text}\n\n${button.label}: ${button.href}` : text,
+    blocks: [{ p: text }, ...(button ? [{ button: button.label, href: button.href }] : [])],
+  });
+}

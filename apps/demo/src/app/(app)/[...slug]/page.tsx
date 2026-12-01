@@ -3,7 +3,6 @@ import { PlaceholderPage } from "@/components/PlaceholderPage";
 
 const PAGES: Record<string, { title: string; module?: boolean }> = {
   competenze: { title: "Competenze", module: true },
-  valutazioni: { title: "Valutazioni", module: true },
   okr: { title: "OKR", module: true },
 };
 
