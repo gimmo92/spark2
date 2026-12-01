@@ -543,8 +543,8 @@ export const EN: Record<string, string> = {
   "Crediti dell'azienda. Come staff Spark le tue ricerche non li consumano.": "The company's credits. As Spark staff your searches don't spend them.",
   "Stima AI": "AI estimate",
   "Range di mercato": "Market range",
-  "Minimo, quartili, mediana e massimo sono stimati dall'AI per il ruolo e il perimetro, usando come riferimento le medie ufficiali INPS {0}.":
-    "Minimum, quartiles, median and maximum are estimated by AI for the role and scope, using the official INPS {0} averages as reference.",
+  "Minimo, quartili, mediana e massimo sono stimati dall'AI per il ruolo e il perimetro, usando come riferimento le medie ufficiali INPS {0} e la struttura delle retribuzioni Eurostat (distribuzione, dimensione aziendale, settore).":
+    "Minimum, quartiles, median and maximum are estimated by AI for the role and scope, using the official INPS {0} averages and Eurostat's pay structure (distribution, company size, sector) as reference.",
   "Retribuzione media annua dei dipendenti privati a tempo pieno tutto l'anno (Osservatorio INPS, {0}); comprende variabile e mensilità aggiuntive.":
     "Average annual pay of private-sector employees working full time all year (INPS Observatory, {0}); includes variable pay and extra monthly payments.",
   "Media {0} · {1}: {2}": "{0} average · {1}: {2}",

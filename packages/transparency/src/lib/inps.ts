@@ -1,4 +1,5 @@
 import { INPS_BY_QUALIFICA, INPS_BY_SECTION, INPS_YEAR } from "./inpsData";
+import { SES_BY_SECTION, SES_BY_SIZE, SES_DISTRIBUTION, SES_OCCUPATIONS, SES_SECTIONS } from "./sesData";
 import { AREAS, type BenchmarkScope } from "./benchmark";
 
 /** Regions of each macro-area (INPS / ISTAT split). */
@@ -83,5 +84,39 @@ export function inpsReference(scope: BenchmarkScope) {
     ...byQualifica,
     "Per settore (sezione ATECO, tutte le qualifiche insieme):",
     ...bySection,
+  ].join("\n");
+}
+
+const pct = (ratio: number) => `${ratio >= 1 ? "+" : ""}${Math.round((ratio - 1) * 100)}%`;
+const times = (ratio: number) => `${ratio.toFixed(2).replace(".", ",")}×`;
+
+/**
+ * Structure of pay from Eurostat's Structure of Earnings Survey (Italy) as text for the benchmark
+ * prompt, per ISCO occupation group: spread of the distribution (first / ninth decile over the
+ * median), effect of company size and of the sector. Ratios only: the levels come from INPS.
+ */
+export function sesReference() {
+  const lines = Object.entries(SES_OCCUPATIONS).map(([id, name]) => {
+    const [d1, med, d9] = SES_DISTRIBUTION[id] ?? [];
+    const [small, mid, large] = SES_BY_SIZE[id] ?? [];
+    const sectors = SES_BY_SECTION[id] ?? {};
+    const all = sectors["*"];
+    const parts = [
+      d1 && med && d9 ? `distribuzione: 1° decile ${times(d1 / med)}, 9° decile ${times(d9 / med)} la mediana` : "",
+      small && (mid || large)
+        ? `dimensione rispetto a 10–49 dipendenti: ${[mid && `50–249 ${pct(mid / small)}`, large && `250–499 ${pct(large / small)}`].filter(Boolean).join(", ")}`
+        : "",
+      all
+        ? `settore rispetto alla media del gruppo: ${Object.entries(sectors)
+            .filter(([s]) => s !== "*")
+            .map(([s, v]) => `${SES_SECTIONS[s] ?? s} ${pct(v / all)}`)
+            .join(", ")}`
+        : "",
+    ].filter(Boolean);
+    return `- ${name}: ${parts.join("; ")}`;
+  });
+  return [
+    "Struttura delle retribuzioni Eurostat (indagine SES, Italia; distribuzione 2018 a tempo pieno, dimensione e settore 2022), per gruppo professionale: scegli il gruppo del ruolo.",
+    ...lines,
   ].join("\n");
 }

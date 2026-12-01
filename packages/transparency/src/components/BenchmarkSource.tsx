@@ -15,7 +15,7 @@ export function BenchmarkSource({ qualification, scope }: { qualification?: stri
   const ref = inpsAverage(qualification, scope);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
-      <Tooltip label={tr("Minimo, quartili, mediana e massimo sono stimati dall'AI per il ruolo e il perimetro, usando come riferimento le medie ufficiali INPS {0}.", [INPS_YEAR])}>
+      <Tooltip label={tr("Minimo, quartili, mediana e massimo sono stimati dall'AI per il ruolo e il perimetro, usando come riferimento le medie ufficiali INPS {0} e la struttura delle retribuzioni Eurostat (distribuzione, dimensione aziendale, settore).", [INPS_YEAR])}>
         <span className="inline-flex items-center gap-1.5">
           <Badge tone="grey">{tr("Stima AI")}</Badge>
           {tr("Range di mercato")}

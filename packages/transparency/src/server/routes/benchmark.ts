@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { AI_MODEL, Anthropic, aiConfigured, claude, getSupabaseAdmin, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
-import { inpsReference } from "../../lib/inps";
+import { inpsReference, sesReference } from "../../lib/inps";
 import { ALL_SECTORS, SENIORITIES, SIZES, cleanScope, cleanStats, geoLabel, type BenchmarkInput, type BenchmarkScope, type BenchmarkStats } from "../../lib/benchmark";
 
 const MAX_ROLES = 400;
@@ -15,6 +15,7 @@ area geografica (tutta Italia, macro-area, regione o città: tieni conto delle d
 Restituisci cinque valori crescenti: minimo, primo quartile, mediana, terzo quartile, massimo del mercato per quel ruolo in quel perimetro.
 Usa il titolo del ruolo (e i suoi titoli equivalenti, se indicati: sono lo stesso lavoro), il livello e il contratto CCNL (i minimi tabellari sono un pavimento) e la qualifica. Se la seniority è "dal livello CCNL", deducila dal livello.
 Ti do anche le medie ufficiali INPS (per qualifica nell'area del perimetro e per settore): usale come ancora. La mediana di un ruolo tipico di una qualifica, nell'area e nel settore indicati, deve essere coerente con quelle medie, tenendo conto che la media INPS comprende variabile, straordinari e mensilità aggiuntive (la RAL senza variabile è quindi in genere un po' più bassa). Ruoli specialistici o di maggiore responsabilità possono scostarsene. Lo scostamento di una sezione ATECO dalla media indica la direzione dell'effetto settore, ma riflette anche il diverso mix di qualifiche (es. più quadri nella finanza): non applicarlo per intero.
+Ti do infine la struttura delle retribuzioni Eurostat per gruppo professionale: individua il gruppo del ruolo e usala per l'ampiezza del range (minimo e massimo vicini al 1° e 9° decile, in proporzione alla mediana), per l'effetto della dimensione aziendale e per quello del settore a parità di professione. Usa i rapporti, non i livelli assoluti (sono anni passati): i livelli in euro restano ancorati a INPS.
 Se il settore non è indicato, riconoscilo dall'insieme dei ruoli e dei contratti (es. assicurativo, tecnologia, servizi ambientali), usalo per le stime e restituiscilo in "settore" (due o tre parole, in italiano).
 Restituisci un elemento per ogni ruolo ricevuto, con lo stesso "index".`;
 
@@ -61,7 +62,7 @@ async function estimate(client: ReturnType<typeof claude>, roles: BenchmarkInput
     fallbacks: "default",
     output_config: { effort: "medium", format: betaZodOutputFormat(Answer) },
     system: SYSTEM,
-    messages: [{ role: "user", content: `Perimetro:\n${scopeText(scope, sector)}\n\n${inpsReference(scope)}\n\nRuoli (JSON):\n${JSON.stringify(list)}` }],
+    messages: [{ role: "user", content: `Perimetro:\n${scopeText(scope, sector)}\n\n${inpsReference(scope)}\n\n${sesReference()}\n\nRuoli (JSON):\n${JSON.stringify(list)}` }],
   });
   if (message.stop_reason === "refusal" || !message.parsed_output) throw new Error(`no_output:${message.stop_reason}`);
   return message.parsed_output;
