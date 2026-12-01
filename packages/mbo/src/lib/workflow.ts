@@ -19,6 +19,8 @@ export interface WorkflowTask {
   allowEmployeeProposal?: boolean;
   /** Objectives already in the scheda when it reaches this step can't be changed or removed (only new ones added). */
   lockExisting?: boolean;
+  /** "Eredita dalla tua scheda": whoever defines the objectives can add every objective of their own scheda. */
+  inheritOwn?: boolean;
   /** Weight limits of each objective of the scheda while it is in this step (%). */
   minWeight?: number;
   maxWeight?: number;

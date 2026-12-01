@@ -107,8 +107,8 @@ function NoEdit() {
 
 function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assigneeIds?: string[]; cycle?: string } }) {
   const router = useRouter();
-  const { users, addScheda, updateScheda, updateObjective, notify, objectives, mboSettings, catalogItems, workflows } = useMbo();
-  const { allowed } = useAccess();
+  const { users, schede, addScheda, updateScheda, updateObjective, notify, objectives, mboSettings, catalogItems, workflows } = useMbo();
+  const { allowed, me } = useAccess();
   const options = useMboOptions();
   const globalDef = catalogById(objectives, mboSettings.globalThresholdId);
 
@@ -134,6 +134,11 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
   const goalSetting = !!step && !step.done && step.task.type === "definizione" && (!!scheda || !!initial?.assigneeIds?.length);
   // "Blocca gli obiettivi già impostati": the items saved before this step can't be changed or removed
   const locked = new Set(goalSetting && step?.task.lockExisting ? (scheda?.items ?? []).map((i) => i.id) : []);
+  // "Eredita dalla tua scheda": the objectives of the scheda of whoever is defining them (same cycle)
+  const ownScheda =
+    goalSetting && step?.task.inheritOwn && me
+      ? schede.find((s) => s.id !== scheda?.id && s.cycle === cycle && s.status !== "archiviata" && s.assigneeIds.includes(me.id))
+      : undefined;
   const people = assigneeIds.map((id) => users.find((u) => u.id === id)).filter((u) => !!u).map((u) => fullName(u!));
 
   const userOptions = useMemo(
@@ -167,6 +172,25 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
       const added = ids.filter((id) => !prev.some((i) => !i.custom && i.objectiveId === id)).map((id) => ({ id: uid("it"), objectiveId: id, weight: 0 }));
       return [...kept, ...added];
     });
+  };
+  /** Copies of the own scheda's objectives not in this scheda yet (same weight, no results). */
+  const inheritable = (ownScheda?.items ?? []).filter((own) => {
+    const key = own.custom ? (own.custom.originId ?? own.custom.name.trim().toLowerCase()) : own.objectiveId;
+    return !items.some((i) => (i.custom ? (i.custom.originId ?? i.custom.name.trim().toLowerCase()) : i.objectiveId) === key);
+  });
+  const inherit = () => {
+    setItems((prev) => [
+      ...prev,
+      ...inheritable.map((own) => ({
+        ...own,
+        id: uid("it"),
+        actual: undefined,
+        done: undefined,
+        values: undefined,
+        ...(own.custom && { custom: { ...own.custom, id: uid("cu") } }),
+      })),
+    ]);
+    notify(tr("Aggiunti {0} obiettivi dalla tua scheda", [inheritable.length]));
   };
   const updateItem = (id: string, patch: Partial<SchedaItem>) => setItems((p) => p.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const updateCustom = (id: string, patch: Partial<ObjectiveDef>) =>
@@ -431,6 +455,17 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
           >
             <Sparkles className="h-3.5 w-3.5" />{" "}{tr("Crea nuovo obiettivo")}</button>
         </div>
+        {ownScheda && (
+          <button
+            type="button"
+            disabled={!inheritable.length}
+            onClick={inherit}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12.5px] font-semibold text-brand transition-colors hover:bg-brand-soft disabled:text-muted disabled:hover:bg-transparent"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            {inheritable.length ? tr("Eredita dalla tua scheda ({0})", [inheritable.length]) : tr("Obiettivi della tua scheda già presenti")}
+          </button>
+        )}
 
         {rules && step && (
           <p className="mt-3 text-[12px] text-muted">

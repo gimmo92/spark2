@@ -631,4 +631,9 @@ export const EN: Record<string, string> = {
   "Blocca gli obiettivi già impostati": "Lock objectives already set",
   "Gli obiettivi già presenti nella scheda non si possono modificare né rimuovere: si possono solo aggiungere obiettivi nuovi.": "Objectives already in the sheet can't be changed or removed: only new objectives can be added.",
   "Impostato in precedenza: bloccato in questo step": "Set earlier: locked in this step",
+  "Eredita dalla propria scheda": "Inherit from own sheet",
+  "Chi definisce gli obiettivi può aggiungere con un clic tutti gli obiettivi della propria scheda dello stesso ciclo.": "Whoever sets the objectives can add, in one click, every objective of their own sheet for the same cycle.",
+  "Aggiunti {0} obiettivi dalla tua scheda": "{0} objectives added from your sheet",
+  "Eredita dalla tua scheda ({0})": "Inherit from your sheet ({0})",
+  "Obiettivi della tua scheda già presenti": "Your sheet's objectives are already here",
 };

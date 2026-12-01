@@ -349,6 +349,12 @@ function TypeSettings({ task: t, onChange }: { task: WorkflowTask; onChange: (p:
           title={tr("Blocca gli obiettivi già impostati")}
           hint={tr("Gli obiettivi già presenti nella scheda non si possono modificare né rimuovere: si possono solo aggiungere obiettivi nuovi.")}
         />
+        <Toggle
+          checked={!!t.inheritOwn}
+          onChange={(v) => onChange({ inheritOwn: v })}
+          title={tr("Eredita dalla propria scheda")}
+          hint={tr("Chi definisce gli obiettivi può aggiungere con un clic tutti gli obiettivi della propria scheda dello stesso ciclo.")}
+        />
         <div className="grid gap-3 sm:grid-cols-[150px_150px_1fr]">
           <Block label={tr("Peso minimo per obiettivo")}>
             <input type="number" min={0} max={100} className={inputCls} value={t.minWeight ?? ""} onChange={(e) => onChange({ minWeight: pct(e.target.value) })} placeholder="%" />
