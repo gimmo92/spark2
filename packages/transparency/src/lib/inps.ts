@@ -120,3 +120,31 @@ export function sesReference() {
     ...lines,
   ].join("\n");
 }
+
+/** Short names of the ISCO groups, for the UI. */
+const SES_SHORT: Record<string, string> = {
+  OC1: "Manager e direttori",
+  OC2: "Specialisti",
+  OC3: "Professioni tecniche",
+  OC4: "Impiegati d'ufficio",
+  OC5: "Commercio e servizi",
+  OC7: "Operai specializzati",
+  OC8: "Conduttori di impianti",
+  OC9: "Professioni non qualificate",
+};
+
+/**
+ * Eurostat reference shown next to a benchmark (SES 2022, Italy): mean annual gross pay of the
+ * role's occupation group in the sector used (companies with 10+ employees), else in the scope's
+ * company size, else in every sector. Undefined when the estimate gave no group (older figures).
+ */
+export function sesAverage(isco: string | undefined, section: string | undefined, scope: BenchmarkScope) {
+  if (!isco || !SES_SHORT[isco]) return undefined;
+  const group = SES_SHORT[isco];
+  const bySection = SES_BY_SECTION[isco] ?? {};
+  if (section && bySection[section]) return { group, context: SES_SECTIONS[section] ?? section, value: bySection[section], year: 2022 };
+  const sizeIndex = { piccola: 0, media: 1, grande: 2 }[scope.size as string];
+  const bySize = sizeIndex != null ? SES_BY_SIZE[isco]?.[sizeIndex] : undefined;
+  if (bySize) return { group, context: ["10–49 dipendenti", "50–249 dipendenti", "250–499 dipendenti"][sizeIndex!]!, value: bySize, year: 2022 };
+  return bySection["*"] ? { group, context: "Tutti i settori", value: bySection["*"], year: 2022 } : undefined;
+}

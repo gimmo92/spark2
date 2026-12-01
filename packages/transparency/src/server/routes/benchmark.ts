@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { AI_MODEL, Anthropic, aiConfigured, claude, getSupabaseAdmin, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
 import { inpsReference, sesReference } from "../../lib/inps";
+import { SES_OCCUPATIONS, SES_SECTIONS } from "../../lib/sesData";
 import { ALL_SECTORS, SENIORITIES, SIZES, cleanScope, cleanStats, geoLabel, type BenchmarkInput, type BenchmarkScope, type BenchmarkStats } from "../../lib/benchmark";
 
 const MAX_ROLES = 400;
@@ -17,10 +18,12 @@ Usa il titolo del ruolo (e i suoi titoli equivalenti, se indicati: sono lo stess
 Ti do anche le medie ufficiali INPS (per qualifica nell'area del perimetro e per settore): usale come ancora. La mediana di un ruolo tipico di una qualifica, nell'area e nel settore indicati, deve essere coerente con quelle medie, tenendo conto che la media INPS comprende variabile, straordinari e mensilità aggiuntive (la RAL senza variabile è quindi in genere un po' più bassa). Ruoli specialistici o di maggiore responsabilità possono scostarsene. Lo scostamento di una sezione ATECO dalla media indica la direzione dell'effetto settore, ma riflette anche il diverso mix di qualifiche (es. più quadri nella finanza): non applicarlo per intero.
 Ti do infine la struttura delle retribuzioni Eurostat per gruppo professionale: individua il gruppo del ruolo e usala per l'ampiezza del range (minimo e massimo vicini al 1° e 9° decile, in proporzione alla mediana), per l'effetto della dimensione aziendale e per quello del settore a parità di professione. Usa i rapporti, non i livelli assoluti (sono anni passati): i livelli in euro restano ancorati a INPS.
 Se il settore non è indicato, riconoscilo dall'insieme dei ruoli e dei contratti (es. assicurativo, tecnologia, servizi ambientali), usalo per le stime e restituiscilo in "settore" (due o tre parole, in italiano).
+Per ogni ruolo restituisci anche "gruppo_isco": il codice del gruppo professionale Eurostat che hai usato (OC1, OC2, OC3, OC4, OC5, OC7, OC8 o OC9; stringa vuota se nessuno). In "sezione_ateco" restituisci la lettera della sezione ATECO del settore usato (B…S; stringa vuota se tutti i settori o non chiaro).
 Restituisci un elemento per ogni ruolo ricevuto, con lo stesso "index".`;
 
 const Answer = z.object({
   settore: z.string(),
+  sezione_ateco: z.string(),
   roles: z.array(
     z.object({
       index: z.number().int(),
@@ -29,6 +32,7 @@ const Answer = z.object({
       median: z.number(),
       q3: z.number(),
       max: z.number(),
+      gruppo_isco: z.string(),
     }),
   ),
 });
@@ -74,15 +78,19 @@ export async function estimateRoles(roles: BenchmarkInput[], scope: BenchmarkSco
   const batches: BenchmarkInput[][] = [];
   for (let i = 0; i < roles.length; i += BATCH) batches.push(roles.slice(i, i + BATCH));
   const results = await Promise.all(batches.map((b, i) => estimate(client, b, i * BATCH, scope, given)));
-  const out: { role: string; stats: BenchmarkStats | null }[] = [];
+  const out: { role: string; stats: BenchmarkStats | null; isco?: string }[] = [];
   for (const a of results.flatMap((x) => x.roles)) {
     const r = roles[a.index];
     if (!r || out.some((o) => o.role === r.role)) continue;
-    out.push({ role: r.role, stats: cleanStats(a) });
+    const isco = SES_OCCUPATIONS[a.gruppo_isco.trim().toUpperCase()] ? a.gruppo_isco.trim().toUpperCase() : undefined;
+    out.push({ role: r.role, stats: cleanStats(a), ...(isco && { isco }) });
   }
   // the sector the model recognised, when none was given
   const sector = given || results[0]?.settore.trim().slice(0, 60) || undefined;
-  return { roles: out, sector };
+  // ATECO section of the sector, for the Eurostat reference shown next to the figures
+  const letter = results[0]?.sezione_ateco.trim().toUpperCase();
+  const section = letter && SES_SECTIONS[letter] ? letter : undefined;
+  return { roles: out, sector, section };
 }
 
 /** Role titles of the company's uploaded data (`payAnalyses`), lower case. */
@@ -135,8 +143,8 @@ export function createBenchmarkRoute(config: CallerConfig, opts: { onlyUploadedR
     }
 
     try {
-      const { roles: out, sector } = await estimateRoles(roles, scope, given);
-      return NextResponse.json({ roles: out, scope, sector, source: AI_MODEL });
+      const { roles: out, sector, section } = await estimateRoles(roles, scope, given);
+      return NextResponse.json({ roles: out, scope, sector, section, source: AI_MODEL });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });
       console.error("benchmark failed", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);

@@ -137,6 +137,8 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli" }: { ba
           people={info.people}
           stats={cached.stats}
           qualification={info.qualification}
+          isco={cached.isco}
+          section={cached.section}
           scope={scope}
           scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
         />
@@ -254,6 +256,8 @@ export function BenchmarkDetail({
   role,
   level,
   qualification,
+  isco,
+  section,
   scope,
   people,
   stats,
@@ -262,6 +266,8 @@ export function BenchmarkDetail({
   role: string;
   level?: string;
   qualification?: string;
+  isco?: string;
+  section?: string;
   scope: BenchmarkScope;
   people: Employee[];
   stats: BenchmarkStats;
@@ -303,7 +309,7 @@ export function BenchmarkDetail({
         </p>
       </div>
       <div className="card space-y-4 p-4">
-        <BenchmarkSource qualification={qualification} scope={scope} />
+        <BenchmarkSource qualification={qualification} isco={isco} section={section} scope={scope} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: "Mediana di mercato", value: eur(stats.median) },

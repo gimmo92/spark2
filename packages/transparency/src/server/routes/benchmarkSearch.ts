@@ -110,7 +110,7 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         if (error) throw new Error(error.message);
         if (before) before = { ...before, extra: before.extra + 1 };
       }
-      const { roles, sector: recognised } = await estimateRoles([input], scope, sector);
+      const { roles, sector: recognised, section } = await estimateRoles([input], scope, sector);
       const stats = roles[0]?.stats ?? null;
       // nothing usable: no credit spent (a contribution keeps its credit)
       if (!stats) return NextResponse.json({ error: "no_data", credits: await credits(caller) }, { status: 422 });
@@ -121,6 +121,8 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         scope,
         ...((sector || recognised) && { sector: sector || recognised }),
         stats,
+        ...(roles[0]?.isco && { isco: roles[0].isco }),
+        ...(section && { section }),
         createdAt: now,
         createdBy: caller.email,
         // a contribution's benchmark is free and kept in the list at once

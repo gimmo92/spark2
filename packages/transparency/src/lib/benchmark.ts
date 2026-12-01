@@ -116,6 +116,9 @@ export interface BenchmarkDoc extends Doc {
   /** Sector used: the scope's, or the one recognised from the analysis' roles. */
   sector?: string;
   stats: BenchmarkStats | null;
+  /** Eurostat occupation group (ISCO, "OC2"…) and ATECO section the estimate used (Eurostat reference). */
+  isco?: string;
+  section?: string;
   /** Internal: what computed the figures (not shown). */
   source: string;
   fetchedAt: string;
@@ -189,6 +192,9 @@ export interface BenchmarkSearch {
   scope: BenchmarkScope;
   sector?: string;
   stats: BenchmarkStats;
+  /** Eurostat occupation group (ISCO, "OC2"…) and ATECO section the estimate used (Eurostat reference). */
+  isco?: string;
+  section?: string;
   createdAt: string;
   createdBy?: string;
   /** Kept in the company's list ("Salva"); unsaved results are only shown once. */

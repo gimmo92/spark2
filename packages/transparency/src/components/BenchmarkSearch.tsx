@@ -157,7 +157,7 @@ export function BenchmarkSearchModal({
           <StatTiles stats={result.stats} />
         </div>
         <div className="mt-2.5">
-          <BenchmarkSource qualification={result.qualification} scope={result.scope} />
+          <BenchmarkSource qualification={result.qualification} isco={result.isco} section={result.section} scope={result.scope} />
         </div>
         <div className="mt-3">
           <MarketChart stats={result.stats} />
@@ -445,7 +445,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { 
           </div>
           <div className="card space-y-4 p-4">
             <StatTiles stats={s.stats} />
-            <BenchmarkSource qualification={s.qualification} scope={s.scope} />
+            <BenchmarkSource qualification={s.qualification} isco={s.isco} section={s.section} scope={s.scope} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
