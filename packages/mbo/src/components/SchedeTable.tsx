@@ -14,6 +14,7 @@ import {
   ChevronsUpDown,
   CircleDot,
   Copy,
+  Download,
   Eye,
   Pencil,
   Plus,
@@ -43,6 +44,7 @@ import {
 } from "../lib/mbo";
 import { useCatalogCustomObjectives, useMbo, useMboOptions } from "../store";
 import { InviaWorkflowModal, WorkflowBadge } from "./InviaWorkflow";
+import { downloadPayoutExcel } from "./payoutExcel";
 import { Badge, FilterMenu, GhostButton, Modal, PrimaryButton, Tooltip } from "@spark/core";
 import { localeTag, tr } from "@spark/core";
 
@@ -66,7 +68,7 @@ const collator = new Intl.Collator("it", { sensitivity: "base" });
 export function SchedeTable() {
   const { teamNames: TEAMS, companies: COMPANIES } = useOrg();
   const router = useRouter();
-  const { schedaViewHref } = useMboOptions();
+  const { schedaViewHref, bonusOf, bonusCurrencyOf } = useMboOptions();
   useCatalogCustomObjectives();
   const { schede, users, addScheda, updateScheda, notify, objectives, globalGate, canCreateScheda, canEditScheda } = useMbo();
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
@@ -151,15 +153,27 @@ export function SchedeTable() {
 
   return (
     <div className="space-y-3.5">
-      {canCreateScheda && (
-        <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex items-center gap-3 sm:gap-4">
+        {canCreateScheda && (
           <Link
             href="/mbo/schede/nuova"
             className="btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white sm:px-5"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={3} />{" "}{tr("Nuova scheda")}</Link>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          disabled={!rows.length}
+          onClick={() =>
+            void downloadPayoutExcel({ schede: rows, catalog: objectives, global: globalGate, byId, bonusOf, bonusCurrencyOf })
+              .then(() => notify(tr("Esportate {0} schede", [rows.length])))
+              .catch(() => notify(tr("Esportazione non riuscita")))
+          }
+          className="flex items-center gap-1.5 rounded-lg border border-[#dfe3ea] bg-white px-3.5 py-2.5 text-[12.5px] font-semibold text-ink hover:bg-canvas disabled:opacity-50"
+        >
+          <Download className="h-3.5 w-3.5" /> {tr("Esporta payout (Excel)")}
+        </button>
+      </div>
 
       <div className="card overflow-hidden px-4 pb-3 pt-2.5">
         <div className="flex items-baseline justify-between gap-4">

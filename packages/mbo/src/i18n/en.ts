@@ -646,4 +646,11 @@ export const EN: Record<string, string> = {
   "Sì": "Yes",
   "Esporta Excel": "Export Excel",
   "Esportazione non riuscita": "Export failed",
+  "Soglia globale": "Global threshold",
+  "Soglia scheda": "Sheet threshold",
+  "Valuta": "Currency",
+  "Bonus target": "Target bonus",
+  "Bonus maturato": "Accrued bonus",
+  "Esporta payout (Excel)": "Export payouts (Excel)",
+  "Esportate {0} schede": "{0} sheets exported",
 };
