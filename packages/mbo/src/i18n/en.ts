@@ -625,4 +625,7 @@ export const EN: Record<string, string> = {
   Apri: "Open",
   "Vale per tutte le schede che usano questo obiettivo.": "Applies to every sheet that uses this objective.",
   "{0} · scheda da creare": "{0} · sheet to create",
+  "Actual": "Actual",
+  "Vale per tutte le schede con questo obiettivo ({0})": "Applies to every sheet with this objective ({0})",
+  "Le schede avevano valori diversi: salvando si allineano a questo.": "The sheets had different values: saving aligns them to this one.",
 };

@@ -259,7 +259,11 @@ interface Row {
   editable: boolean;
 }
 
-/** "Misura": enters the actual result of a catalog objective in every scheda that uses it. */
+/**
+ * "Misura": the actual result of a catalog objective, **one value for every scheda that uses it** (and its
+ * personalized copies, the schede thresholds, the global threshold); each scheda shows the payout its own
+ * levels give. Schede the user can't edit are listed but not updated.
+ */
 export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () => void }) {
   const { schede, users, objectives, updateScheda, canEditScheda, mboSettings, setMboSettings, notify } = useMbo();
   const { allowed } = useAccess();
@@ -307,14 +311,16 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [draft, setDraft] = useState<Record<string, Measure>>(() => Object.fromEntries(rows.map((r) => [r.key, r.measure])));
-  const [all, setAll] = useState<Measure>({});
-  const editable = rows.filter((r) => r.editable);
-  const changed = rows.filter((r) => JSON.stringify(draft[r.key]) !== JSON.stringify(r.measure));
-
-  const applyAll = () => {
-    setDraft((d) => ({ ...d, ...Object.fromEntries(editable.map((r) => [r.key, all])) }));
-  };
+  const measured = (m: Measure) => m.actual != null || !!m.done?.length || !!(m.values && Object.keys(m.values).length);
+  // starting value: the one already entered (the latest edited scheda's, if they differ)
+  const [value, setValue] = useState<Measure>(() => {
+    const withValue = rows.filter((r) => measured(r.measure));
+    const latest = [...withValue].sort((a, b) => (b.scheda?.updatedAt ?? "").localeCompare(a.scheda?.updatedAt ?? ""))[0];
+    return latest?.measure ?? {};
+  });
+  const differing = new Set(rows.filter((r) => measured(r.measure)).map((r) => JSON.stringify(r.measure))).size > 1;
+  const draft: Record<string, Measure> = Object.fromEntries(rows.map((r) => [r.key, r.editable ? value : r.measure]));
+  const changed = rows.filter((r) => r.editable && JSON.stringify(value) !== JSON.stringify(r.measure));
 
   const save = () => {
     const bySheet = new Map<string, Scheda>();
@@ -353,13 +359,16 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
         <p className="py-6 text-center text-[13px] text-muted">{tr("L'obiettivo non è usato in nessuna scheda attiva: non c'è nulla da misurare.")}</p>
       ) : (
         <>
-          {editable.length > 1 && type !== "progetto" && (
-            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-canvas px-3.5 py-2.5">
-              <span className="text-[12px] font-bold uppercase tracking-wide text-muted">{tr("Stesso valore per tutte")}</span>
-              <MeasureInput def={def} value={all} onChange={setAll} />
-              <button type="button" onClick={applyAll} className="text-[12.5px] font-semibold text-brand hover:underline">{tr("Applica a {0}", [editable.length])}</button>
+          <div className="mb-4 rounded-xl bg-canvas px-3.5 py-2.5">
+            <div className={`flex flex-wrap gap-3 ${type === "progetto" ? "items-start" : "items-center"}`}>
+              <span className="text-[12px] font-bold uppercase tracking-wide text-muted">{tr("Actual")}</span>
+              <div className={type === "progetto" ? "w-full sm:w-[360px]" : ""}>
+                <MeasureInput def={def} value={value} onChange={setValue} disabled={!rows.some((r) => r.editable)} />
+              </div>
+              <span className="text-[12px] text-muted">{tr("Vale per tutte le schede con questo obiettivo ({0})", [rows.length])}</span>
             </div>
-          )}
+            {differing && <p className="mt-1.5 text-[12px] font-semibold text-amber-700">{tr("Le schede avevano valori diversi: salvando si allineano a questo.")}</p>}
+          </div>
           <ul className="divide-y divide-line">
             {rows.map((r) => {
               const m = draft[r.key];
@@ -385,9 +394,6 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
                         <span className="flex items-center gap-2 text-[13px] font-semibold">
                           <Globe className="h-3.5 w-3.5 text-muted" />{" "}{tr("Soglia globale · tutte le schede")}</span>
                       )}
-                    </div>
-                    <div className={type === "progetto" ? "w-full sm:w-[300px]" : ""}>
-                      <MeasureInput def={r.def} value={m} onChange={(next) => setDraft((d) => ({ ...d, [r.key]: next }))} disabled={!r.editable} />
                     </div>
                     <div className="flex w-[110px] items-center justify-end gap-1.5">
                       {!r.editable && (
