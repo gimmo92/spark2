@@ -20,8 +20,8 @@ function hash(s: string) {
 /**
  * Where a benchmark's figures come from: the market range is estimated by AI (anchored to INPS and
  * Eurostat), the INPS average of the role's qualification and the Eurostat average of its
- * occupation group are official data. With `door` (free plan smoke test) about one benchmark in
- * three also shows a locked "Dati Spark" badge: a click explains it is coming and counts the
+ * occupation group are official data. With `door` (free plan smoke test) about four benchmarks in
+ * five also show a locked "Dati Spark" badge: a click explains it is coming and counts the
  * company's interest (`_interest`, shown to staff in the Spark panel). No figure is shown for it.
  */
 export function BenchmarkSource({
@@ -47,7 +47,7 @@ export function BenchmarkSource({
   const ses = sesAverage(isco, section, scope);
   const minimum = libraryMinimum(ccnl, level);
   const [open, setOpen] = useState(false);
-  const showDoor = !!door && hash(door.seed) % 3 === 0;
+  const showDoor = !!door && hash(door.seed) % 5 !== 0;
 
   const openDoor = () => {
     setOpen(true);
