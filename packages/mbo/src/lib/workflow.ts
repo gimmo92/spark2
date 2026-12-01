@@ -1,7 +1,7 @@
 /** MBO workflows: an ordered list of tasks a cycle goes through (define → approve → measure → letter). */
 
 import { tr } from "@spark/core";
-import type { ObjectiveType, SchedaItem } from "./mbo";
+import type { ObjectiveType, Scheda, SchedaItem, SchedaStatus } from "./mbo";
 
 export type TaskType = "definizione" | "approvazione" | "consuntivazione" | "lettera";
 export type Role = "dipendente" | "responsabile" | "hr" | "direzione" | "admin";
@@ -127,4 +127,36 @@ export function itemRuleError(rules: ReturnType<typeof definitionRules>, item: P
   if (rules.minWeight != null && w < rules.minWeight) return tr("Peso minimo {0}%", [rules.minWeight]);
   if (rules.maxWeight != null && w > rules.maxWeight) return tr("Peso massimo {0}%", [rules.maxWeight]);
   return null;
+}
+
+/** Step that fits a scheda's status (default step when a scheda follows a workflow it wasn't sent to). */
+export const STEP_FOR: Record<SchedaStatus, TaskType> = {
+  bozza: "definizione",
+  in_approvazione: "approvazione",
+  approvata: "consuntivazione",
+  consuntivata: "lettera",
+  archiviata: "lettera",
+};
+
+/** The active workflow of a cycle that covers a company (empty companies = all). */
+export const activeWorkflow = (workflows: Workflow[], cycle: string, company?: string) =>
+  workflows.find((w) => w.status === "attivo" && w.tasks.length && w.cycle === cycle && (!w.companies.length || (!!company && w.companies.includes(company))));
+
+/**
+ * The workflow step a scheda is at: the one it was sent to ("Invia a workflow"), else, when an active
+ * workflow of its cycle covers its assignees' company, the step matching its status (first step if none).
+ * `done`: the workflow was completed.
+ */
+export function schedaStep(s: Scheda, workflows: Workflow[], companyOf: (userId: string) => string | undefined) {
+  if (s.workflow) {
+    const workflow = workflows.find((w) => w.id === s.workflow!.workflowId);
+    const index = workflow?.tasks.findIndex((t) => t.id === s.workflow!.taskId) ?? -1;
+    if (!workflow || index < 0) return undefined;
+    return { workflow, task: workflow.tasks[index], index, sent: true, done: !!s.workflow.done };
+  }
+  const workflow = activeWorkflow(workflows, s.cycle, s.assigneeIds.map(companyOf).find(Boolean));
+  if (!workflow) return undefined;
+  const found = workflow.tasks.findIndex((t) => t.type === STEP_FOR[s.status]);
+  const index = found < 0 ? 0 : found;
+  return { workflow, task: workflow.tasks[index], index, sent: false, done: false };
 }

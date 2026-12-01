@@ -624,4 +624,5 @@ export const EN: Record<string, string> = {
   "Scadenza {0}": "Due {0}",
   Apri: "Open",
   "Vale per tutte le schede che usano questo obiettivo.": "Applies to every sheet that uses this objective.",
+  "{0} · scheda da creare": "{0} · sheet to create",
 };

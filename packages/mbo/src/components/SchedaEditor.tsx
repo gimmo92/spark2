@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -60,7 +60,7 @@ import {
   type SchedaStatus,
 } from "../lib/mbo";
 import { useMbo, useMboOptions } from "../store";
-import { definitionRules, itemRuleError } from "../lib/workflow";
+import { definitionRules, itemRuleError, schedaStep } from "../lib/workflow";
 import { MultiSelect } from "@spark/core";
 import { GhostButton, PrimaryButton, Switch, Tooltip, inputCls } from "@spark/core";
 import { localeTag, tr } from "@spark/core";
@@ -76,8 +76,11 @@ export const levelsSummary = (d: ObjectiveDef) => levelsText(d, "  ·  ");
 export function SchedaEditorPage({ isNew }: { isNew?: boolean }) {
   const params = useParams<{ id?: string }>();
   const { schede, hydrated, canCreateScheda, canEditScheda } = useMbo();
+  // "?per=<user>&ciclo=<cycle>": new scheda for that person (Profilo → Le mie attività)
+  const search = useSearchParams();
   if (!hydrated) return <div className="card h-40 animate-pulse" />;
-  if (isNew) return canCreateScheda ? <SchedaEditor key="new" /> : <NoEdit />;
+  if (isNew)
+    return canCreateScheda ? <SchedaEditor key="new" initial={{ assigneeIds: search.get("per") ? [search.get("per")!] : undefined, cycle: search.get("ciclo") ?? undefined }} /> : <NoEdit />;
   const scheda = schede.find((s) => s.id === params.id);
   if (scheda && !canEditScheda(scheda)) return <NoEdit />;
   if (!scheda)
@@ -100,19 +103,16 @@ function NoEdit() {
   );
 }
 
-function SchedaEditor({ scheda }: { scheda?: Scheda }) {
+function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assigneeIds?: string[]; cycle?: string } }) {
   const router = useRouter();
   const { users, addScheda, updateScheda, updateObjective, notify, objectives, mboSettings, catalogItems, workflows } = useMbo();
-  // the workflow step the scheda is in may limit weights and objective types ("definizione" tasks)
-  const step = scheda?.workflow && workflows.find((w) => w.id === scheda.workflow!.workflowId)?.tasks.find((t) => t.id === scheda.workflow!.taskId);
-  const rules = definitionRules(step || undefined);
   const { allowed } = useAccess();
   const options = useMboOptions();
   const globalDef = catalogById(objectives, mboSettings.globalThresholdId);
 
   const [name, setName] = useState(scheda?.name ?? "");
-  const [assigneeIds, setAssigneeIds] = useState<string[]>(scheda?.assigneeIds ?? []);
-  const [cycle, setCycle] = useState(scheda?.cycle ?? "2026");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(scheda?.assigneeIds ?? initial?.assigneeIds ?? []);
+  const [cycle, setCycle] = useState(scheda?.cycle ?? initial?.cycle ?? "2026");
   const [status, setStatus] = useState<SchedaStatus>(scheda?.status ?? "bozza");
   const [items, setItems] = useState<SchedaItem[]>(scheda?.items ?? []);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -120,6 +120,13 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
   const [thresholdId, setThresholdId] = useState(scheda?.threshold?.objectiveId ?? "");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  // the workflow step the scheda is at may limit weights and objective types ("definizione" tasks)
+  const step = schedaStep(
+    scheda ?? { id: "", name, assigneeIds, cycle, status, items, updatedAt: "" },
+    workflows,
+    (id) => users.find((u) => u.id === id)?.company,
+  );
+  const rules = step && !step.done ? definitionRules(step.task) : undefined;
 
   const userOptions = useMemo(
     () =>
@@ -406,7 +413,7 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
 
         {rules && step && (
           <p className="mt-3 text-[12px] text-muted">
-            {tr("Regole dello step {0}", [step.title])}
+            {tr("Regole dello step {0}", [tr(step.task.title)])}
             {": "}
             {[
               rules.minWeight != null && tr("peso minimo {0}%", [rules.minWeight]),

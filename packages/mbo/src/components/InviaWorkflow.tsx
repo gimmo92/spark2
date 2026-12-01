@@ -3,35 +3,26 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { GhostButton, Modal, PrimaryButton, inputCls } from "@spark/core";
-import { cycleLabel, hasActuals, type Scheda, type SchedaStatus } from "../lib/mbo";
-import { roleLabel, taskType, type TaskType, type Workflow } from "../lib/workflow";
+import { cycleLabel, hasActuals, type Scheda } from "../lib/mbo";
+import { STEP_FOR, roleLabel, schedaStep, taskType, type TaskType, type Workflow } from "../lib/workflow";
 import { useMbo } from "../store";
 import { Block } from "./SchedaEditor";
 import { localeTag, tr } from "@spark/core";
 
 const date = (d?: string) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(localeTag(), { timeZone: "UTC" }) : null);
 
-/** Step that fits a scheda's status, used as the default when sending it to a workflow. */
-const STEP_FOR: Record<SchedaStatus, TaskType> = {
-  bozza: "definizione",
-  in_approvazione: "approvazione",
-  approvata: "consuntivazione",
-  consuntivata: "lettera",
-  archiviata: "lettera",
-};
-
 /** Badge "Workflow · fase" for a scheda that was sent to a workflow. */
 export function WorkflowBadge({ scheda }: { scheda: Scheda }) {
-  const { workflows } = useMbo();
+  const { workflows, users } = useMbo();
   const sent = scheda.workflow;
-  const w = sent && workflows.find((x) => x.id === sent.workflowId);
-  const t = w?.tasks.find((x) => x.id === sent!.taskId);
-  if (!w || !t) return null;
+  const at = schedaStep(scheda, workflows, (id) => users.find((u) => u.id === id)?.company);
+  if (!at) return null;
+  const { workflow: w, task: t } = at;
   const tt = taskType(t.type);
   return (
     <span
       className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-[#eef1f5] px-2 py-[2px] text-[11px] font-semibold text-[#5b6476]"
-      title={tr("Inviata il {0}", [date(sent!.sentAt)])}
+      title={sent ? tr("Inviata il {0}", [date(sent.sentAt)]) : undefined}
     >
       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: tt.color }} />
       <span className="truncate">
