@@ -6,6 +6,8 @@
 export interface CompanyProfileData {
   /** What the company does, in a sentence. */
   activity?: string;
+  /** Longer free description of the company (Modifica azienda). */
+  description?: string;
   /** Company size band (same ids as the benchmark scope). */
   size?: CompanySize;
   /** Number of employees, if given. */
@@ -80,6 +82,7 @@ export function companyContext(sector: string, p: CompanyProfileData | undefined
   return [
     sector && `Settore: ${sector}`,
     p?.activity && `Attività: ${p.activity}`,
+    p?.description && `Descrizione: ${p.description}`,
     (p?.employees || size) && `Dimensione: ${p?.employees ? `${p.employees} dipendenti` : size}`,
     p?.region && `Sede: ${[p.city, p.region].filter(Boolean).join(", ")}`,
     p?.ccnl?.length && `Contratti applicati: ${p.ccnl.join(", ")}`,

@@ -501,6 +501,8 @@ export const EN: Record<string, string> = {
   "Altro…": "Other…",
   "Il tuo settore": "Your sector",
   "Di cosa si occupa l'azienda": "What the company does",
+  "Descrizione dell'azienda": "Company description",
+  "es. storia, prodotti e servizi, mercati, valori, organizzazione": "e.g. history, products and services, markets, values, organisation",
   "es. Progettiamo e produciamo componenti per macchine industriali, con stabilimenti in Italia e clienti in Europa": "e.g. We design and make components for industrial machinery, with plants in Italy and customers across Europe",
   "Numero di dipendenti": "Number of employees",
   "es. 120": "e.g. 120",

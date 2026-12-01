@@ -15,15 +15,19 @@ export const COMPANY_PAGES: { slug: string; label: string; title: string; permis
   { slug: "lettere", label: "Gestione Lettere", title: "Gestione Lettere", permission: "letters.manage", badge: "Beta" },
 ];
 
-/** The "La mia azienda" menu group; `extra` adds the app's own entries (or locked ones) at the end. */
-export function companyNav(extra: NavLeaf[] = []): NavItem {
+/**
+ * The "La mia azienda" menu group; `extra` adds the app's own entries (or locked ones) at the end.
+ * With `open` (slugs, "utenti" = Lista Utenti) every other core page is shown locked (free plan).
+ */
+export function companyNav(extra: NavLeaf[] = [], { open }: { open?: string[] } = {}): NavItem {
+  const leaf = (slug: string, l: NavLeaf): NavLeaf => (open && !open.includes(slug) ? { label: l.label, href: l.href, locked: true } : l);
   return {
     id: "azienda",
     label: "La mia azienda",
     icon: User,
     children: [
-      { label: "Lista Utenti", href: "/azienda/utenti", permission: "people.view" },
-      ...COMPANY_PAGES.map((p) => ({ label: p.label, href: `/azienda/${p.slug}`, permission: p.permission, badge: p.badge })),
+      leaf("utenti", { label: "Lista Utenti", href: "/azienda/utenti", permission: "people.view" }),
+      ...COMPANY_PAGES.map((p) => leaf(p.slug, { label: p.label, href: `/azienda/${p.slug}`, permission: p.permission, badge: p.badge })),
       ...extra,
     ],
   };

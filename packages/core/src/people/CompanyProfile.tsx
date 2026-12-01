@@ -164,6 +164,7 @@ const clean = (d: Draft): { sector: string; profile: CompanyProfileData } => {
     sector: sector.trim(),
     profile: {
       ...(p.activity?.trim() && { activity: p.activity.trim() }),
+      ...(p.description?.trim() && { description: p.description.trim() }),
       ...(p.size && { size: p.size }),
       ...(p.employees && { employees: p.employees }),
       ...(p.region && { region: p.region }),
@@ -207,6 +208,17 @@ export function CompanyProfile() {
         {full ? (
           <>
             <ActivityFields d={d} set={set} disabled={!canManage} />
+            <Field label="Descrizione dell'azienda">
+              <textarea
+                disabled={!canManage}
+                rows={5}
+                maxLength={2000}
+                className={inputCls}
+                value={d.description ?? ""}
+                onChange={(e) => set({ description: e.target.value })}
+                placeholder={tr("es. storia, prodotti e servizi, mercati, valori, organizzazione")}
+              />
+            </Field>
             <SizeFields d={d} set={set} disabled={!canManage} />
             <div>
               <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Contratti applicati")}</p>
