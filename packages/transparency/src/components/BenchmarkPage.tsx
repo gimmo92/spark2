@@ -15,6 +15,7 @@ import { SALARY_METRICS } from "../lib/models/constants";
 import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { useBenchmarkRunner } from "./benchmarkRunner";
+import { BenchmarkCategories } from "./BenchmarkCategories";
 import { BenchmarkSearchList, BenchmarkSearchModal, useBenchmarkSearches } from "./BenchmarkSearch";
 import { eur, gap, num, pct } from "./format";
 
@@ -30,10 +31,11 @@ const base = (e: Employee) => {
 };
 const toneOf = (d: number | null) => (d == null ? "text-muted" : d < -0.1 ? "text-red-600" : d > 0.1 ? "text-emerald-700" : "");
 
-type Tab = "dashboard" | "ruoli" | "cercati";
+type Tab = "dashboard" | "ruoli" | "categorie" | "cercati";
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "ruoli", label: "Ruoli" },
+  { id: "categorie", label: "Categorie" },
   { id: "cercati", label: "Ruoli cercati" },
 ];
 type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => BenchmarkDoc | undefined;
@@ -238,6 +240,8 @@ export function BenchmarkPage({
           )}
           {tab === "dashboard" ? (
             <Dashboard people={people} benchOf={benchOf} pending={pending} roleHref={roleHref} />
+          ) : tab === "categorie" ? (
+            <BenchmarkCategories people={people} scope={scope} />
           ) : (
             <RoleList people={people} benchOf={benchOf} pending={pending} roleHref={roleHref} />
           )}

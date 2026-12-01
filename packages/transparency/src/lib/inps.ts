@@ -35,7 +35,7 @@ function scopeRegions(s: BenchmarkScope): string[] | undefined {
 }
 
 /** INPS qualifica of a free-text qualification ("Impiegato", "quadri", "Dirigente industria"…). */
-function inpsQualifica(qualification: string | undefined) {
+export function inpsQualifica(qualification: string | undefined) {
   const q = qualification?.trim().toLowerCase() ?? "";
   if (q.startsWith("dirig")) return "Dirigenti";
   if (q.startsWith("quadr")) return "Quadri";
