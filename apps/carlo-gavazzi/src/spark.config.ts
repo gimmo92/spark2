@@ -1,4 +1,4 @@
-import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, Info, Settings, Star, Target } from "lucide-react";
+import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, Settings, Star, Target } from "lucide-react";
 import { companyNav, defineConfig } from "@spark/core";
 import { createMboModule } from "@spark/mbo";
 import { EN } from "./i18n/en";
@@ -62,8 +62,28 @@ export default defineConfig({
       ],
     },
     // other Spark modules, not in this installation
-    { label: "Competenze", href: "/competenze", icon: BookOpen, locked: true },
-    { label: "Valutazioni", href: "/valutazioni", icon: Star, locked: true },
+    {
+      id: "competenze",
+      label: "Competenze",
+      icon: BookOpen,
+      children: [
+        { label: "Libreria competenze", href: "/competenze/libreria", locked: true },
+        { label: "Genera con AI", href: "/competenze/genera", locked: true },
+        { label: "Piani di carriera", href: "/competenze/piani-carriera", locked: true },
+      ],
+    },
+    {
+      id: "valutazioni",
+      label: "Valutazioni",
+      icon: Star,
+      children: [
+        { label: "Lista Valutazioni", href: "/valutazioni/lista", locked: true },
+        { label: "Sezioni aggiuntive", href: "/valutazioni/sezioni", locked: true },
+        { label: "Report Individuale", href: "/valutazioni/report", locked: true },
+        { label: "Skill Matrix", href: "/valutazioni/skill-matrix", locked: true },
+        { label: "Analytics", href: "/valutazioni/analytics", locked: true },
+      ],
+    },
     { label: "OKR", href: "/okr", icon: Goal, locked: true },
     {
       id: "compensation",
@@ -79,7 +99,24 @@ export default defineConfig({
         { label: "Minimi CCNL", href: "/minimi-ccnl", locked: true },
       ],
     },
-    { label: "Analisi di clima", href: "/clima", icon: CloudSun, locked: true },
+    {
+      id: "clima",
+      label: "Analisi di clima",
+      icon: CloudSun,
+      children: [
+        { label: "Crea analisi", href: "/clima/crea", locked: true },
+        { label: "Risposte", href: "/clima/risposte", locked: true },
+      ],
+    },
+    {
+      id: "formazione",
+      label: "Formazione",
+      icon: GraduationCap,
+      children: [
+        { label: "Corsi", href: "/formazione/corsi", locked: true },
+        { label: "Attestati", href: "/formazione/attestati", locked: true },
+      ],
+    },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
   ],
   dashboardTabs: [
