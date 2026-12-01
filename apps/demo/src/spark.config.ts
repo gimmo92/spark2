@@ -1,4 +1,4 @@
-import { Banknote, BookOpen, ChartColumn, Goal, Info, Settings, Star, Target } from "lucide-react";
+import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, Info, Settings, Star, Target } from "lucide-react";
 import { companyNav, defineConfig, type Doc } from "@spark/core";
 import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
@@ -41,6 +41,9 @@ export default defineConfig({
         { label: "Forecast", href: "/mbo/forecast", permission: "mbo.forecast.view" },
       ],
     },
+    { label: "Competenze", href: "/competenze", icon: BookOpen, locked: true },
+    { label: "Valutazioni", href: "/valutazioni", icon: Star, locked: true },
+    { label: "OKR", href: "/okr", icon: Goal, locked: true },
     {
       id: "compensation",
       label: "Compensation",
@@ -55,9 +58,7 @@ export default defineConfig({
         { label: "Minimi CCNL", href: "/minimi-ccnl", permission: "transparency.view", module: "transparency" },
       ],
     },
-    { label: "Competenze", href: "/competenze", icon: BookOpen, muted: true },
-    { label: "Valutazioni", href: "/valutazioni", icon: Star, muted: true },
-    { label: "OKR", href: "/okr", icon: Goal, muted: true },
+    { label: "Analisi di clima", href: "/clima", icon: CloudSun, locked: true },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
   ],
   dashboardTabs: [

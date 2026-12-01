@@ -1,4 +1,4 @@
-import { Banknote, ChartColumn, CloudSun, Info, Settings, Target } from "lucide-react";
+import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, Info, Settings, Star, Target } from "lucide-react";
 import { companyNav, defineConfig } from "@spark/core";
 import { createMboModule } from "@spark/mbo";
 import { EN } from "./i18n/en";
@@ -48,7 +48,7 @@ export default defineConfig({
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
-    companyNav(),
+    companyNav([{ label: "Organigramma", href: "/azienda/organigramma", locked: true }]),
     {
       id: "mbo",
       label: "MBO",
@@ -62,6 +62,9 @@ export default defineConfig({
       ],
     },
     // other Spark modules, not in this installation
+    { label: "Competenze", href: "/competenze", icon: BookOpen, locked: true },
+    { label: "Valutazioni", href: "/valutazioni", icon: Star, locked: true },
+    { label: "OKR", href: "/okr", icon: Goal, locked: true },
     {
       id: "compensation",
       label: "Compensation",

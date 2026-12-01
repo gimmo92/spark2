@@ -7,6 +7,7 @@ export const EN: Record<string, string> = {
   Competenze: "Skills",
   Valutazioni: "Reviews",
   OKR: "OKR",
+  "Analisi di clima": "Engagement survey",
   "Modulo non attivo per la tua azienda": "Module not active for your company",
   "Sezione in costruzione": "Section under construction",
   "Contatta il tuo referente Spark per attivare questo modulo.": "Contact your Spark representative to activate this module.",
