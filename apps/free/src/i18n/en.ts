@@ -6,7 +6,7 @@ export const EN: Record<string, string> = {
   Valutazioni: "Reviews",
   OKR: "OKR",
   MBO: "MBO",
-  "Analisi di clima": "Climate survey",
+  "Analisi di clima": "Engagement survey",
   "Compensation": "Compensation",
   "Trasparenza salariale": "Pay transparency",
   "Job grading": "Job grading",

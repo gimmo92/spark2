@@ -13,7 +13,7 @@ export const EN: Record<string, string> = {
   "Persona della scheda": "Sheet person",
   "non impostato (Modifica utente)": "not set (Edit user)",
   "La scheda non ha ancora obiettivi.": "The sheet has no objectives yet.",
-  "Analisi di clima": "Climate survey",
+  "Analisi di clima": "Engagement survey",
   "Compensation": "Compensation",
   "Trasparenza salariale": "Pay transparency",
   "Job grading": "Job grading",
