@@ -10,6 +10,7 @@ import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
+import { BenchmarkSource } from "./BenchmarkSource";
 import { benchmarkKey, effectiveSector, familyId, marketBand, scopeParts, uncovered, type BenchmarkScope, type BenchmarkStats, type MarketBand, type RoleFamilyDoc } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { useBenchmarkRunner } from "./benchmarkRunner";
@@ -135,6 +136,8 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli" }: { ba
           level={info.level}
           people={info.people}
           stats={cached.stats}
+          qualification={info.qualification}
+          scope={scope}
           scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
         />
       ) : info && !none && (loading || need || !familyReady) ? (
@@ -247,7 +250,23 @@ function RoleFamily({
  * One role against its market benchmark: where each person's full-time base pay sits in the market
  * range (strip chart over the Q1–Q3 band), the counts per band and a table.
  */
-export function BenchmarkDetail({ role, level, people, stats, scopeText }: { role: string; level?: string; people: Employee[]; stats: BenchmarkStats; scopeText: string }) {
+export function BenchmarkDetail({
+  role,
+  level,
+  qualification,
+  scope,
+  people,
+  stats,
+  scopeText,
+}: {
+  role: string;
+  level?: string;
+  qualification?: string;
+  scope: BenchmarkScope;
+  people: Employee[];
+  stats: BenchmarkStats;
+  scopeText: string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const rows = useMemo(
     () =>
@@ -284,7 +303,7 @@ export function BenchmarkDetail({ role, level, people, stats, scopeText }: { rol
         </p>
       </div>
       <div className="card space-y-4 p-4">
-
+        <BenchmarkSource qualification={qualification} scope={scope} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: "Mediana di mercato", value: eur(stats.median) },

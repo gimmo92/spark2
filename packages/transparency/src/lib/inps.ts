@@ -32,6 +32,33 @@ function scopeRegions(s: BenchmarkScope): string[] | undefined {
   return MACRO_AREAS[s.area];
 }
 
+/** INPS qualifica of a free-text qualification ("Impiegato", "quadri", "Dirigente industria"…). */
+function inpsQualifica(qualification: string | undefined) {
+  const q = qualification?.trim().toLowerCase() ?? "";
+  if (q.startsWith("dirig")) return "Dirigenti";
+  if (q.startsWith("quadr")) return "Quadri";
+  if (q.startsWith("impieg")) return "Impiegati";
+  if (q.startsWith("oper")) return "Operai";
+  if (q.startsWith("appren")) return "Apprendisti";
+  return undefined;
+}
+
+/**
+ * INPS average annual pay of a qualification in the scope's geography (Italy when no region /
+ * macro-area), shown next to a benchmark as its official reference. Undefined when the
+ * qualification is unknown.
+ */
+export function inpsAverage(qualification: string | undefined, scope: BenchmarkScope) {
+  const qualifica = inpsQualifica(qualification);
+  if (!qualifica) return undefined;
+  const regions = scopeRegions(scope);
+  const local = regions && average(qualifica, regions);
+  const value = local ?? INPS_BY_QUALIFICA[qualifica]?.Italia?.[1];
+  if (!value) return undefined;
+  const where = local ? (scope.area === "regione" ? scope.region! : AREAS.find((a) => a.id === scope.area)!.label) : "Italia";
+  return { qualifica, where, value: Math.round(value), year: INPS_YEAR };
+}
+
 /**
  * Official averages from INPS (Osservatorio sui lavoratori dipendenti, private sector, full time
  * all year) as text for the benchmark prompt: average annual pay per qualifica in Italy and in the

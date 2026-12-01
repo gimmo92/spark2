@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
 import { GhostButton, Modal, PrimaryButton, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
+import { BenchmarkSource } from "./BenchmarkSource";
 import { QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { eur, gap, num } from "./format";
@@ -154,6 +155,9 @@ export function BenchmarkSearchModal({
         <p className="text-[12px] text-muted">{metaLine(result)}</p>
         <div className="mt-3">
           <StatTiles stats={result.stats} />
+        </div>
+        <div className="mt-2.5">
+          <BenchmarkSource qualification={result.qualification} scope={result.scope} />
         </div>
         <div className="mt-3">
           <MarketChart stats={result.stats} />
@@ -441,6 +445,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { 
           </div>
           <div className="card space-y-4 p-4">
             <StatTiles stats={s.stats} />
+            <BenchmarkSource qualification={s.qualification} scope={s.scope} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">

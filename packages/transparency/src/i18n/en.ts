@@ -541,4 +541,17 @@ export const EN: Record<string, string> = {
   "Variabile annuo": "Annual variable pay",
   "1 credito = 1 benchmark. Guadagni 1 credito per ogni ruolo di cui inserisci i dati.": "1 credit = 1 benchmark. You earn 1 credit for each role whose data you enter.",
   "Crediti dell'azienda. Come staff Spark le tue ricerche non li consumano.": "The company's credits. As Spark staff your searches don't spend them.",
+  "Stima AI": "AI estimate",
+  "Range di mercato": "Market range",
+  "Minimo, quartili, mediana e massimo sono stimati dall'AI per il ruolo e il perimetro, usando come riferimento le medie ufficiali INPS {0}.":
+    "Minimum, quartiles, median and maximum are estimated by AI for the role and scope, using the official INPS {0} averages as reference.",
+  "Retribuzione media annua dei dipendenti privati a tempo pieno tutto l'anno (Osservatorio INPS, {0}); comprende variabile e mensilità aggiuntive.":
+    "Average annual pay of private-sector employees working full time all year (INPS Observatory, {0}); includes variable pay and extra monthly payments.",
+  "Media {0} · {1}: {2}": "{0} average · {1}: {2}",
+  Italia: "Italy",
+  Apprendisti: "Apprentices",
+  Operai: "Blue-collar workers",
+  Impiegati: "White-collar workers",
+  Quadri: "Middle managers",
+  Dirigenti: "Executives",
 };
