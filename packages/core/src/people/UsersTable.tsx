@@ -123,13 +123,7 @@ export function UsersTable() {
 
   const cols = COLS.filter((c) => !hidden.has(c.key));
   const showStatus = !hidden.has("status");
-  const title =
-    status === "attivo"
-      ? "Utenti Attivi Registrati Alla Piattaforma"
-      : status === "disattivato"
-        ? "Utenti Disattivati"
-        : "Tutti Gli Utenti Della Piattaforma";
-  const progress = filtered.length ? Math.min(rows.length / filtered.length, 1) : 0;
+  const title = status === "attivo" ? "Utenti attivi" : status === "disattivato" ? "Utenti disattivati" : "Tutti gli utenti";
   const anyFilter = quick || status !== "attivo" || level || team || company || q;
 
   return (
@@ -147,7 +141,13 @@ export function UsersTable() {
           }}
           className="btn-gradient rounded-lg px-4 py-2.5 text-[11.5px] sm:px-5 font-extrabold uppercase tracking-[-0.02em] text-white"
         >{tr("Esporta utenti")}</button>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <h1 className="card flex h-9 items-center gap-1.5 !rounded-xl px-3 text-[12px] font-semibold text-muted">
+            {tr(title)}
+            <span className="tabular-nums text-ink">
+              {rows.length}/{filtered.length}
+            </span>
+          </h1>
           <Popover
             trigger={(toggle, open) => (
               <button
@@ -191,22 +191,6 @@ export function UsersTable() {
             >
               <RotateCcw className="h-4 w-4" />{" "}{tr("Ripristina dati demo")}</button>
           </Popover>
-        </div>
-      </div>
-
-      {/* title card */}
-      <div className="card overflow-hidden px-4 pb-3 pt-2.5">
-        <div className="flex items-baseline justify-between gap-4">
-          <h1 className="text-[14px] font-semibold text-ink">{tr(title)}</h1>
-          <span className="text-[13px] font-semibold tabular-nums text-ink">
-            {rows.length}/{filtered.length}
-          </span>
-        </div>
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#eef1f5]">
-          <div
-            className="h-full rounded-full bg-brand transition-[width] duration-500 ease-out"
-            style={{ width: `${Math.max(progress * 100, filtered.length ? 2 : 0)}%` }}
-          />
         </div>
       </div>
 

@@ -17,7 +17,6 @@ import {
   type ObjectiveDef,
   type Scheda,
   fromDay,
-  levelsText,
   toDay,
   typeOf,
 } from "../lib/mbo";
@@ -557,7 +556,7 @@ function EstimateRow({
             {def.name}
           </p>
           <p className="text-[11px] text-muted">
-            {global ? tr("Soglia globale · tutte le schede") : `${n} ${n === 1 ? tr("scheda") : tr("schede")}`} · {levelsText(def)}
+            {global ? tr("Soglia globale · tutte le schede") : `${n} ${n === 1 ? tr("scheda") : tr("schede")}`}
           </p>
         </div>
         {gate ? (
