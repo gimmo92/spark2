@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Copy, Trash2, TriangleAlert } from "lucide-react";
 
-import { CYCLES } from "../lib/mbo";
+import { CYCLES, OBJECTIVE_TYPES, type ObjectiveType } from "../lib/mbo";
 import { useMbo, useLetterTemplates } from "../store";
 import {
   ROLES,
@@ -83,6 +83,8 @@ function WorkflowEditor({ wf }: { wf?: Workflow }) {
     if (!t.title.trim()) taskErrors[t.id] = "Inserisci il nome del task";
     else if (t.type === "approvazione" && !t.approvers?.length) taskErrors[t.id] = "Seleziona almeno un approvatore";
     else if (t.type === "lettera" && !t.signers?.length) taskErrors[t.id] = "Seleziona chi deve firmare";
+    else if (t.type === "definizione" && t.minWeight != null && t.maxWeight != null && t.minWeight > t.maxWeight)
+      taskErrors[t.id] = "Il peso minimo non può superare il massimo";
   }
   const nameError = name.trim() ? null : "Inserisci il nome del workflow";
   const tasksError = tasks.length ? null : "Aggiungi almeno un task";
@@ -331,15 +333,36 @@ function WorkflowEditor({ wf }: { wf?: Workflow }) {
 /** Settings that depend on the task type. */
 function TypeSettings({ task: t, onChange }: { task: WorkflowTask; onChange: (p: Partial<WorkflowTask>) => void }) {
   const { letters, letterName } = useLetterTemplates();
-  if (t.type === "definizione")
+  if (t.type === "definizione") {
+    const pct = (v: string) => (v === "" ? undefined : Math.max(0, Math.min(100, Number(v))));
     return (
-      <Toggle
-        checked={!!t.allowEmployeeProposal}
-        onChange={(v) => onChange({ allowEmployeeProposal: v })}
-        title={tr("Il dipendente può proporre i propri obiettivi")}
-        hint={tr("La proposta va poi confermata dal responsabile del task.")}
-      />
+      <div className="space-y-3">
+        <Toggle
+          checked={!!t.allowEmployeeProposal}
+          onChange={(v) => onChange({ allowEmployeeProposal: v })}
+          title={tr("Il dipendente può proporre i propri obiettivi")}
+          hint={tr("La proposta va poi confermata dal responsabile del task.")}
+        />
+        <div className="grid gap-3 sm:grid-cols-[150px_150px_1fr]">
+          <Block label={tr("Peso minimo per obiettivo")}>
+            <input type="number" min={0} max={100} className={inputCls} value={t.minWeight ?? ""} onChange={(e) => onChange({ minWeight: pct(e.target.value) })} placeholder="%" />
+          </Block>
+          <Block label={tr("Peso massimo per obiettivo")}>
+            <input type="number" min={0} max={100} className={inputCls} value={t.maxWeight ?? ""} onChange={(e) => onChange({ maxWeight: pct(e.target.value) })} placeholder="%" />
+          </Block>
+          <Block label={tr("Tipologie di obiettivo ammesse")}>
+            <MultiSelect
+              options={OBJECTIVE_TYPES.map((o) => ({ value: o.value, label: tr(o.label) }))}
+              value={t.allowedTypes ?? []}
+              onChange={(v) => onChange({ allowedTypes: v.length ? (v as ObjectiveType[]) : undefined })}
+              placeholder={tr("Tutte")}
+              searchPlaceholder={tr("Cerca tipologia…")}
+            />
+          </Block>
+        </div>
+      </div>
     );
+  }
 
   if (t.type === "approvazione")
     return (

@@ -42,6 +42,7 @@ import {
   toRelative,
   toDay,
   typeDefaults,
+  typeLabel,
   typeOf,
   typeRange,
   type Activity,
@@ -58,6 +59,7 @@ import {
   type SchedaStatus,
 } from "../lib/mbo";
 import { useMbo, useMboOptions } from "../store";
+import { definitionRules, itemRuleError } from "../lib/workflow";
 import { MultiSelect } from "@spark/core";
 import { GhostButton, PrimaryButton, Switch, Tooltip, inputCls } from "@spark/core";
 import { localeTag, tr } from "@spark/core";
@@ -99,7 +101,10 @@ function NoEdit() {
 
 function SchedaEditor({ scheda }: { scheda?: Scheda }) {
   const router = useRouter();
-  const { users, addScheda, updateScheda, updateObjective, notify, objectives, mboSettings, catalogItems } = useMbo();
+  const { users, addScheda, updateScheda, updateObjective, notify, objectives, mboSettings, catalogItems, workflows } = useMbo();
+  // the workflow step the scheda is in may limit weights and objective types ("definizione" tasks)
+  const step = scheda?.workflow && workflows.find((w) => w.id === scheda.workflow!.workflowId)?.tasks.find((t) => t.id === scheda.workflow!.taskId);
+  const rules = definitionRules(step || undefined);
   const { allowed } = useAccess();
   const options = useMboOptions();
   const globalDef = catalogById(objectives, mboSettings.globalThresholdId);
@@ -130,6 +135,7 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
   const usedIds = new Set([...items.map((i) => i.objectiveId), thresholdId]);
   const catalogOptions = objectives
     .filter((o) => !o.archived || usedIds.has(o.id))
+    .filter((o) => !rules?.types || rules.types.includes(typeOf(o)) || usedIds.has(o.id))
     .map((o) => ({
       value: o.id,
       label: o.name,
@@ -214,8 +220,12 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
   if (!items.length) errors.items = "Aggiungi almeno un obiettivo";
   else if (totalWeight !== 100) errors.items = tr("La somma dei pesi deve essere 100% (ora {0}%)", [totalWeight]);
   if (thresholdOn && !thresholdId) errors.threshold = "Seleziona l'obiettivo soglia";
+  const ruleErrors: Record<string, string> = {};
   items.forEach((it) => {
-    const e = (it.custom ? customError(it.custom) : null) ?? baseError(itemDef(objectives, it), it.base);
+    const def = itemDef(objectives, it);
+    const r = def ? itemRuleError(rules, it, typeOf(def)) : null;
+    if (r) ruleErrors[it.id] = r;
+    const e = (it.custom ? customError(it.custom) : null) ?? baseError(def, it.base) ?? r;
     if (e) errors[it.id] = e;
   });
   const err = (k: string) => (submitted ? errors[k] : undefined);
@@ -393,6 +403,19 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
             <Sparkles className="h-3.5 w-3.5" />{" "}{tr("Crea nuovo obiettivo")}</button>
         </div>
 
+        {rules && step && (
+          <p className="mt-3 text-[12px] text-muted">
+            {tr("Regole dello step {0}", [step.title])}
+            {": "}
+            {[
+              rules.minWeight != null && tr("peso minimo {0}%", [rules.minWeight]),
+              rules.maxWeight != null && tr("peso massimo {0}%", [rules.maxWeight]),
+              rules.types && rules.types.map((t) => typeLabel({ type: t })).join(", "),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
         {err("items") && (
           <p className="mt-3 flex items-center gap-1.5 text-[12px] font-semibold text-red-600">
             <TriangleAlert className="h-3.5 w-3.5" /> {err("items")}
@@ -421,6 +444,9 @@ function SchedaEditor({ scheda }: { scheda?: Scheda }) {
                           <span className="shrink-0 text-[11px] text-muted">{def.calc === "lineare" ? tr("Lineare") : tr("A scaglioni")}</span>
                         </span>
                         {/* levels are shown when the row is open; collapsed, only what still needs doing */}
+                        {ruleErrors[it.id] && (
+                          <span className="block truncate text-[11.5px] font-semibold text-red-600">{ruleErrors[it.id]}</span>
+                        )}
                         {baseError(def, it.base) === BASE_MISSING && (
                           <span className="block truncate text-[11.5px] font-semibold text-amber-700">{tr("Manca l'actual anno precedente")}</span>
                         )}

@@ -1,5 +1,8 @@
 /** MBO workflows: an ordered list of tasks a cycle goes through (define → approve → measure → letter). */
 
+import { tr } from "@spark/core";
+import type { ObjectiveType, SchedaItem } from "./mbo";
+
 export type TaskType = "definizione" | "approvazione" | "consuntivazione" | "lettera";
 export type Role = "dipendente" | "responsabile" | "hr" | "direzione" | "admin";
 export type WorkflowStatus = "bozza" | "attivo" | "archiviato";
@@ -14,6 +17,11 @@ export interface WorkflowTask {
   notes?: string;
   // definizione
   allowEmployeeProposal?: boolean;
+  /** Weight limits of each objective of the scheda while it is in this step (%). */
+  minWeight?: number;
+  maxWeight?: number;
+  /** Objective types allowed in this step; empty / undefined = all. */
+  allowedTypes?: ObjectiveType[];
   // approvazione
   approvers?: Role[];
   approvalMode?: "tutti" | "almeno_uno";
@@ -102,4 +110,21 @@ export function outOfOrder(tasks: WorkflowTask[]) {
     else last = x.dueDate;
   });
   return bad;
+}
+
+/** Limits a "definizione" task sets on a scheda's objectives (none for other tasks). */
+export function definitionRules(t: WorkflowTask | undefined) {
+  if (t?.type !== "definizione") return undefined;
+  const r = { minWeight: t.minWeight, maxWeight: t.maxWeight, types: t.allowedTypes?.length ? t.allowedTypes : undefined };
+  return r.minWeight != null || r.maxWeight != null || r.types ? r : undefined;
+}
+
+/** What breaks a definizione task's rules for one scheda item, if anything (translated). */
+export function itemRuleError(rules: ReturnType<typeof definitionRules>, item: Pick<SchedaItem, "weight">, type: ObjectiveType) {
+  if (!rules) return null;
+  if (rules.types && !rules.types.includes(type)) return tr("Tipologia di obiettivo non ammessa in questo step");
+  const w = Number(item.weight) || 0;
+  if (rules.minWeight != null && w < rules.minWeight) return tr("Peso minimo {0}%", [rules.minWeight]);
+  if (rules.maxWeight != null && w > rules.maxWeight) return tr("Peso massimo {0}%", [rules.maxWeight]);
+  return null;
 }
