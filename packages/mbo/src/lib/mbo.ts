@@ -18,9 +18,10 @@ export interface Level {
  * - onoff: reached (1) or not (0), a single level at 1;
  * - progetto: a list of activities, the actual is the % of activities completed (each one weighted when
  *   the objective's weight is distributed over them);
- * - data: a deadline, values are days since 1970-01-01 (`toDay`); the earlier, the higher the payout.
+ * - data: a deadline, values are days since 1970-01-01 (`toDay`); the earlier, the higher the payout;
+ * - valutazione: the result of one or more appraisals (Valutazioni module, `ObjectiveDef.appraisal`), 0–100.
  */
-export type ObjectiveType = "quantitativo" | "qualitativo_pct" | "qualitativo_5" | "onoff" | "progetto" | "data";
+export type ObjectiveType = "quantitativo" | "qualitativo_pct" | "qualitativo_5" | "onoff" | "progetto" | "data" | "valutazione";
 
 export const OBJECTIVE_TYPES: {
   value: ObjectiveType;
@@ -52,6 +53,11 @@ export const OBJECTIVE_TYPES: {
     value: "data",
     label: "Data",
     hint: "Una scadenza: prima si chiude, più alto è il payout",
+  },
+  {
+    value: "valutazione",
+    label: "Risultato valutazione",
+    hint: "Il risultato delle valutazioni, su 100",
   },
 ];
 
@@ -190,6 +196,16 @@ export function typeDefaults(type: ObjectiveType): Pick<ObjectiveDef, "unit" | "
           { target: 100, payout: 100 },
         ],
       };
+    case "valutazione":
+      return {
+        unit: "/100",
+        calc: "lineare",
+        levels: [
+          { target: 60, payout: 50 },
+          { target: 75, payout: 100 },
+          { target: 90, payout: 150 },
+        ],
+      };
     case "data":
       return {
         unit: "",
@@ -216,6 +232,7 @@ export function typeDefaults(type: ObjectiveType): Pick<ObjectiveDef, "unit" | "
 /** Allowed range of the actual value (undefined = any number). */
 export function typeRange(type: ObjectiveType): { min: number; max: number; step: number } | undefined {
   if (type === "qualitativo_pct" || type === "progetto") return { min: 0, max: 100, step: 1 };
+  if (type === "valutazione") return { min: 0, max: 100, step: 0.1 };
   if (type === "qualitativo_5") return { min: 1, max: 5, step: 1 };
   if (type === "onoff") return { min: 0, max: 1, step: 1 };
   return undefined;
@@ -228,6 +245,7 @@ export function formatValue(d: ObjectiveDef, v: number): string {
   const t = typeOf(d);
   if (t === "onoff") return v >= 1 ? tr("Raggiunto") : tr("Non raggiunto");
   if (t === "qualitativo_5") return `${num(v)}/5`;
+  if (t === "valutazione") return `${num(v)}/100`;
   if (t === "progetto") return tr("{0}% attività", [num(v)]);
   if (t === "data") return dateLabel(v);
   return `${num(v)}${d.unit ? ` ${d.unit}` : ""}`;

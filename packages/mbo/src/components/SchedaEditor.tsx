@@ -19,6 +19,7 @@ import {
   Trash2,
   TriangleAlert,
   type LucideIcon,
+  ClipboardCheck,
 } from "lucide-react";
 import { fullName, useAccess } from "@spark/core";
 import {
@@ -669,6 +670,7 @@ export const TYPE_ICON: Record<ObjectiveType, LucideIcon> = {
   onoff: ToggleRight,
   progetto: ListChecks,
   data: CalendarDays,
+  valutazione: ClipboardCheck,
 };
 
 /** Small icon buttons for a single choice (objective type, level…). */
@@ -1061,6 +1063,7 @@ export function CustomObjectiveEditor({
   showName = true,
   levelsExtra,
   lastYearField = false,
+  appraisalType = false,
 }: {
   def: ObjectiveDef;
   onChange: (p: Partial<ObjectiveDef>) => void;
@@ -1070,6 +1073,8 @@ export function CustomObjectiveEditor({
   levelsExtra?: React.ReactNode;
   /** Catalog objective: asks last year's actual (default of every scheda). */
   lastYearField?: boolean;
+  /** Offer the "Risultato valutazione" type (catalog objectives, Valutazioni module on). */
+  appraisalType?: boolean;
 }) {
   const type = typeOf(def);
   const perActivity = type === "progetto" && !!def.activityLevels;
@@ -1089,7 +1094,7 @@ export function CustomObjectiveEditor({
             if (t !== type) onChange(typePatch(def, t));
           }}
         >
-          {OBJECTIVE_TYPES.map((o) => (
+          {OBJECTIVE_TYPES.filter((o) => o.value !== "valutazione" || appraisalType || type === "valutazione").map((o) => (
             <option key={o.value} value={o.value}>
               {tr(o.label)}
             </option>

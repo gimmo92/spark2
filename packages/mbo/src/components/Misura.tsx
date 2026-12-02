@@ -227,8 +227,8 @@ export function MeasureInput({ def, value, onChange, disabled }: { def: Objectiv
     );
   }
 
-  const pct = type === "qualitativo_pct";
-  const suffix = pct ? "%" : def.unit;
+  const pct = type === "qualitativo_pct" || type === "valutazione";
+  const suffix = type === "qualitativo_pct" ? "%" : def.unit;
   return (
     <span className="relative inline-block">
       <input
@@ -321,7 +321,7 @@ export function MisuraModal({ def, onClose }: { def: ObjectiveDef; onClose: () =
   });
   const differing = new Set(rows.filter((r) => measured(r.measure)).map((r) => JSON.stringify(r.measure))).size > 1;
   // objectives linked to appraisals: one value per scheda (its people's results), imported on request
-  const link = def.appraisal?.ids.length ? def.appraisal : undefined;
+  const link = typeOf(def) === "valutazione" && def.appraisal?.ids.length ? def.appraisal : undefined;
   const [imported, setImported] = useState<Record<string, Measure> | null>(null);
   const [importing, setImporting] = useState(false);
   const draft: Record<string, Measure> = Object.fromEntries(
