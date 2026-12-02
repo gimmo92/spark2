@@ -564,4 +564,6 @@ export const EN: Record<string, string> = {
   "{0} creata. L'invito si invia a mano dall'elenco utenti dell'azienda.": "{0} created. The invite is sent by hand from the company's user list.",
   "Nessuna email parte ora: l'invito si invia dall'elenco utenti dell'azienda.": "No email is sent now: the invite is sent from the company's user list.",
   "Crea azienda": "Create company",
+  "Impersonare gli utenti": "Impersonate users",
+  "Vedere l'app come un altro utente, in sola lettura": "See the app as another user, read-only",
 };

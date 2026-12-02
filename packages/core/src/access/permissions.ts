@@ -85,6 +85,7 @@ export const CORE_PERMISSIONS: PermissionDef[] = [
   },
   { id: "people.create", group: "Persone", label: "Creare utenti e inviare inviti" },
   { id: "people.level", group: "Persone", label: "Cambiare il livello di accesso degli utenti" },
+  { id: "people.impersonate", group: "Persone", label: "Impersonare gli utenti", hint: "Vedere l'app come un altro utente, in sola lettura" },
   { id: "teams.manage", group: "Persone", label: "Gestire i team" },
   { id: "companies.manage", group: "Persone", label: "Gestire le società", hint: "Lista Società: aggiungere, rinominare, eliminare" },
   {

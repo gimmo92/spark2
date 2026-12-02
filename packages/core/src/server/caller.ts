@@ -23,7 +23,11 @@ export type Caller = Viewer & { tenant?: string; modules: string[]; hidden: stri
  * For API routes that work on the app's data: the logged-in Spark user with their permissions, tenant
  * (multi-tenant apps) and modules on, or the error response to return (same rules as /api/data).
  */
-export async function requireCaller(config: CallerConfig): Promise<NextResponse | Caller> {
+export async function requireCaller(
+  config: CallerConfig,
+  /** Resolve the logged-in user even while they impersonate someone (to check their own rights). */
+  opts?: { ignoreImpersonation?: boolean },
+): Promise<NextResponse | Caller> {
   if (!authConfigured || !adminConfigured()) return NextResponse.json({ error: "config" }, { status: 503 });
   const auth = await requireUser();
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -57,9 +61,14 @@ export async function requireCaller(config: CallerConfig): Promise<NextResponse 
   // the caller's config: modules switched off don't exist (permissions, collections, rules)
   const scoped = { ...config, modules: config.modules.filter((m) => modules.includes(m.id)) };
   const staff = isStaff(auth.email);
-  // staff viewing the app as one of the company's users (cookie set from the Spark panel)
-  const asUser = staff ? await impersonatedUser(tenant) : undefined;
-  const viewer = await loadViewer(auth.email, scoped, tenant, asUser);
+  // viewing the app as one of the company's users (cookie set by /api/spark): staff, or users with
+  // "people.impersonate" (re-checked on every request; only admins may view an admin)
+  const cookieAs = opts?.ignoreImpersonation ? undefined : await impersonatedUser(tenant);
+  let viewer = await loadViewer(auth.email, scoped, tenant, staff ? cookieAs : undefined);
+  if (!staff && cookieAs && !("error" in viewer) && viewer.person && (viewer.isAdmin || viewer.can(viewer.person, "people.impersonate"))) {
+    const as = await loadViewer(auth.email, scoped, tenant, cookieAs);
+    if (!("error" in as) && as.impersonating && (viewer.isAdmin || !as.isAdmin)) viewer = as;
+  }
   if ("error" in viewer) return NextResponse.json({ error: viewer.error }, { status: 503 });
   if (!viewer.person) return NextResponse.json({ error: "unlinked" }, { status: 403 });
   // `staff` stays true while impersonating: uploads are still flagged as staff's and spend no credits

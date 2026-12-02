@@ -50,7 +50,7 @@ export function UserDetail() {
             {u.team ? <Badge>{u.team}</Badge> : <Badge tone="grey">{tr("Nessun team")}</Badge>}
           </div>
         </div>
-        {viewer?.staff && u.email && u.status === "attivo" && u.id !== viewer.userId && (
+        {(viewer?.staff || allowed("people.impersonate")) && !viewer?.impersonating && u.email && u.status === "attivo" && u.id !== viewer?.userId && (viewer?.isAdmin || u.level !== "ADMIN") && (
           <button
             type="button"
             onClick={() => void impersonate(u.id).then((ok) => ok || notify(tr("Impossibile impersonare questo utente")))}
