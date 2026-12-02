@@ -47,16 +47,19 @@ export function SkillGenerate() {
     setLoading(false);
     if (!r?.ok || !body.skills) return notify(tr(ERRORS[body.error ?? ""] ?? "Generazione non riuscita"));
     setResults(body.skills);
-    setChosen(new Set(body.skills.map((s, i) => (exists(s.name) ? -1 : i)).filter((i) => i >= 0)));
+    setChosen(new Set());
   };
 
-  const add = () => {
+  /** Adds the chosen proposals (or just `only`) to the library and takes them off the list. */
+  const add = (only?: number) => {
     if (!results) return;
-    const list = results.filter((_, i) => chosen.has(i)).map((p): Skill => ({ ...p, id: uid("sk"), source: "ai", updatedAt: today() }));
+    const pick = only != null ? new Set([only]) : chosen;
+    const list = results.filter((_, i) => pick.has(i)).map((p): Skill => ({ ...p, id: uid("sk"), source: "ai", updatedAt: today() }));
     addSkills(list);
-    notify(tr("Aggiunte {0} competenze alla libreria", [list.length]));
-    setResults(results.filter((_, i) => !chosen.has(i)));
+    notify(list.length === 1 ? tr("{0} aggiunta alla libreria", [list[0].name]) : tr("Aggiunte {0} competenze alla libreria", [list.length]));
+    setResults(results.filter((_, i) => !pick.has(i)));
     setChosen(new Set());
+    setOpen(null);
   };
 
   return (
@@ -95,7 +98,7 @@ export function SkillGenerate() {
             <button type="button" onClick={() => setChosen(chosen.size === results.length ? new Set() : new Set(results.map((_, i) => i)))} className="text-[12px] font-semibold text-brand hover:underline">
               {chosen.size === results.length ? tr("Deseleziona tutte") : tr("Seleziona tutte")}
             </button>
-            <PrimaryButton disabled={!chosen.size} onClick={add} className="ml-auto inline-flex items-center gap-1.5">
+            <PrimaryButton disabled={!chosen.size} onClick={() => add()} className="ml-auto inline-flex items-center gap-1.5">
               <Plus className="h-3.5 w-3.5" /> {tr("Aggiungi alla libreria ({0})", [chosen.size])}
             </PrimaryButton>
           </div>
@@ -134,6 +137,13 @@ export function SkillGenerate() {
                         ))
                       )}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => add(i)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[12px] font-semibold text-brand hover:border-brand hover:bg-brand-soft"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> {tr("Aggiungi")}
                   </button>
                 </div>
                 {open === i && (

@@ -70,4 +70,5 @@ export const EN: Record<string, string> = {
   "Gestire la libreria competenze": "Manage the skills library",
   "Creare, assegnare e generare con AI le competenze; categorie e scala": "Create, assign and generate skills with AI; categories and scale",
   "Piani di carriera": "Career paths",
+  "{0} aggiunta alla libreria": "{0} added to the library",
 };
