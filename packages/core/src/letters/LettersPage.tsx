@@ -19,6 +19,7 @@ import {
 } from "./data";
 import { pdfUrl, renderLetter } from "./pdf";
 import { tr } from "../i18n/i18n";
+import { RichBody, type RichBodyHandle } from "./RichBody";
 
 const MAX_PDF = 1.5 * 1024 * 1024;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -182,7 +183,8 @@ function TemplateEditor({
   const [draft, setDraft] = useState(template);
   const dirty = JSON.stringify(draft) !== JSON.stringify(template);
   const patch = (p: Partial<LetterTemplate>) => setDraft((d) => ({ ...d, ...p }));
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<RichBodyHandle>(null);
+  const [rev, setRev] = useState(0);
   const { variables } = useLetterVariables();
   const unknown = unknownVariables(draft.body, variables);
 
@@ -192,21 +194,8 @@ function TemplateEditor({
     return [...m];
   }, [variables]);
 
-  /** Inserts {{key}} at the cursor (tables on a line of their own). */
-  const insert = (v: LetterVariable) => {
-    const el = bodyRef.current;
-    const tag = `{{${v.key}}}`;
-    const start = el?.selectionStart ?? draft.body.length;
-    const end = el?.selectionEnd ?? start;
-    const before = draft.body.slice(0, start);
-    const after = draft.body.slice(end);
-    const text = v.table ? `${before && !before.endsWith("\n") ? "\n" : ""}${tag}\n` : tag;
-    patch({ body: before + text + after });
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(start + text.length, start + text.length);
-    });
-  };
+  /** Inserts the variable at the cursor (tables on a line of their own). */
+  const insert = (v: LetterVariable) => bodyRef.current?.insertVariable(v);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -242,17 +231,8 @@ function TemplateEditor({
 
         <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
           <div>
-            <Label text={tr("Testo della lettera")}>
-              <textarea
-                ref={bodyRef}
-                rows={18}
-                spellCheck
-                className={`${inputCls} resize-y font-mono text-[12.5px] leading-relaxed`}
-                value={draft.body}
-                onChange={(e) => patch({ body: e.target.value })}
-              />
-            </Label>
-            <p className="mt-1.5 text-[11.5px] text-muted">{tr("Riga vuota = nuovo paragrafo ·")}{" "}<span className="font-mono">{tr("**testo**")}</span>{" "}{tr("= grassetto · le tabelle vanno su una riga da sole")}</p>
+            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Testo della lettera")}</p>
+            <RichBody key={rev} ref={bodyRef} value={draft.body} variables={variables} onChange={(body) => patch({ body })} />
             {unknown.length > 0 && (
               <p className="mt-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-amber-700">
                 <TriangleAlert className="h-3.5 w-3.5" />{" "}{tr("Variabili sconosciute: {0}", [unknown.map((k) => `{{${k}}}`).join(", ")])}</p>
@@ -271,6 +251,7 @@ function TemplateEditor({
                         <Tooltip key={v.key} label={tr("Inserisci {{{0}}}", [v.key])}>
                           <button
                             type="button"
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => insert(v)}
                             className="rounded-md border border-[#dfe3ea] bg-white px-1.5 py-0.5 text-[11.5px] font-semibold text-[#3f4757] hover:border-brand hover:text-brand"
                           >
@@ -322,7 +303,10 @@ function TemplateEditor({
         </div>
 
         <div className="mt-4 flex justify-end gap-2 border-t border-line pt-4">
-          <GhostButton onClick={() => setDraft(template)} disabled={!dirty}>{tr("Annulla modifiche")}</GhostButton>
+          <GhostButton onClick={() => {
+              setDraft(template);
+              setRev((r) => r + 1);
+            }} disabled={!dirty}>{tr("Annulla modifiche")}</GhostButton>
           <PrimaryButton onClick={() => onSave(draft)} disabled={!dirty || !draft.name.trim()}>{tr("Salva modello")}</PrimaryButton>
         </div>
       </section>

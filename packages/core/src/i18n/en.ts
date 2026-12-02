@@ -255,9 +255,6 @@ export const EN: Record<string, string> = {
   "Duplica modello": "Duplicate template",
   "Elimina modello": "Delete template",
   "Testo della lettera": "Letter text",
-  "Riga vuota = nuovo paragrafo ·": "Blank line = new paragraph ·",
-  "**testo**": "**text**",
-  "= grassetto · le tabelle vanno su una riga da sole": "= bold · tables go on a line of their own",
   "Variabili sconosciute: {0}": "Unknown variables: {0}",
   Variabili: "Variables",
   "Inserisci {{{0}}}": "Insert {{{0}}}",
@@ -566,4 +563,7 @@ export const EN: Record<string, string> = {
   "Crea azienda": "Create company",
   "Impersonare gli utenti": "Impersonate users",
   "Vedere l'app come un altro utente, in sola lettura": "See the app as another user, read-only",
+  "Grassetto": "Bold",
+  "Corsivo": "Italic",
+  "Elenco puntato": "Bulleted list",
 };

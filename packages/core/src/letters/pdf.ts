@@ -11,7 +11,7 @@ const A4 = { w: 595.28, h: 841.89 };
 const INK = { r: 0.12, g: 0.14, b: 0.18 };
 const GREY = { r: 0.45, g: 0.48, b: 0.54 };
 
-type Run = { text: string; bold: boolean };
+type Run = { text: string; bold: boolean; italic?: boolean };
 
 /** Characters the standard PDF fonts can't draw, replaced with close equivalents. */
 const SUBST: Record<string, string> = { "→": "->", "←": "<-", "≥": ">=", "≤": "<=", "✓": "v", " ": " ", "\t": "    " };
@@ -22,13 +22,13 @@ async function loadBytes(src: string) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-/** Splits "a **b** c" into runs. */
-function runsOf(text: string): Run[] {
+/** Splits "a ***b*** **c** *d* e" into runs (bold italic, bold, italic, plain). */
+export function runsOf(text: string): Run[] {
   const out: Run[] = [];
-  text.split(/(\*\*[^*]+\*\*)/g).forEach((part) => {
+  text.split(/(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).forEach((part) => {
     if (!part) return;
-    const bold = part.startsWith("**") && part.endsWith("**") && part.length > 4;
-    out.push({ text: bold ? part.slice(2, -2) : part, bold });
+    const n = part.startsWith("***") && part.endsWith("***") && part.length > 6 ? 3 : part.startsWith("**") && part.endsWith("**") && part.length > 4 ? 2 : part.startsWith("*") && part.endsWith("*") && part.length > 2 ? 1 : 0;
+    out.push({ text: n ? part.slice(n, -n) : part, bold: n >= 2, italic: n === 1 || n === 3 });
   });
   return out;
 }
@@ -46,6 +46,8 @@ export async function renderLetter(t: LetterTemplate, values: Record<string, Let
   doc.setTitle(t.name);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const italic = await doc.embedFont(StandardFonts.HelveticaOblique);
+  const boldItalic = await doc.embedFont(StandardFonts.HelveticaBoldOblique);
 
   // the first page of each letterhead PDF becomes a background
   const embed = async (src?: string) => {
@@ -97,7 +99,7 @@ export async function renderLetter(t: LetterTemplate, values: Record<string, Let
   };
   newPage();
 
-  const fontOf = (r: Run): PDFFont => (r.bold ? bold : regular);
+  const fontOf = (r: Run): PDFFont => (r.bold ? (r.italic ? boldItalic : bold) : r.italic ? italic : regular);
 
   /** Wraps runs into lines of at most `w` points. */
   const wrap = (runs: Run[], w: number, sz: number) => {
@@ -106,7 +108,7 @@ export async function renderLetter(t: LetterTemplate, values: Record<string, Let
     for (const r of runs) {
       for (const word of r.text.split(/(\s+)/)) {
         if (!word) continue;
-        const piece = { text: safe(word), bold: r.bold };
+        const piece = { text: safe(word), bold: r.bold, italic: r.italic };
         const pw = fontOf(piece).widthOfTextAtSize(piece.text, sz);
         const space = /^\s+$/.test(word);
         if (cur + pw > w && cur > 0 && !space) {
@@ -176,11 +178,15 @@ export async function renderLetter(t: LetterTemplate, values: Record<string, Let
       y -= lh * 0.6; // paragraph gap
       continue;
     }
-    for (const l of wrap(runsOf(fill(raw, values)), width, size)) {
+    // "- " = bullet point, indented
+    const bullet = /^\s*[-•]\s+/.exec(raw);
+    const indent = bullet ? size * 1.4 : 0;
+    wrap(runsOf(fill(bullet ? raw.slice(bullet[0].length) : raw, values)), width - indent, size).forEach((l, i) => {
       ensure(lh);
-      drawLine(l, left, y - size, size);
+      if (bullet && i === 0) page.drawText("•", { x: left + size * 0.3, y: y - size, size, font: regular, color: rgb(INK.r, INK.g, INK.b) });
+      drawLine(l, left + indent, y - size, size);
       y -= lh;
-    }
+    });
   }
 
   return doc.save();
