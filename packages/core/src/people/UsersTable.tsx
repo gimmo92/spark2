@@ -123,7 +123,7 @@ export function UsersTable() {
 
   const cols = COLS.filter((c) => !hidden.has(c.key));
   const showStatus = !hidden.has("status");
-  const title = status === "attivo" ? "Utenti attivi" : status === "disattivato" ? "Utenti disattivati" : "Tutti gli utenti";
+  const title = status === "attivo" ? "Utenti registrati" : status === "disattivato" ? "Utenti disattivati" : "Tutti gli utenti";
   const anyFilter = quick || status !== "attivo" || level || team || company || q;
 
   return (

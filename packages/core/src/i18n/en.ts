@@ -312,6 +312,7 @@ export const EN: Record<string, string> = {
   "Utenti attivi per team": "Active users by team",
   "Ultimi registrati": "Latest sign-ups",
   "Utenti attivi": "Active users",
+  "Utenti registrati": "Registered users",
   "Utenti disattivati": "Deactivated users",
   "Tutti gli utenti": "All users",
   Disattivati: "Deactivated",
