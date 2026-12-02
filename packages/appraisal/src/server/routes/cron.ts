@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAdmin, sendgridConfigured } from "@spark/core/server";
 import type { User } from "@spark/core";
-import { today, type Appraisal, type AppraisalForm } from "../../lib/appraisal";
+import { isSampleAppraisal, today, type Appraisal, type AppraisalForm } from "../../lib/appraisal";
 import { notifyReviewers, rows, save } from "../notify";
 
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -26,7 +26,7 @@ export function createAppraisalCronRoute() {
     for (const row of data ?? []) {
       const a = row.data as Appraisal;
       const tenant = typeof row.tenant === "string" ? row.tenant : undefined;
-      if (a.status !== "attiva" || a.startDate > now || a.endDate < now) continue;
+      if (a.status !== "attiva" || a.startDate > now || a.endDate < now || isSampleAppraisal(a)) continue;
       const n = a.notifications;
       const kind = n.start.enabled && !a.startSentAt ? "start" : n.reminder.enabled && n.reminder.everyDays > 0 && days(a.lastReminderAt ?? a.startSentAt ?? a.startDate, now) >= n.reminder.everyDays ? "reminder" : null;
       if (!kind) continue;

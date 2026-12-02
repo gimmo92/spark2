@@ -79,6 +79,8 @@ export interface Appraisal {
   /** When the start email went out, and the last reminder. */
   startSentAt?: string;
   lastReminderAt?: string;
+  /** Sample data ("Dati di esempio"): invented people, never emailed. */
+  sample?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -330,3 +332,6 @@ export function waitingFor(a: Pick<Appraisal, "directions" | "sequential">, form
   const before = a.directions.slice(0, Math.max(a.directions.indexOf(f.direction), 0));
   return before.find((d) => forms.some((x) => x.appraisalId === f.appraisalId && x.evaluateeId === f.evaluateeId && x.direction === d && x.status !== "completata"));
 }
+
+/** Sample appraisals (also the one loaded before the flag existed) never send emails: their people are invented. */
+export const isSampleAppraisal = (a: Pick<Appraisal, "id" | "sample">) => !!a.sample || a.id === "ap-demo-2026";

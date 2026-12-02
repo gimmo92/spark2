@@ -65,7 +65,7 @@ export function useAppraisal() {
       }).catch(() => null);
       const body = (await r?.json().catch(() => ({}))) as { sent?: number; failed?: number; formIds?: string[]; at?: string; error?: string };
       if (!r?.ok) {
-        notify(body.error === "email_config" ? tr("Invio email non configurato") : tr("Invio non riuscito"));
+        notify(body.error === "email_config" ? tr("Invio email non configurato") : body.error === "sample" ? tr("Valutazione di esempio: nessuna email inviata") : tr("Invio non riuscito"));
         return false;
       }
       const at = body.at ?? today();

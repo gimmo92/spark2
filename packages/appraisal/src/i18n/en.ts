@@ -272,4 +272,5 @@ export const EN: Record<string, string> = {
   "Cognome": "Last name",
   "Ruolo": "Role",
   "Persona": "Person",
+  "Valutazione di esempio: nessuna email inviata": "Sample appraisal: no email sent",
 };

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAdmin, requireCaller, type CallerConfig } from "@spark/core/server";
 import type { User } from "@spark/core";
-import type { Appraisal, AppraisalForm } from "../../lib/appraisal";
+import { isSampleAppraisal, type Appraisal, type AppraisalForm } from "../../lib/appraisal";
 import { notifyReviewers, rows } from "../notify";
 
 /**
@@ -24,6 +24,7 @@ export function createAppraisalNotifyRoute(config: CallerConfig) {
     try {
       const [appraisal] = await rows<Appraisal>(db, "appraisals", caller.tenant, id);
       if (!appraisal) return NextResponse.json({ error: "missing" }, { status: 404 });
+      if (isSampleAppraisal(appraisal)) return NextResponse.json({ error: "sample" }, { status: 409 });
       const forms = await rows<AppraisalForm>(db, "appraisalForms", caller.tenant);
       const result = await notifyReviewers({ appraisal, forms, users: caller.users as User[], kind, origin: request.nextUrl.origin, only });
       return NextResponse.json({ ...result, at: new Date().toISOString().slice(0, 10) });
