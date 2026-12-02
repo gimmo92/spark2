@@ -38,24 +38,20 @@ function isoDate(value: unknown): string | undefined {
 /**
  * The cycle's perimeter: the people of an uploaded payroll file matched to Spark users by name
  * (first + last, either order, accents ignored), so each has an email and a manager. RAL = annual base
- * pay of the file; performance and hire date from the file. Unmatched names are returned apart.
+ * pay of the file; performance and hire date from the file. Unmatched names are left out.
  */
-export function perimeterFrom(employees: Employee[], users: User[]): { people: Person[]; unmatched: string[] } {
+export function perimeterFrom(employees: Employee[], users: User[]): Person[] {
   const byName = new Map<string, User>();
   for (const u of users.filter((x) => x.status === "attivo")) {
     byName.set(norm(`${u.firstName} ${u.lastName}`), u);
     byName.set(norm(`${u.lastName} ${u.firstName}`), u);
   }
   const people: Person[] = [];
-  const unmatched: string[] = [];
   const seen = new Set<string>();
   for (const e of employees) {
     const name = [e.firstName, e.lastName].filter(Boolean).join(" ") || e.name || "";
     const u = byName.get(norm(name));
-    if (!u || seen.has(u.id)) {
-      if (name) unmatched.push(name);
-      continue;
-    }
+    if (!u || seen.has(u.id)) continue;
     seen.add(u.id);
     people.push({
       id: u.id,
@@ -68,10 +64,10 @@ export function perimeterFrom(employees: Employee[], users: User[]): { people: P
       managerId: u.managerId,
     });
   }
-  return { people, unmatched };
+  return people;
 }
 
-export function newCycle(id: string, name: string, analysisId: string, perimeter: { people: Person[]; unmatched: string[] }): Cycle {
+export function newCycle(id: string, name: string, analysisId: string, people: Person[]): Cycle {
   const c: Cycle = {
     id,
     name,
@@ -83,8 +79,7 @@ export function newCycle(id: string, name: string, analysisId: string, perimeter
     rules: { ...DEFAULT_RULES },
     matrix: DEFAULT_MATRIX.map((r) => [...r]),
     bands: [{ id: GENERIC_BAND, name: "Banda generica", min: 0, mid: 0, max: 0, roles: [] }],
-    people: perimeter.people,
-    unmatched: perimeter.unmatched,
+    people,
     analysisId,
     allocations: {},
     createdAt: new Date().toISOString().slice(0, 10),

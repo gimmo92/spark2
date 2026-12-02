@@ -82,7 +82,6 @@ export interface Cycle {
   bands: Band[];
   people: Person[];
   /** People of the payroll file not matched to a Spark user (left out). */
-  unmatched: string[];
   analysisId: string;
   allocations: Record<string, Allocation>;
   createdAt: string;

@@ -720,7 +720,6 @@ export const EN: Record<string, string> = {
   "banda non definita": "band not defined",
   "guida {0}–{1}": "guide {0}–{1}",
   "{0} fuori linea guida": "{0} outside the guide",
-  "{0} persone dei dati caricati non corrispondono a utenti Spark e sono escluse:": "{0} people in the uploaded data don't match Spark users and are left out:",
   "{0} persone in ciclo": "{0} people in the cycle",
   "{0} proposte approvate · {1} di aumenti": "{0} proposals approved · {1} of raises",
   "{0} proposte superano il tetto del {1}%": "{0} proposals exceed the {1}% cap",

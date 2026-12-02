@@ -323,12 +323,6 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
             </Lbl>
           )}
         </div>
-        {c.unmatched.length > 0 && (
-          <p className="text-[12px] text-amber-800">
-            {tr("{0} persone dei dati caricati non corrispondono a utenti Spark e sono escluse:", [c.unmatched.length])} {c.unmatched.slice(0, 8).join(", ")}
-            {c.unmatched.length > 8 && ` +${c.unmatched.length - 8}`}
-          </p>
-        )}
       </Card>
 
       <Card title={tr("Regole")}>
