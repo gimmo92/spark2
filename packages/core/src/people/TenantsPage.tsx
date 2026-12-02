@@ -72,7 +72,7 @@ export function TenantPicker({ path }: { path: string }) {
 
 /**
  * Multi-tenant apps, Spark staff only (inside the Spark panel): the companies using the app. Staff
- * create a company (with its first admin, who gets the registration invite by email), choose its
+ * create a company (with its first admin; the invite is sent by hand from the user list), choose its
  * modules and enter it to give support.
  */
 export function TenantsPage({
@@ -279,7 +279,7 @@ export function TenantsPage({
           onClose={() => setCreating(false)}
           onCreated={(t, warning) => {
             setCreating(false);
-            setNotice(warning ? tr(TENANT_ERRORS[warning] ?? TENANT_ERRORS.send) : tr("{0} creata: invito inviato all'amministratore.", [t.name]));
+            setNotice(warning ? tr(TENANT_ERRORS[warning] ?? TENANT_ERRORS.send) : tr("{0} creata. L'invito si invia a mano dall'elenco utenti dell'azienda.", [t.name]));
             void load();
           }}
         />
@@ -437,7 +437,7 @@ function NewTenantModal({ onClose, onCreated }: { onClose: () => void; onCreated
         <>
           <GhostButton onClick={onClose}>{tr("Annulla")}</GhostButton>
           <PrimaryButton disabled={busy} onClick={() => void submit()}>
-            {tr("Crea e invita")}
+            {tr("Crea azienda")}
           </PrimaryButton>
         </>
       }
@@ -466,7 +466,7 @@ function NewTenantModal({ onClose, onCreated }: { onClose: () => void; onCreated
         <Field label="Email">
           <input type="email" className={inputCls} value={form.email} onChange={set("email")} />
         </Field>
-        <p className="text-[12px] text-muted">{tr("Riceve l'email con il codice di registrazione e può invitare i colleghi.")}</p>
+        <p className="text-[12px] text-muted">{tr("Nessuna email parte ora: l'invito si invia dall'elenco utenti dell'azienda.")}</p>
         {error && <p className="text-[12px] font-semibold text-red-600">{tr(error)}</p>}
         <button type="submit" hidden />
       </form>

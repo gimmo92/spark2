@@ -559,4 +559,7 @@ export const EN: Record<string, string> = {
   "Precompilato da {0}: controlla e correggi se serve.": "Prefilled from {0}: check and correct if needed.",
   'Clic su "{0}" (smoke test): {1}': 'Clicks on "{0}" (smoke test): {1}',
   "Dati Spark": "Spark data",
+  "{0} creata. L'invito si invia a mano dall'elenco utenti dell'azienda.": "{0} created. The invite is sent by hand from the company's user list.",
+  "Nessuna email parte ora: l'invito si invia dall'elenco utenti dell'azienda.": "No email is sent now: the invite is sent from the company's user list.",
+  "Crea azienda": "Create company",
 };

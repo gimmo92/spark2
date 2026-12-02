@@ -123,8 +123,9 @@ async function sendTenantInvite(request: NextRequest, staffEmail: string, tenant
 }
 
 /**
- * New tenant: creates the company, its first user (level ADMIN) and the registration invite, then
- * emails the invite. The new admin then invites their own colleagues from the user list.
+ * New tenant: creates the company and its first user (level ADMIN). **No email is sent** (owner,
+ * 2026-12-02): staff send the registration invite by hand from the company's user list
+ * (`POST { invite }`), which creates the code the first time.
  */
 export async function POST(request: NextRequest) {
   const auth = await staffOnly();
@@ -141,9 +142,13 @@ export async function POST(request: NextRequest) {
   if (!/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "email" }, { status: 400 });
 
   const db = getSupabaseAdmin();
-  const { data: existing, error: readError } = await db.from("registration_invites").select("email").eq("email", email).maybeSingle();
-  if (readError) return NextResponse.json({ error: "config" }, { status: 503 });
-  if (existing) return NextResponse.json({ error: "taken" }, { status: 409 });
+  // an email belongs to one company: already invited, or already a user somewhere
+  const [{ data: existing, error: readError }, { data: inUse, error: useError }] = await Promise.all([
+    db.from("registration_invites").select("email").eq("email", email).maybeSingle(),
+    db.from("app_data").select("id").eq("collection", "users").eq("data->>email", email).limit(1),
+  ]);
+  if (readError || useError) return NextResponse.json({ error: "config" }, { status: 503 });
+  if (existing || inUse?.length) return NextResponse.json({ error: "taken" }, { status: 409 });
 
   const id = `${slug(name)}-${crypto.randomUUID().slice(0, 6)}`;
   const now = new Date().toISOString();
@@ -166,22 +171,9 @@ export async function POST(request: NextRequest) {
     { tenant: id, collection: "users", id: admin.id, data: admin, updated_at: now, updated_by: auth.email },
     { tenant: id, collection: "settings", id: "org", data: { id: "org", companies: [name] }, updated_at: now, updated_by: auth.email },
   ];
-  const code = newInviteCode();
-  const [{ error: e2 }, { error: e3 }] = await Promise.all([
-    db.from("app_data").insert(rows),
-    db.from("registration_invites").insert({ email, code, full_name: `${firstName} ${lastName}`, invited_by: auth.email, sent_at: now, tenant: id }),
-  ]);
-  if (e2 || e3) return NextResponse.json({ error: "config" }, { status: 503 });
-
+  const { error: e2 } = await db.from("app_data").insert(rows);
+  if (e2) return NextResponse.json({ error: "config" }, { status: 503 });
   const tenant: TenantDTO = { id, name, plan: "free", created_at: now, users: 1 };
-  if (!sendgridConfigured()) return NextResponse.json({ tenant, warning: "email_config" });
-  try {
-    const link = `${request.nextUrl.origin}/registrazione?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
-    await sendInviteEmail({ to: email, name: `${firstName} ${lastName}`, code, link });
-  } catch (e) {
-    console.error("tenant invite email failed", e);
-    return NextResponse.json({ tenant, warning: "send" });
-  }
   return NextResponse.json({ tenant });
 }
 
