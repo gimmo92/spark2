@@ -313,6 +313,7 @@ export const EN: Record<string, string> = {
   "Ultimi registrati": "Latest sign-ups",
   "Utenti attivi": "Active users",
   "Utenti registrati": "Registered users",
+  "Utenti che hanno completato la registrazione impostando la password, sul totale in elenco": "Users who completed registration by setting their password, out of those listed",
   "Utenti disattivati": "Deactivated users",
   "Tutti gli utenti": "All users",
   Disattivati: "Deactivated",

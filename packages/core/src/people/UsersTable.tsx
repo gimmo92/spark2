@@ -61,7 +61,7 @@ function downloadCsv(rows: User[], levelName: (id: string) => string) {
 
 export function UsersTable() {
   const { teamNames: TEAMS, companies: COMPANIES } = useOrg();
-  const { users, updateUser, notify, resetData } = useCore();
+  const { users, updateUser, notify, resetData, invites, invitesStatus } = useCore();
   const { levels, levelName, allowed, canEditUser } = useAccess();
   const canCreate = allowed("people.create");
   const levelOrder = useMemo(() => levels.map((l) => l.id), [levels]);
@@ -123,7 +123,8 @@ export function UsersTable() {
 
   const cols = COLS.filter((c) => !hidden.has(c.key));
   const showStatus = !hidden.has("status");
-  const title = status === "attivo" ? "Utenti registrati" : status === "disattivato" ? "Utenti disattivati" : "Tutti gli utenti";
+  // registered = completed the registration (password set) from an invite
+  const registered = filtered.filter((u) => invites[u.email.toLowerCase()]?.registered_at).length;
   const anyFilter = quick || status !== "attivo" || level || team || company || q;
 
   return (
@@ -142,12 +143,12 @@ export function UsersTable() {
           className="btn-gradient rounded-lg px-4 py-2.5 text-[11.5px] sm:px-5 font-extrabold uppercase tracking-[-0.02em] text-white"
         >{tr("Esporta utenti")}</button>
         <div className="ml-auto flex items-center gap-2">
-          <h1 className="card flex h-9 items-center gap-1.5 !rounded-xl px-3 text-[12px] font-semibold text-muted">
-            {tr(title)}
-            <span className="tabular-nums text-ink">
-              {rows.length}/{filtered.length}
-            </span>
-          </h1>
+          <Tooltip label={tr("Utenti che hanno completato la registrazione impostando la password, sul totale in elenco")}>
+            <h1 className="card flex h-9 items-center gap-1.5 !rounded-xl px-3 text-[12px] font-semibold text-muted">
+              {tr("Utenti registrati")}
+              <span className="tabular-nums text-ink">{invitesStatus === "ready" ? `${registered}/${filtered.length}` : `–/${filtered.length}`}</span>
+            </h1>
+          </Tooltip>
           <Popover
             trigger={(toggle, open) => (
               <button
