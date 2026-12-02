@@ -22,6 +22,7 @@ export const EN: Record<string, string> = {
   Formazione: "Training",
   Corsi: "Courses",
   Attestati: "Certificates",
+  "Piani di formazione": "Training plans",
   "Libreria competenze": "Skills library",
   "Genera con AI": "Generate with AI",
   "Piani di carriera": "Career paths",

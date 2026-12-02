@@ -98,6 +98,7 @@ export default defineConfig({
       children: [
         { label: "Corsi", href: "/formazione/corsi", locked: true },
         { label: "Attestati", href: "/formazione/attestati", locked: true },
+        { label: "Piani di formazione", href: "/formazione/piani", locked: true },
       ],
     },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
