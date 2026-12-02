@@ -154,7 +154,7 @@ export interface AnalysisSectorDoc extends Doc {
 const norm = (s?: string) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 /** FNV-1a 32-bit: stable short hash of a string. */
-function fnv(s: string) {
+export function fnv(s: string) {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

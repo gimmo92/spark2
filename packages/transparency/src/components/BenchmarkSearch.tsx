@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
 import { GhostButton, Modal, PrimaryButton, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
 import { BenchmarkSource } from "./BenchmarkSource";
+import { JobAds } from "./JobAds";
 import { QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { eur, gap, num } from "./format";
@@ -474,6 +475,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
               <input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={s.own ? eur(s.own.pay) : tr("es. 38.000")} className={`${inputCls} w-40`} />
             </label>
           </div>
+          <JobAds role={s.role} scope={s.scope} marketMedian={s.stats.median} />
         </>
       )}
     </div>

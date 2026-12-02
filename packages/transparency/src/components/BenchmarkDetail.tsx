@@ -11,6 +11,7 @@ import { useBenchmarks, usePayAnalyses } from "../store";
 import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
 import { BenchmarkSource } from "./BenchmarkSource";
+import { JobAds } from "./JobAds";
 import { benchmarkKey, effectiveSector, familyId, marketBand, scopeParts, uncovered, type BenchmarkScope, type BenchmarkStats, type MarketBand, type RoleFamilyDoc } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { useBenchmarkRunner } from "./benchmarkRunner";
@@ -131,19 +132,22 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
         </div>
       )}
       {info && cached?.stats ? (
-        <BenchmarkDetail
-          role={info.role}
-          level={info.level}
-          people={info.people}
-          stats={cached.stats}
-          ccnl={info.ccnl ?? undefined}
-          qualification={info.qualification || cached.inpsQualifica}
-          isco={cached.isco}
-          section={cached.section}
-          scope={scope}
-          door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}`, median: cached.stats.median } : undefined}
-          scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
-        />
+        <>
+          <BenchmarkDetail
+            role={info.role}
+            level={info.level}
+            people={info.people}
+            stats={cached.stats}
+            ccnl={info.ccnl ?? undefined}
+            qualification={info.qualification || cached.inpsQualifica}
+            isco={cached.isco}
+            section={cached.section}
+            scope={scope}
+            door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}`, median: cached.stats.median } : undefined}
+            scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
+          />
+          <JobAds role={info.role} aliases={titles} scope={scope} marketMedian={cached.stats.median} />
+        </>
       ) : info && !none && (loading || need || !familyReady) ? (
         <div className="card h-56 animate-pulse" aria-label={tr("Caricamento…")} />
       ) : (
