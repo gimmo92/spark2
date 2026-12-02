@@ -6,7 +6,7 @@ import { BarChart3, ClipboardList, Download, Pencil, Plus, Sparkles, Trash2 } fr
 import { GhostButton, Modal, PrimaryButton, Tooltip, tr } from "@spark/core";
 import { itDate, progress } from "../lib/appraisal";
 import { demoAppraisal } from "../lib/demoSeed";
-import { downloadOracleCsv } from "../lib/oracle";
+import { downloadAppraisalExcel } from "../lib/excel";
 import { useAppraisal } from "../store";
 import { ProgressBar, StatusPill } from "./ui";
 
@@ -102,11 +102,11 @@ export function AppraisalList() {
                         <>
                           <IconLink href={`/valutazioni/avanzamento?id=${a.id}`} label={tr("Avanzamento")} icon={<ClipboardList className="h-3.5 w-3.5" />} />
                           <IconLink href={`/valutazioni/calibrazione?id=${a.id}`} label={tr("Report")} icon={<BarChart3 className="h-3.5 w-3.5" />} />
-                          <Tooltip label={tr("Esporta per Oracle (CSV)")}>
+                          <Tooltip label={tr("Esporta Excel")}>
                             <button
                               type="button"
-                              aria-label={tr("Esporta per Oracle (CSV)")}
-                              onClick={() => downloadOracleCsv(a, forms, calibrations, users)}
+                              aria-label={tr("Esporta Excel")}
+                              onClick={() => void downloadAppraisalExcel(a, forms, calibrations, users)}
                               className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-brand-soft hover:text-brand"
                             >
                               <Download className="h-3.5 w-3.5" />

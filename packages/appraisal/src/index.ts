@@ -3,7 +3,7 @@ export * from "./module";
 export * from "./store";
 export * from "./lib/appraisal";
 export * from "./lib/report";
-export * from "./lib/oracle";
+export * from "./lib/excel";
 export * from "./lib/demoSeed";
 export * from "./components/AppraisalList";
 export * from "./components/AppraisalWizard";

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@spark/core": "*",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.77.0",
     "server-only": "^0.0.1"
   },

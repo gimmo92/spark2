@@ -6,7 +6,7 @@ import { Fragment, useMemo, useState } from "react";
 import { ArrowLeft, BellRing, ChevronDown, Download, Lock, Mail, RotateCcw, Search, Send } from "lucide-react";
 import { FilterMenu, GhostButton, Modal, PrimaryButton, Tooltip, fullName, inputCls, tr } from "@spark/core";
 import { DIRECTIONS, itDate, progress, today, type Appraisal, type AppraisalForm, type FormStatus } from "../lib/appraisal";
-import { downloadOracleCsv } from "../lib/oracle";
+import { downloadAppraisalExcel } from "../lib/excel";
 import { useAppraisal } from "../store";
 import { AppraisalTabs, DirectionPill, ProgressBar, StatusPill } from "./ui";
 
@@ -74,8 +74,8 @@ function Panel({ a }: { a: Appraisal }) {
           {itDate(a.startDate)} → {itDate(a.endDate)}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
-          <GhostButton onClick={() => downloadOracleCsv(a, forms, calibrations, users)} className="inline-flex items-center gap-1.5">
-            <Download className="h-3.5 w-3.5" /> {tr("Esporta per Oracle (CSV)")}
+          <GhostButton onClick={() => void downloadAppraisalExcel(a, forms, calibrations, users)} className="inline-flex items-center gap-1.5">
+            <Download className="h-3.5 w-3.5" /> {tr("Esporta Excel")}
           </GhostButton>
           {a.status === "attiva" && (
             <>
