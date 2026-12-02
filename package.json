@@ -14,7 +14,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "i18n:check": "node scripts/i18n-check.mjs",
     "dev:free": "npm run dev -w @spark/free",
-    "dev:pellemoda": "npm run dev -w @spark/pellemoda"
+    "dev:pellemoda": "npm run dev -w @spark/pellemoda",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -22,6 +23,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.4"
   }
 }

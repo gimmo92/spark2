@@ -1,4 +1,4 @@
-import type { PermissionDef, SparkModule } from "@spark/core";
+import type { Doc, PermissionDef, SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 
 const G = "Trasparenza retributiva";
@@ -17,6 +17,20 @@ export const TRANSPARENCY_PERMISSIONS: PermissionDef[] = [
     label: "Caricare e salvare le analisi di trasparenza retributiva",
     hint: "Caricare il tracciato, giustificare gli scostamenti, eliminare analisi",
   },
+  {
+    id: "salaryreview.manage",
+    group: "Salary review",
+    label: "Gestire la salary review",
+    hint: "Cicli, budget e allocazione, regole, merit matrix, bande, approvazioni, chiusura",
+  },
+  {
+    id: "salaryreview.propose",
+    group: "Salary review",
+    label: "Proporre gli aumenti nella propria scheda",
+    hint: "Il manager compila la scheda dei suoi riporti diretti quando il ciclo è aperto",
+    scopes: ["self", "all"],
+    defaults: { MANAGER: ["self"] },
+  },
 ];
 
 /** Collection of saved analyses (one record per analysis, with the employees' pay data). */
@@ -34,11 +48,18 @@ export const CCNL_TABLES = "ccnlTables";
 /** Market benchmarks per role (one record per role title, see lib/benchmark). */
 export const BENCHMARKS = "benchmarks";
 
+/** Salary review cycles (pool, rules, merit matrix, bands, perimeter with pay, allocations): HR only. */
+export const SR_CYCLES = "salaryReviewCycles";
+/** One sheet per manager and cycle (their direct reports and proposals), owned by the manager. */
+export const SR_SHEETS = "salaryReviewSheets";
+/** Last raise per person (id = user id), written when a cycle is closed. */
+export const SR_HISTORY = "salaryReviewHistory";
+
 /** Pay transparency module: EU directive 2023/970 gender pay gap analysis on the Spark payroll template. */
 export const transparencyModule: SparkModule = {
   id: "transparency",
   label: "Compensation",
-  collections: [PAY_ANALYSES, ROLE_WEIGHTS, BENCHMARKS, ROLE_PROFILES, CCNL_TABLES],
+  collections: [PAY_ANALYSES, ROLE_WEIGHTS, BENCHMARKS, ROLE_PROFILES, CCNL_TABLES, SR_CYCLES, SR_SHEETS, SR_HISTORY],
   permissions: TRANSPARENCY_PERMISSIONS,
   messages: { en: EN },
   // pay data: readable and writable only with the module's permissions (enforced by /api/data)
@@ -50,5 +71,12 @@ export const transparencyModule: SparkModule = {
     [BENCHMARKS]: { view: "transparency.view", edit: ["transparency.manage"] },
     [ROLE_PROFILES]: { view: "transparency.view", edit: ["transparency.manage"] },
     [CCNL_TABLES]: { view: "transparency.view", edit: ["transparency.manage"] },
+    [SR_CYCLES]: { view: "salaryreview.manage", edit: ["salaryreview.manage"] },
+    [SR_SHEETS]: {
+      owners: (d: Doc) => [(d as Doc & { managerId?: string }).managerId ?? ""],
+      view: "salaryreview.propose",
+      edit: ["salaryreview.propose", "salaryreview.manage"],
+    },
+    [SR_HISTORY]: { view: "salaryreview.manage", edit: ["salaryreview.manage"] },
   },
 };
