@@ -745,4 +745,8 @@ export const EN: Record<string, string> = {
   "Cicli, budget e allocazione, regole, merit matrix, bande, approvazioni, chiusura": "Cycles, budget and allocation, rules, merit matrix, bands, approvals, closing",
   "Proporre gli aumenti nella propria scheda": "Propose raises in one's own sheet",
   "Il manager compila la scheda dei suoi riporti diretti quando il ciclo è aperto": "The manager fills in the sheet of their direct reports when the cycle is open",
+  "Beta: stima AI, in attesa delle retribuzioni condivise dalle aziende Spark": "Beta: AI estimate, until Spark companies share their pay",
+  "Dati Spark (beta)": "Spark data (beta)",
+  "Mediana {0}": "Median {0}",
+  "Finché i dati condivisi non bastano, la mediana di questo ruolo è una stima AI. Diventa il dato reale appena abbastanza aziende lo condividono, in forma aggregata e anonima.": "Until enough data is shared, this role's median is an AI estimate. It becomes the real figure as soon as enough companies share it, aggregated and anonymous.",
 };

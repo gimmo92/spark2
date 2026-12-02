@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Lock } from "lucide-react";
+import { Info } from "lucide-react";
 import { Badge, GhostButton, Modal, Tooltip, tr } from "@spark/core";
 import type { BenchmarkScope } from "../lib/benchmark";
 import { libraryMinimum } from "../lib/ccnl";
@@ -20,9 +20,10 @@ function hash(s: string) {
 /**
  * Where a benchmark's figures come from: the market range is estimated by AI (anchored to INPS and
  * Eurostat), the INPS average of the role's qualification and the Eurostat average of its
- * occupation group are official data. With `door` (free plan smoke test) about four benchmarks in
- * five also show a locked "Dati Spark" badge: a click explains it is coming and counts the
- * company's interest (`_interest`, shown to staff in the Spark panel). No figure is shown for it.
+ * occupation group are official data. With `door` (free plan smoke test) about 19 benchmarks in
+ * 20 also show "Dati Spark (beta)" with the AI median, an info icon saying it is an estimate until
+ * companies share their pay; a click explains it and counts the company's interest (`_interest`,
+ * shown to staff in the Spark panel). Never present it as real companies' data (owner, 2026-12-02).
  */
 export function BenchmarkSource({
   qualification,
@@ -41,13 +42,13 @@ export function BenchmarkSource({
   section?: string;
   scope: BenchmarkScope;
   /** Role and a stable key of the benchmark (role + scope). */
-  door?: { role: string; seed: string };
+  door?: { role: string; seed: string; median: number };
 }) {
   const ref = inpsAverage(qualification, scope);
   const ses = sesAverage(isco, section, scope);
   const minimum = libraryMinimum(ccnl, level);
   const [open, setOpen] = useState(false);
-  const showDoor = !!door && hash(door.seed) % 5 !== 0;
+  const showDoor = !!door && hash(door.seed) % 20 !== 0;
 
   const openDoor = () => {
     setOpen(true);
@@ -71,12 +72,12 @@ export function BenchmarkSource({
           {tr("Range di mercato")}
         </span>
       </Tooltip>
-      {showDoor && (
-        <Tooltip label={tr("Confronto con le retribuzioni reali delle aziende Spark")}>
+      {showDoor && door && (
+        <Tooltip label={tr("Beta: stima AI, in attesa delle retribuzioni condivise dalle aziende Spark")}>
           <button type="button" onClick={openDoor} className="inline-flex items-center gap-1.5 rounded-md hover:text-ink">
-            <Badge>{tr("Dati Spark")}</Badge>
-            <Lock className="h-3 w-3" />
-            <span className="font-semibold text-brand">{tr("In arrivo")}</span>
+            <Badge>{tr("Dati Spark (beta)")}</Badge>
+            <span className="font-semibold text-ink">{tr("Mediana {0}", [eur(door.median)])}</span>
+            <Info className="h-3 w-3" />
           </button>
         </Tooltip>
       )}
@@ -105,10 +106,10 @@ export function BenchmarkSource({
         </Tooltip>
       )}
       {open && (
-        <Modal title={tr("Dati Spark")} onClose={() => setOpen(false)} footer={<GhostButton onClick={() => setOpen(false)}>{tr("Chiudi")}</GhostButton>}>
+        <Modal title={tr("Dati Spark (beta)")} onClose={() => setOpen(false)} footer={<GhostButton onClick={() => setOpen(false)}>{tr("Chiudi")}</GhostButton>}>
           <div className="space-y-2.5 text-[13px] leading-relaxed">
             <p>{tr("Stiamo raccogliendo le retribuzioni reali di aziende come la tua, per confrontare ogni ruolo con quello che pagano davvero le aziende simili.")}</p>
-            <p>{tr("Il dato di questo ruolo si sblocca appena abbastanza aziende lo condividono, in forma aggregata e anonima.")}</p>
+            <p>{tr("Finché i dati condivisi non bastano, la mediana di questo ruolo è una stima AI. Diventa il dato reale appena abbastanza aziende lo condividono, in forma aggregata e anonima.")}</p>
             <p className="text-muted">{tr("Puoi contribuire da Guadagna crediti: inserisci la retribuzione di un ruolo e ottieni un credito.")}</p>
           </div>
         </Modal>

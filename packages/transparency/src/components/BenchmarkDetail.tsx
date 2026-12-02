@@ -141,7 +141,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
           isco={cached.isco}
           section={cached.section}
           scope={scope}
-          door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}` } : undefined}
+          door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}`, median: cached.stats.median } : undefined}
           scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
         />
       ) : info && !none && (loading || need || !familyReady) ? (
@@ -274,7 +274,7 @@ export function BenchmarkDetail({
   isco?: string;
   section?: string;
   scope: BenchmarkScope;
-  door?: { role: string; seed: string };
+  door?: { role: string; seed: string; median: number };
   people: Employee[];
   stats: BenchmarkStats;
   scopeText: string;
