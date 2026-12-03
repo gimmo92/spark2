@@ -16,3 +16,21 @@ describe("job ads", () => {
     expect(jobAdsKey("Project Manager", [], DEFAULT_SCOPE)).not.toBe(jobAdsKey("Project Manager", [], { ...DEFAULT_SCOPE, seniority: "senior" }));
   });
 });
+
+describe("salary text", () => {
+  it("reads annual, monthly and English formats", async () => {
+    const { parseSalary } = await import("./jobAds");
+    expect(parseSalary("35.000–40.000 € all'anno")).toEqual({ min: 35000, max: 40000 });
+    expect(parseSalary("RAL 30-35k")).toEqual({ min: 30000, max: 35000 });
+    expect(parseSalary("2.000–2.400 € al mese")).toEqual({ min: 26000, max: 31200, monthly: true });
+    expect(parseSalary("54,770.35–67,093.68 a year")).toEqual({ min: 54770, max: 67094 });
+    expect(parseSalary("€ 42.000")).toEqual({ min: 42000, max: 42000 });
+  });
+  it("skips net, hourly and unclear pay", async () => {
+    const { parseSalary } = await import("./jobAds");
+    expect(parseSalary("1.600 € netti al mese")).toBeNull();
+    expect(parseSalary("16.25–18.44 an hour")).toBeNull();
+    expect(parseSalary("12 € all'ora")).toBeNull();
+    expect(parseSalary("2.000 €")).toBeNull();
+  });
+});

@@ -24,6 +24,8 @@ export interface JobAdsResult {
   ads: JobAd[];
   /** Two or three sentences on what the ads offer (written with the search). */
   summary?: string;
+  /** Where the ads come from: Google Jobs (SerpApi) or Claude's web search. */
+  engine?: "google-jobs" | "web";
   searchedAt: string;
 }
 
@@ -50,4 +52,40 @@ export function jobAdsStats(ads: JobAd[]): JobAdsStats | null {
   const m = mids.length / 2;
   const median = mids.length % 2 ? mids[Math.floor(m)]! : (mids[m - 1]! + mids[m]!) / 2;
   return { n: ads.length, low: Math.min(...ads.map((a) => a.min)), high: Math.max(...ads.map((a) => a.max)), median: Math.round(median) };
+}
+
+/** "35.000" / "35,5" / "35k" / "2.500,50" → number (Italian or English separators). */
+function amount(raw: string, suffix?: string) {
+  let s = raw.trim();
+  const k = /^(k|mila)$/i.test(suffix ?? "");
+  if (/^\d{1,3}([.,]\d{3})+([.,]\d{1,2})?$/.test(s)) {
+    // thousands separators, optional decimals
+    const dec = s.match(/[.,](\d{1,2})$/);
+    s = (dec ? s.slice(0, -dec[0].length) : s).replace(/[.,]/g, "") + (dec ? `.${dec[1]}` : "");
+  } else s = s.replace(",", ".");
+  const n = Number(s);
+  return Number.isFinite(n) ? (k ? n * 1000 : n) : NaN;
+}
+
+/**
+ * Annual gross pay stated in a job ad's salary text ("35.000–40.000 € all'anno", "2.000 € al mese",
+ * "RAL 30-35k", "54,770.35–67,093.68 a year"). Monthly = × 13. Net, hourly, daily and weekly pay and
+ * texts without a clear period (unless clearly annual figures) give null.
+ */
+export function parseSalary(text: string): { min: number; max: number; monthly?: boolean } | null {
+  const t = text.toLowerCase();
+  if (/nett[oi]|net\b/.test(t)) return null;
+  if (/\b(all'ora|l'ora|orari|ora|hour|hourly|giorn|day|settiman|week)\b/.test(t)) return null;
+  const matches = [...t.matchAll(/(\d[\d.,]*)\s*(k|mila)?/g)];
+  // "30-35k": the thousands suffix applies to the whole range
+  const thousands = matches.some((m) => m[2]);
+  const nums = matches.map((m) => amount(m[1]!, m[2])).map((n) => (thousands && n < 1000 ? n * 1000 : n)).filter((n) => n >= 500);
+  if (!nums.length) return null;
+  const lo = Math.min(...nums.slice(0, 2));
+  const hi = Math.max(...nums.slice(0, 2));
+  const monthly = /mes|mensil|month/.test(t);
+  const annual = /anno|annu|year|ral\b/.test(t);
+  if (monthly && !annual) return lo >= 800 && hi <= 15000 ? { min: Math.round(lo * 13), max: Math.round(hi * 13), monthly: true } : null;
+  if (annual || lo >= 15000) return lo >= 10000 && hi <= 400000 ? { min: Math.round(lo), max: Math.round(hi) } : null;
+  return null;
 }

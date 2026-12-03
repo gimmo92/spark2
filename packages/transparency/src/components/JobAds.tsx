@@ -85,6 +85,7 @@ export function JobAds({ role, aliases, scope, marketMedian }: { role: string; a
         {result && (
           <span className="text-[11.5px] text-muted">
             {tr("Ricerca del {0}", [new Date(result.searchedAt).toLocaleDateString(localeTag())])}
+            {result.engine === "google-jobs" && " · Google Jobs"}
           </span>
         )}
         <div className="ml-auto">
