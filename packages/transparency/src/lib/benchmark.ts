@@ -193,6 +193,8 @@ export interface BenchmarkSearch {
   qualification?: string;
   scope: BenchmarkScope;
   sector?: string;
+  /** The sector typed in the search (not the one recognised): also narrows the job ads. */
+  sectorAsked?: string;
   stats: BenchmarkStats;
   /** Eurostat occupation group (ISCO, "OC2"…) and ATECO section the estimate used (Eurostat reference). */
   isco?: string;

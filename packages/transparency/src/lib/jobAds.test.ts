@@ -14,6 +14,7 @@ describe("job ads", () => {
   it("key ignores case, titles order and sector / size", () => {
     expect(jobAdsKey("Project Manager", ["b", "A"], DEFAULT_SCOPE)).toBe(jobAdsKey("project manager", ["a", "B"], { ...DEFAULT_SCOPE, size: "media" as never }));
     expect(jobAdsKey("Project Manager", [], DEFAULT_SCOPE)).not.toBe(jobAdsKey("Project Manager", [], { ...DEFAULT_SCOPE, seniority: "senior" }));
+    expect(jobAdsKey("Project Manager", [], DEFAULT_SCOPE, "Energia")).not.toBe(jobAdsKey("Project Manager", [], DEFAULT_SCOPE));
   });
 });
 

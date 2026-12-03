@@ -103,7 +103,7 @@ export function BenchmarkSearchModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BenchmarkSearch | null>(null);
-  const jobAds = useJobAds(result?.role, undefined, result?.scope ?? DEFAULT_SCOPE);
+  const jobAds = useJobAds(result?.role, undefined, result?.scope ?? DEFAULT_SCOPE, result?.sectorAsked);
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const out = !contribute && limited && (credits?.left ?? 0) <= 0;
   const amount = (v: string) => Number(v.replace(/[^\d,.]/g, "").replace(/\./g, "").replace(",", "."));
@@ -447,7 +447,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
   const [typed, setTyped] = useState("");
   const typedPay = Number(typed.replace(/\./g, "").replace(",", "."));
   const compare = typedPay >= 8_000 ? typedPay : s?.own?.pay;
-  const jobAds = useJobAds(s?.role, undefined, s?.scope ?? DEFAULT_SCOPE);
+  const jobAds = useJobAds(s?.role, undefined, s?.scope ?? DEFAULT_SCOPE, s?.sectorAsked);
 
   return (
     <div className="space-y-3.5">

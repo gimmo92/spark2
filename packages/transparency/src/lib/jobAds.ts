@@ -56,11 +56,11 @@ export interface JobAdsStats {
 
 const norm = (s?: string) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
-/** Cache key of a role's job ads in a scope: role, its titles, geography and seniority (sector and size don't filter ads). */
-export function jobAdsKey(role: string, aliases: string[] | undefined, scope: BenchmarkScope) {
+/** Cache key of a role's job ads in a scope: role, its titles, geography, seniority and the sector asked (size doesn't filter ads). */
+export function jobAdsKey(role: string, aliases: string[] | undefined, scope: BenchmarkScope, sector?: string) {
   const s = cleanScope(scope);
   const titles = [...new Set((aliases ?? []).map(norm).filter(Boolean))].sort().join(",");
-  return `ads-${fnv([role, titles, s.area, s.region, s.city, s.seniority].map(norm).join("|")).toString(36)}`;
+  return `ads-${fnv([role, titles, s.area, s.region, s.city, s.seniority, ...(sector ? [`sector:${sector}`] : [])].map(norm).join("|")).toString(36)}`;
 }
 
 export function jobAdsStats(ads: JobAd[]): JobAdsStats | null {

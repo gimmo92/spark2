@@ -1,7 +1,7 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { Anthropic, aiConfigured, getSupabaseAdmin, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
-import { cleanScope, type BenchmarkCredits, type BenchmarkSearch } from "../../lib/benchmark";
+import { ALL_SECTORS, cleanScope, type BenchmarkCredits, type BenchmarkSearch } from "../../lib/benchmark";
 import { estimateRoles } from "./benchmark";
 
 /** Searches of a company (server-only collection: never served by /api/data, written only here). */
@@ -146,6 +146,7 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         role,
         scope,
         ...((sector || recognised) && { sector: sector || recognised }),
+        ...(sector && sector !== ALL_SECTORS && { sectorAsked: sector }),
         stats,
         ...(roles[0]?.isco && { isco: roles[0].isco }),
         ...(roles[0]?.qualifica && { inpsQualifica: roles[0].qualifica }),

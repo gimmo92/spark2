@@ -25,10 +25,10 @@ export type JobAdsData = ReturnType<typeof useJobAds>;
  * search starts at once for HR (`transparency.manage`). Ads can be left out of the analysis (saved
  * with the search): `included` are the others, used by the figures and the charts.
  */
-export function useJobAds(role: string | undefined, aliases: string[] | undefined, scope: BenchmarkScope) {
+export function useJobAds(role: string | undefined, aliases: string[] | undefined, scope: BenchmarkScope, sector?: string) {
   const { allowed } = useAccess();
   const canSearch = allowed("transparency.manage");
-  const key = role ? jobAdsKey(role, aliases, scope) : "";
+  const key = role ? jobAdsKey(role, aliases, scope, sector) : "";
   const [state, setState] = useState<{ key: string; result: JobAdsResult | null } | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export function useJobAds(role: string | undefined, aliases: string[] | undefine
     const r = await fetch("/api/transparency/job-ads", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role, aliases, scope, ...extra }),
+      body: JSON.stringify({ role, aliases, scope, ...(sector && { sector }), ...extra }),
     });
     const body = (await r.json().catch(() => ({}))) as { result?: JobAdsResult | null; error?: string };
     if (!r.ok) throw new Error(body.error ?? "ai");
