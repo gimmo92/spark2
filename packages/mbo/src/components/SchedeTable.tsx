@@ -570,7 +570,7 @@ function DuplicateModal({
     <Modal
       title={one ? tr("Duplica scheda") : tr("Duplica {0} schede", [schede.length])}
       onClose={onClose}
-      width="max-w-lg"
+      width="max-w-2xl"
       footer={
         <>
           <GhostButton onClick={onClose}>{tr("Annulla")}</GhostButton>
@@ -580,7 +580,7 @@ function DuplicateModal({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="min-h-[380px] space-y-4">
         <Field label={tr("Ciclo")}>
           <select value={cycle} onChange={(e) => setCycle(e.target.value)} className={inputCls}>
             {!one && <option value="">{tr("Come l'originale")}</option>}
