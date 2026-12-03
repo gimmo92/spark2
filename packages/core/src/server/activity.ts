@@ -37,6 +37,24 @@ export function logActivity(e: Where & { action: string; detail?: string }) {
   });
 }
 
+/**
+ * A person opened the app (data loaded by /api/data): one event per person and day (the first visit),
+ * so people with a session still open count as active without logging in again. One write, no read.
+ */
+export function logVisit(w: Where) {
+  const at = new Date().toISOString();
+  const data: ActivityEvent = { at, email: w.email, action: "visit", ...((w.staff ?? isStaff(w.email)) && { staff: true }) };
+  defer(async () => {
+    const { error } = await getSupabaseAdmin()
+      .from("app_data")
+      .upsert(
+        { collection: ACTIVITY, id: `visit:${w.email.toLowerCase()}:${at.slice(0, 10)}`, data, updated_at: at, updated_by: w.email, ...tenantCol(w.tenant) },
+        { onConflict: w.tenant === undefined ? "collection,id" : "tenant,collection,id", ignoreDuplicates: true },
+      );
+    if (error) console.error("activity", error.message);
+  });
+}
+
 export interface CollectionChanges {
   created: number;
   updated: number;

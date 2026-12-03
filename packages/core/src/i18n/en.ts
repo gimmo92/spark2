@@ -586,6 +586,7 @@ export const EN: Record<string, string> = {
   "Includi staff e aziende di test": "Include staff and test companies",
   "Includi staff": "Include staff",
   "Accesso": "Login",
+  "Visita": "Visit",
   "Invito inviato": "Invite sent",
   "Ricerca benchmark": "Benchmark search",
   "Ricerca annunci di lavoro": "Job ads search",

@@ -5,7 +5,7 @@ import { collectionsOf, type Doc } from "../../config";
 import { requireCaller, type Caller, type CallerConfig } from "../caller";
 import type { DataChanges, ViewerDTO } from "../../data/sync";
 import { getSupabaseAdmin } from "../../supabase/admin";
-import { logDataChanges, type CollectionChanges } from "../activity";
+import { logDataChanges, logVisit, type CollectionChanges } from "../activity";
 
 const PAGE = 1000;
 const CHUNK = 500;
@@ -76,6 +76,7 @@ export function createDataRoute(config: AppConfig) {
       for (const row of data) if (readable(rules, v, row.collection, row.data as Doc)) out[row.collection]?.push(row.data as Doc);
       if (data.length < PAGE) break;
     }
+    if (!v.impersonating) logVisit({ tenant: v.tenant, email: v.email, staff: v.staff });
     // only an admin uploads the initial data of an empty database
     return NextResponse.json({ data: out, empty: total === 0 && v.isAdmin, viewer: info(v) });
   }

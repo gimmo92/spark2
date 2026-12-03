@@ -5,7 +5,7 @@ export interface ActivityEvent {
   /** Data saves: last save merged into this event. */
   last?: string;
   email: string;
-  /** "login" | "register" | "invite" | "data" | "ai:<feature>" */
+  /** "visit" (first app load of the day) | "login" | "register" | "invite" | "data" | "ai:<feature>" */
   action: string;
   /** "data": the collection saved, with the counts of records created / changed / deleted. */
   collection?: string;
@@ -33,6 +33,7 @@ export interface ActivityDTO {
 
 /** What an action is called in the panel (Italian, translated where shown). */
 export const ACTION_LABELS: Record<string, string> = {
+  visit: "Visita",
   login: "Accesso",
   register: "Registrazione",
   invite: "Invito inviato",

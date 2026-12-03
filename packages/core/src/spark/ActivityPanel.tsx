@@ -9,6 +9,10 @@ import { ACTION_LABELS, COLLECTION_LABELS, type ActivityDTO } from "./activity";
 type Event = ActivityDTO["events"][number];
 
 const PERIODS = [7, 30, 90];
+const ACCESS = new Set(["login", "visit"]);
+/** Accessi = days on which a person opened the app or logged in (a login and a visit of the same day count once). */
+const accesses = (list: Event[]) => new Set(list.filter((e) => ACCESS.has(e.action)).map((e) => `${e.email.toLowerCase()}|${e.at.slice(0, 10)}`)).size;
+const actionsOf = (list: Event[]) => list.filter((e) => !ACCESS.has(e.action));
 const PAGE = 100;
 
 const when = (iso: string) => new Date(iso).toLocaleString(localeTag(), { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -65,8 +69,7 @@ export function ActivityPanel({ multiTenant }: { multiTenant: boolean }) {
   const kpi = useMemo(() => {
     const people = new Set(events.map((e) => e.email.toLowerCase()));
     const companies = new Set(events.map((e) => e.tenant ?? "").filter(Boolean));
-    const logins = events.filter((e) => e.action === "login").length;
-    return { people: people.size, companies: companies.size, logins, actions: events.length - logins };
+    return { people: people.size, companies: companies.size, logins: accesses(events), actions: actionsOf(events).length };
   }, [events]);
 
   /** Per company: active people, logins, actions, last activity, most used feature. */
@@ -76,21 +79,20 @@ export function ActivityPanel({ multiTenant }: { multiTenant: boolean }) {
     for (const e of all) map.set(e.tenant ?? "", [...(map.get(e.tenant ?? "") ?? []), e]);
     return [...map]
       .map(([id, list]) => {
-        const logins = list.filter((e) => e.action === "login").length;
         return {
           id,
           name: id ? (data?.tenants[id] ?? id) : tr("Senza azienda"),
           people: new Set(list.map((e) => e.email.toLowerCase())).size,
-          logins,
-          actions: list.length - logins,
+          logins: accesses(list),
+          actions: actionsOf(list).length,
           last: list.reduce((m, e) => ((e.last ?? e.at) > m ? (e.last ?? e.at) : m), ""),
-          top: topFeatures(list.filter((e) => e.action !== "login"), 2),
+          top: topFeatures(actionsOf(list), 2),
         };
       })
       .sort((a, b) => b.last.localeCompare(a.last));
   }, [all, multiTenant, tenant, data]);
 
-  const features = useMemo(() => topFeatures(events.filter((e) => e.action !== "login"), 12), [events]);
+  const features = useMemo(() => topFeatures(actionsOf(events), 12), [events]);
   const timeline = useMemo(() => [...events].sort((a, b) => (b.last ?? b.at).localeCompare(a.last ?? a.at)), [events]);
 
   return (
