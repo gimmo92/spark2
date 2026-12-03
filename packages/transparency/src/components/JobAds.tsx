@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, RefreshCw, Search } from "lucide-react";
 import { Badge, GhostButton, Tooltip, localeTag, tr, useAccess } from "@spark/core";
 import type { BenchmarkScope } from "../lib/benchmark";
@@ -17,8 +17,9 @@ const range = (min: number, max: number) => (min === max ? eur(min) : `${eur(min
 
 /**
  * "Annunci di lavoro": job ads found online that state a gross pay for the role in the scope's
- * geography (`/api/transparency/job-ads`), with their figures against the market median. The last
- * search is kept per role and scope; HR (`transparency.manage`) starts or repeats it.
+ * geography (`/api/transparency/job-ads`), with a short summary and their figures against the market
+ * median. The last search is kept per role and scope; without one, the search starts at once for HR
+ * (`transparency.manage`), who can also repeat it.
  */
 export function JobAds({ role, aliases, scope, marketMedian }: { role: string; aliases?: string[]; scope: BenchmarkScope; marketMedian?: number }) {
   const { allowed } = useAccess();
@@ -27,6 +28,8 @@ export function JobAds({ role, aliases, scope, marketMedian }: { role: string; a
   const [state, setState] = useState<{ key: string; result: JobAdsResult | null } | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // keys already searched automatically (once per role and scope)
+  const started = useRef(new Set<string>());
 
   const call = async (run: boolean) => {
     const r = await fetch("/api/transparency/job-ads", {
@@ -64,6 +67,14 @@ export function JobAds({ role, aliases, scope, marketMedian }: { role: string; a
   };
 
   const result = state?.key === key ? state.result : undefined;
+
+  // no saved search: search at once
+  useEffect(() => {
+    if (result !== null || !canSearch || started.current.has(key)) return;
+    started.current.add(key);
+    void search();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, canSearch, key]);
   const stats = result ? jobAdsStats(result.ads) : null;
 
   return (
@@ -102,9 +113,10 @@ export function JobAds({ role, aliases, scope, marketMedian }: { role: string; a
           <p className="text-[12.5px] text-muted">{tr("Nessuna ricerca negli annunci per questo ruolo")}</p>
         )
       ) : !stats ? (
-        <p className="text-[12.5px] text-muted">{tr("Nessun annuncio con retribuzione trovato")}</p>
+        <p className="text-[12.5px] text-muted">{result.summary || tr("Nessun annuncio con retribuzione trovato")}</p>
       ) : (
         <>
+          {result.summary && <p className="text-[13px] leading-relaxed">{result.summary}</p>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {[
               { label: "Annunci con retribuzione", value: String(stats.n) },

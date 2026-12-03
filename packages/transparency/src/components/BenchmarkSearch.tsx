@@ -166,6 +166,9 @@ export function BenchmarkSearchModal({
         <div className="mt-3">
           <MarketChart stats={result.stats} />
         </div>
+        <div className="mt-3">
+          <JobAds role={result.role} scope={result.scope} marketMedian={result.stats.median} />
+        </div>
         {error && <p className="mt-2 text-[12.5px] font-semibold text-red-600">{tr(error)}</p>}
       </Modal>
     );

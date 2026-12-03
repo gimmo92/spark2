@@ -22,6 +22,8 @@ export interface JobAdsResult {
   id: string;
   role: string;
   ads: JobAd[];
+  /** Two or three sentences on what the ads offer (written with the search). */
+  summary?: string;
   searchedAt: string;
 }
 
