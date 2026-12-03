@@ -91,9 +91,9 @@ export default defineConfig({
       icon: Banknote,
       children: [
         { label: "Caricamento dati", href: "/caricamento-dati", locked: true },
+        { label: "Benchmarks", href: "/benchmarks", locked: true },
         { label: "Trasparenza salariale", href: "/trasparenza", locked: true },
         { label: "Job grading", href: "/job-grading", locked: true },
-        { label: "Benchmarks", href: "/benchmarks", locked: true },
         { label: "Salary review", href: "/salary-review", locked: true },
         { label: "Salary bands", href: "/salary-bands", locked: true },
         { label: "Minimi CCNL", href: "/minimi-ccnl", locked: true },
