@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, ExternalLink, Loader2, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, ExternalLink, Loader2, RefreshCw, Search } from "lucide-react";
 import { Badge, GhostButton, Tooltip, localeTag, tr, useAccess } from "@spark/core";
 import type { BenchmarkScope } from "../lib/benchmark";
 import { jobAdsKey, jobAdsStats, type JobAd, type JobAdsResult } from "../lib/jobAds";
@@ -107,6 +107,7 @@ export function useJobAds(role: string | undefined, aliases: string[] | undefine
 export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?: number }) {
   const { result, included, excluded, searching, error, search, toggle, canSearch } = data;
   const stats = jobAdsStats(included);
+  const [open, setOpen] = useState<string | null>(null);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -166,18 +167,19 @@ export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?
               </div>
             ))}
           </div>
-          <ul className="max-h-[340px] divide-y divide-line overflow-y-auto rounded-xl border border-line">
+          <ul className="max-h-[460px] divide-y divide-line overflow-y-auto rounded-xl border border-line">
             {result.ads.map((a) => {
               const out = excluded.has(a.url);
               return (
-                <li key={a.url} className={`flex items-start gap-2 px-2.5 py-2 text-[12px] ${out ? "opacity-45" : ""}`}>
-                  <div className="min-w-0 flex-1">
-                    <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className={`inline-flex max-w-full items-center gap-1 font-semibold hover:text-brand ${out ? "line-through" : ""}`}>
-                      <span className="truncate">{a.title}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                    <p className="truncate text-[11px] text-muted">{[a.company, a.location, a.source, a.date].filter(Boolean).join(" · ")}</p>
-                  </div>
+                <li key={a.url} className="text-[12px]">
+                  <div className={`flex items-start gap-2 px-2.5 py-2 ${out ? "opacity-45" : ""}`}>
+                  <button type="button" aria-expanded={open === a.url} onClick={() => setOpen(open === a.url ? null : a.url)} className="flex min-w-0 flex-1 items-start gap-1.5 text-left">
+                    <ChevronDown className={`mt-0.5 h-3.5 w-3.5 shrink-0 text-muted transition-transform ${open === a.url ? "" : "-rotate-90"}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate font-semibold hover:text-brand ${out ? "line-through" : ""}`}>{a.title}</span>
+                      <span className="block truncate text-[11px] text-muted">{[a.company, a.location, a.sector].filter(Boolean).join(" · ")}</span>
+                    </span>
+                  </button>
                   <div className="shrink-0 text-right">
                     <p className="font-semibold tabular-nums">{range(a.min, a.max)}</p>
                     {a.monthly && <p className="text-[10.5px] text-muted">{tr("da mensile lordo × 13")}</p>}
@@ -194,6 +196,8 @@ export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?
                       </button>
                     </Tooltip>
                   )}
+                  </div>
+                  {open === a.url && <AdDetail ad={a} />}
                 </li>
               );
             })}
@@ -201,6 +205,49 @@ export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?
         </>
       )}
       {error && <p className="text-[12px] font-semibold text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+/** What an ad says beyond its pay: where, sector, seniority, contract, hours, experience, text, highlights. */
+function AdDetail({ ad }: { ad: JobAd }) {
+  const facts = [
+    { label: "Zona", value: ad.location },
+    { label: "Settore", value: ad.sector },
+    { label: "Seniority", value: ad.seniority },
+    { label: "Contratto", value: ad.contract },
+    { label: "Orario", value: ad.schedule },
+    { label: "Esperienza", value: ad.experience },
+    { label: "Azienda", value: ad.company },
+    { label: "Fonte", value: ad.source },
+    { label: "Pubblicato", value: ad.date },
+  ].filter((f) => f.value);
+  return (
+    <div className="space-y-2.5 border-t border-line bg-canvas px-3 py-2.5">
+      {facts.length > 0 && (
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+          {facts.map((f) => (
+            <div key={f.label} className="min-w-0">
+              <dt className="text-[10.5px] font-bold uppercase tracking-wide text-muted">{tr(f.label)}</dt>
+              <dd className="truncate text-[12px]">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {ad.highlights?.map((h) => (
+        <div key={h.title}>
+          {h.title && <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">{h.title}</p>}
+          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[12px] leading-snug">
+            {h.items.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {ad.description && !ad.highlights?.length && <p className="max-h-40 overflow-y-auto whitespace-pre-line text-[12px] leading-relaxed text-[#3f4757]">{ad.description}</p>}
+      <a href={ad.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
+        {tr("Apri l'annuncio")} <ExternalLink className="h-3 w-3" />
+      </a>
     </div>
   );
 }

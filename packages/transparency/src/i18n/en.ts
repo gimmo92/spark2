@@ -766,4 +766,10 @@ export const EN: Record<string, string> = {
   "Escludi dall'analisi": "Exclude from the analysis",
   "Range": "Range",
   "{0} sul mercato": "{0} vs the market",
+  "Zona": "Area",
+  "Contratto": "Contract",
+  "Orario": "Hours",
+  "Esperienza": "Experience",
+  "Pubblicato": "Posted",
+  "Apri l'annuncio": "Open the ad",
 };

@@ -15,6 +15,25 @@ export interface JobAd {
   max: number;
   /** The ad stated a monthly gross pay, converted to annual (× 13). */
   monthly?: boolean;
+  /** Details read from the ad (Claude infers sector, seniority, contract and experience from its text). */
+  sector?: string;
+  seniority?: string;
+  contract?: string;
+  /** Working hours as stated (full time, part time…). */
+  schedule?: string;
+  /** Experience required, as the ad states it ("3-5 anni"). */
+  experience?: string;
+  /** Text of the ad (cut), or a short description when only that was read. */
+  description?: string;
+  /** Google Jobs highlights (Requisiti, Responsabilità, Vantaggi…). */
+  highlights?: { title: string; items: string[] }[];
+}
+
+/** Ad details as the model returns them (Italian keys), written onto a `JobAd`. */
+export function adDetails(d: { settore?: string; seniority?: string; contratto?: string; esperienza?: string }): Partial<JobAd> {
+  const v = (s: string | undefined, max = 60) => s?.trim().slice(0, max) || undefined;
+  const out: Partial<JobAd> = { sector: v(d.settore), seniority: v(d.seniority, 30), contract: v(d.contratto), experience: v(d.esperienza) };
+  return Object.fromEntries(Object.entries(out).filter(([, x]) => x)) as Partial<JobAd>;
 }
 
 /** One search of job ads for a role in a scope (server-only collection `_jobAds`, per company). */

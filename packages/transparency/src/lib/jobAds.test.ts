@@ -34,3 +34,10 @@ describe("salary text", () => {
     expect(parseSalary("2.000 €")).toBeNull();
   });
 });
+
+describe("ad details", () => {
+  it("keeps only what the ad states", async () => {
+    const { adDetails } = await import("./jobAds");
+    expect(adDetails({ settore: " Energia ", seniority: "Senior", contratto: "", esperienza: "3-5 anni" })).toEqual({ sector: "Energia", seniority: "Senior", experience: "3-5 anni" });
+  });
+});
