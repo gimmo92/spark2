@@ -23,10 +23,6 @@ export interface JobAd {
   schedule?: string;
   /** Experience required, as the ad states it ("3-5 anni"). */
   experience?: string;
-  /** Text of the ad (cut), or a short description when only that was read. */
-  description?: string;
-  /** Google Jobs highlights (Requisiti, Responsabilità, Vantaggi…). */
-  highlights?: { title: string; items: string[] }[];
 }
 
 /** Ad details as the model returns them (Italian keys), written onto a `JobAd`. */

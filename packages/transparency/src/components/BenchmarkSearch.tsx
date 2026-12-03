@@ -470,8 +470,6 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
             <StatTiles stats={s.stats} />
             <BenchmarkSource ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}`, median: s.stats.median } : undefined} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="min-w-0 space-y-4">
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
                 <span className="inline-flex items-center gap-1.5">
@@ -496,8 +494,8 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
               <span className="font-semibold">{tr("Confronta una RAL")}</span>
               <input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={s.own ? eur(s.own.pay) : tr("es. 38.000")} className={`${inputCls} w-40`} />
             </label>
-            </div>
-            <JobAds data={jobAds} marketMedian={s.stats.median} />
+            <div className="border-t border-line pt-4">
+              <JobAds data={jobAds} marketMedian={s.stats.median} />
             </div>
           </div>
         </>

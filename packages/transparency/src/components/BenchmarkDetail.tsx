@@ -289,7 +289,7 @@ export function BenchmarkDetail({
   scopeText: string;
   /** Job ads included in the analysis: drawn on their own row. */
   ads?: JobAd[];
-  /** Shown next to the chart (the job ads panel). */
+  /** Shown below the chart (the job ads panel). */
   aside?: React.ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -346,8 +346,6 @@ export function BenchmarkDetail({
           ))}
         </div>
 
-        <div className={aside ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" : ""}>
-        <div className="min-w-0 space-y-4">
         <div className="relative">
           <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
             <span className="inline-flex items-center gap-1.5">
@@ -431,9 +429,7 @@ export function BenchmarkDetail({
             </div>
           ))}
         </div>
-        </div>
-        {aside}
-        </div>
+        {aside && <div className="border-t border-line pt-4">{aside}</div>}
 
       </div>
         <div className="card overflow-x-auto">

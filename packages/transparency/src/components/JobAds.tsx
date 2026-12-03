@@ -208,7 +208,7 @@ export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?
   );
 }
 
-/** What an ad says beyond its pay: where, sector, seniority, contract, hours, experience, text, highlights. */
+/** What an ad says beyond its pay: where, sector, seniority, contract, hours, experience, company, source, date. */
 function AdDetail({ ad }: { ad: JobAd }) {
   const facts = [
     { label: "Zona", value: ad.location },
@@ -233,17 +233,6 @@ function AdDetail({ ad }: { ad: JobAd }) {
           ))}
         </dl>
       )}
-      {ad.highlights?.map((h) => (
-        <div key={h.title}>
-          {h.title && <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">{h.title}</p>}
-          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[12px] leading-snug">
-            {h.items.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {ad.description && !ad.highlights?.length && <p className="max-h-40 overflow-y-auto whitespace-pre-line text-[12px] leading-relaxed text-[#3f4757]">{ad.description}</p>}
       <a href={ad.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
         {tr("Apri l'annuncio")} <ExternalLink className="h-3 w-3" />
       </a>
