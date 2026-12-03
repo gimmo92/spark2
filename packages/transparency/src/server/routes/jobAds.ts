@@ -227,7 +227,8 @@ async function webAds(role: string, aliases: string[], scope: BenchmarkScope): P
  * POST /api/transparency/job-ads `{ role, aliases?, scope, run? }`: job ads found online that state a
  * gross pay for the role: Google Jobs via SerpApi (env SERPAPI_API_KEY; Claude keeps the relevant ones
  * and writes the summary), else Claude's web search (only ads whose page came back are kept). Without `run` it returns the last search saved for that role and scope (`transparency.view`);
- * with `run` it searches again and saves it (`transparency.manage`). Sends only the role titles and
+ * with `run` it searches again and saves it, with `excluded` (ad URLs) it saves the ads left out of
+ * the analysis (both `transparency.manage`). Sends only the role titles and
  * the geography.
  */
 export function createJobAdsRoute(config: CallerConfig) {
@@ -259,16 +260,34 @@ export function createJobAdsRoute(config: CallerConfig) {
     }
 
     if (!caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    const tenant = caller.tenant === undefined ? {} : { tenant: caller.tenant };
+    const onConflict = caller.tenant === undefined ? "collection,id" : "tenant,collection,id";
+
+    // ads left out of the analysis
+    if (Array.isArray(body?.excluded) && !body?.run) {
+      try {
+        const prev = await cached(caller, id);
+        if (!prev) return NextResponse.json({ error: "not_found" }, { status: 404 });
+        const wanted = new Set(body.excluded.map((u) => text(u, 600)));
+        const result: JobAdsResult = { ...prev, excluded: prev.ads.map((a) => a.url).filter((u) => wanted.has(u)) };
+        const { error } = await db().upsert([{ collection: COLLECTION, id, data: result, updated_at: new Date().toISOString(), updated_by: caller.email, ...tenant }], { onConflict });
+        if (error) throw new Error(error.message);
+        return NextResponse.json({ result });
+      } catch (e) {
+        console.error("job ads exclude", e);
+        return NextResponse.json({ error: "config" }, { status: 503 });
+      }
+    }
     if (!aiConfigured()) return NextResponse.json({ error: "ai_config" }, { status: 503 });
     if (throttled(`ads:${caller.tenant ?? ""}`, 6)) return NextResponse.json({ error: "rate" }, { status: 429 });
     try {
       const { ads, summary, engine } = await searchAds(role, aliases, scope);
+      // ads left out before stay out when found again
+      const before = new Set((await cached(caller, id).catch(() => null))?.excluded ?? []);
+      const excluded = ads.map((a) => a.url).filter((u) => before.has(u));
       const now = new Date().toISOString();
-      const result: JobAdsResult = { id, role, ads, ...(summary && { summary }), engine, searchedAt: now };
-      const tenant = caller.tenant === undefined ? {} : { tenant: caller.tenant };
-      const { error } = await db().upsert([{ collection: COLLECTION, id, data: result, updated_at: now, updated_by: caller.email, ...tenant }], {
-        onConflict: caller.tenant === undefined ? "collection,id" : "tenant,collection,id",
-      });
+      const result: JobAdsResult = { id, role, ads, ...(summary && { summary }), ...(excluded.length && { excluded }), engine, searchedAt: now };
+      const { error } = await db().upsert([{ collection: COLLECTION, id, data: result, updated_at: now, updated_by: caller.email, ...tenant }], { onConflict });
       if (error) console.error("job ads save", error.message);
       return NextResponse.json({ result });
     } catch (e) {

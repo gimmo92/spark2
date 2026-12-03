@@ -11,7 +11,8 @@ import { useBenchmarks, usePayAnalyses } from "../store";
 import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
 import { BenchmarkSource } from "./BenchmarkSource";
-import { JobAds } from "./JobAds";
+import { AdLegend, AdMarks, AdTooltip, JobAds, useJobAds } from "./JobAds";
+import type { JobAd } from "../lib/jobAds";
 import { benchmarkKey, effectiveSector, familyId, marketBand, scopeParts, uncovered, type BenchmarkScope, type BenchmarkStats, type MarketBand, type RoleFamilyDoc } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { useBenchmarkRunner } from "./benchmarkRunner";
@@ -88,6 +89,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
   const none = !!info && uncovered(info.role);
   const cached = info && sector && !none ? get(benchmarkKey({ ...info, aliases: titles }, scope, sector)) : undefined;
   const loading = !!doc && isRunning(doc.id, scope, aliases);
+  const jobAds = useJobAds(info && cached?.stats ? info.role : undefined, titles, scope);
 
   // this role (with its titles) in this scope not computed yet: compute it (short pause while editing)
   const need = !!doc && !!info && familyReady && !none && !cached && canManage && !loading && !failed;
@@ -145,8 +147,9 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
             scope={scope}
             door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}`, median: cached.stats.median } : undefined}
             scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
+            ads={jobAds.included}
+            aside={<JobAds data={jobAds} marketMedian={cached.stats.median} />}
           />
-          <JobAds role={info.role} aliases={titles} scope={scope} marketMedian={cached.stats.median} />
         </>
       ) : info && !none && (loading || need || !familyReady) ? (
         <div className="card h-56 animate-pulse" aria-label={tr("Caricamento…")} />
@@ -270,6 +273,8 @@ export function BenchmarkDetail({
   people,
   stats,
   scopeText,
+  ads = [],
+  aside,
 }: {
   role: string;
   level?: string;
@@ -282,8 +287,13 @@ export function BenchmarkDetail({
   people: Employee[];
   stats: BenchmarkStats;
   scopeText: string;
+  /** Job ads included in the analysis: drawn on their own row. */
+  ads?: JobAd[];
+  /** Shown next to the chart (the job ads panel). */
+  aside?: React.ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [adHover, setAdHover] = useState<number | null>(null);
   const rows = useMemo(
     () =>
       people
@@ -298,16 +308,17 @@ export function BenchmarkDetail({
   const counts = (["sotto", "q1", "q3", "sopra"] as MarketBand[]).map((b) => ({ band: b, n: rows.filter((r) => r.band === b).length }));
 
   // x scale over market range and people
-  const values = [stats.min, stats.max, ...rows.map((r) => r.pay)];
+  const values = [stats.min, stats.max, ...rows.map((r) => r.pay), ...ads.flatMap((a) => [a.min, a.max])];
   const step = niceStep(Math.max(...values) - Math.min(...values));
   const lo = Math.floor(Math.min(...values) / step) * step;
   const hi = Math.ceil(Math.max(...values) / step) * step;
   const x = (v: number) => PAD_L + ((v - lo) / (hi - lo || 1)) * (W - PAD_L - PAD_R);
   const ticks: number[] = [];
   for (let t = lo; t <= hi + 1e-6; t += step) ticks.push(t);
-  const H = 28 + ROW + 26;
+  const H = 28 + ROW * (ads.length ? 2 : 1) + 26;
   const rowY = (i: number) => 28 + i * ROW + ROW / 2;
   const hovered = hover == null ? null : rows[hover];
+  const hoveredAd = adHover == null ? null : ads[adHover];
 
   return (
     <div className="space-y-4">
@@ -335,6 +346,8 @@ export function BenchmarkDetail({
           ))}
         </div>
 
+        <div className={aside ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" : ""}>
+        <div className="min-w-0 space-y-4">
         <div className="relative">
           <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
             <span className="inline-flex items-center gap-1.5">
@@ -349,6 +362,7 @@ export function BenchmarkDetail({
               <span className="inline-block h-3 w-0.5 bg-ink" />
               {tr("Mediana")}
             </span>
+            {ads.length > 0 && <AdLegend />}
           </div>
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={tr("Retribuzioni delle persone rispetto al range di mercato")}>
             {/* grid + axis */}
@@ -385,7 +399,16 @@ export function BenchmarkDetail({
                 className="cursor-default"
               />
             ))}
+            {ads.length > 0 && (
+              <>
+                <text x={PAD_L - 10} y={rowY(1) + 4} textAnchor="end" fontSize="11.5" fill="#666666">
+                  {tr("Annunci")}
+                </text>
+                <AdMarks ads={ads} x={x} y={rowY(1)} hover={adHover} onHover={setAdHover} />
+              </>
+            )}
           </svg>
+          {hoveredAd && <AdTooltip ad={hoveredAd} left={(x((hoveredAd.min + hoveredAd.max) / 2) / W) * 100} top={(rowY(1) / H) * 100} />}
           {hovered && (
             <div
               className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-lg bg-ink px-2.5 py-1.5 text-[11.5px] text-white shadow-lg"
@@ -407,6 +430,9 @@ export function BenchmarkDetail({
               <span className="float-right font-semibold tabular-nums">{c.n}</span>
             </div>
           ))}
+        </div>
+        </div>
+        {aside}
         </div>
 
       </div>

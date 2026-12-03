@@ -6,8 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
 import { GhostButton, Modal, PrimaryButton, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
 import { BenchmarkSource } from "./BenchmarkSource";
-import { JobAds } from "./JobAds";
-import { QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
+import { AdLegend, AdMarks, AdTooltip, JobAds, useJobAds } from "./JobAds";
+import type { JobAd } from "../lib/jobAds";
+import { DEFAULT_SCOPE, QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { eur, gap, num } from "./format";
 
@@ -102,6 +103,7 @@ export function BenchmarkSearchModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BenchmarkSearch | null>(null);
+  const jobAds = useJobAds(result?.role, undefined, result?.scope ?? DEFAULT_SCOPE);
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const out = !contribute && limited && (credits?.left ?? 0) <= 0;
   const amount = (v: string) => Number(v.replace(/[^\d,.]/g, "").replace(/\./g, "").replace(",", "."));
@@ -164,10 +166,15 @@ export function BenchmarkSearchModal({
           <BenchmarkSource ccnl={result.ccnl} level={result.level} qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}`, median: result.stats.median } : undefined} />
         </div>
         <div className="mt-3">
-          <MarketChart stats={result.stats} />
+          {jobAds.included.length > 0 && (
+            <div className="mb-1 text-[11.5px] text-muted">
+              <AdLegend />
+            </div>
+          )}
+          <MarketChart stats={result.stats} ads={jobAds.included} />
         </div>
         <div className="mt-3">
-          <JobAds role={result.role} scope={result.scope} marketMedian={result.stats.median} />
+          <JobAds data={jobAds} marketMedian={result.stats.median} />
         </div>
         {error && <p className="mt-2 text-[12.5px] font-semibold text-red-600">{tr(error)}</p>}
       </Modal>
@@ -380,8 +387,9 @@ const W = 640;
 const PAD = 16;
 
 /** Market range (min–max whisker, Q1–Q3 band, median) with the pays to compare as dots. */
-function MarketChart({ stats, marks = [] }: { stats: BenchmarkStats; marks?: { label: string; pay: number }[] }) {
-  const values = [stats.min, stats.max, ...marks.map((m) => m.pay)];
+function MarketChart({ stats, marks = [], ads = [] }: { stats: BenchmarkStats; marks?: { label: string; pay: number }[]; ads?: JobAd[] }) {
+  const [adHover, setAdHover] = useState<number | null>(null);
+  const values = [stats.min, stats.max, ...marks.map((m) => m.pay), ...ads.flatMap((a) => [a.min, a.max])];
   const raw = (Math.max(...values) - Math.min(...values)) / 5;
   const p = 10 ** Math.floor(Math.log10(raw || 1));
   const step = [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? 10 * p;
@@ -390,8 +398,12 @@ function MarketChart({ stats, marks = [] }: { stats: BenchmarkStats; marks?: { l
   const x = (v: number) => PAD + ((v - lo) / (hi - lo || 1)) * (W - 2 * PAD);
   const ticks: number[] = [];
   for (let t = lo; t <= hi + 1e-6; t += step) ticks.push(t);
-  const H = 110;
+  const AD_ROW = 36;
+  const H = 110 + (ads.length ? AD_ROW : 0);
+  const adY = 74 + AD_ROW / 2 + 4;
+  const hoveredAd = adHover == null ? null : ads[adHover];
   return (
+    <div className="relative">
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={tr("Range di mercato del ruolo")}>
       {ticks.map((t) => (
         <g key={t}>
@@ -415,7 +427,10 @@ function MarketChart({ stats, marks = [] }: { stats: BenchmarkStats; marks?: { l
           </text>
         </g>
       ))}
+      {ads.length > 0 && <AdMarks ads={ads} x={x} y={adY} hover={adHover} onHover={setAdHover} />}
     </svg>
+    {hoveredAd && <AdTooltip ad={hoveredAd} left={(x((hoveredAd.min + hoveredAd.max) / 2) / W) * 100} top={(adY / H) * 100} />}
+    </div>
   );
 }
 
@@ -432,6 +447,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
   const [typed, setTyped] = useState("");
   const typedPay = Number(typed.replace(/\./g, "").replace(",", "."));
   const compare = typedPay >= 8_000 ? typedPay : s?.own?.pay;
+  const jobAds = useJobAds(s?.role, undefined, s?.scope ?? DEFAULT_SCOPE);
 
   return (
     <div className="space-y-3.5">
@@ -454,6 +470,8 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
             <StatTiles stats={s.stats} />
             <BenchmarkSource ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}`, median: s.stats.median } : undefined} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="min-w-0 space-y-4">
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
                 <span className="inline-flex items-center gap-1.5">
@@ -470,15 +488,18 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
                     {tr("RAL confrontata")}
                   </span>
                 )}
+                {jobAds.included.length > 0 && <AdLegend />}
               </div>
-              <MarketChart stats={s.stats} marks={compare != null ? [{ label: eur(compare), pay: compare }] : []} />
+              <MarketChart stats={s.stats} marks={compare != null ? [{ label: eur(compare), pay: compare }] : []} ads={jobAds.included} />
             </div>
             <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
               <span className="font-semibold">{tr("Confronta una RAL")}</span>
               <input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={s.own ? eur(s.own.pay) : tr("es. 38.000")} className={`${inputCls} w-40`} />
             </label>
+            </div>
+            <JobAds data={jobAds} marketMedian={s.stats.median} />
+            </div>
           </div>
-          <JobAds role={s.role} scope={s.scope} marketMedian={s.stats.median} />
         </>
       )}
     </div>

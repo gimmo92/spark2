@@ -24,6 +24,8 @@ export interface JobAdsResult {
   ads: JobAd[];
   /** Two or three sentences on what the ads offer (written with the search). */
   summary?: string;
+  /** URLs of the ads HR left out of the analysis (figures and charts). */
+  excluded?: string[];
   /** Where the ads come from: Google Jobs (SerpApi) or Claude's web search. */
   engine?: "google-jobs" | "web";
   searchedAt: string;
