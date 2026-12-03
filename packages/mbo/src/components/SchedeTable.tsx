@@ -136,9 +136,9 @@ export function SchedeTable() {
   const allOn = selectable.length > 0 && picked.length === selectable.length;
 
   /** Copies the selected schede as drafts: same objectives and weights, no results, not in any workflow. */
-  const duplicate = () => {
+  const duplicate = (list: Scheda[]) => {
     const stamp = Date.now().toString(36);
-    for (const s of picked)
+    for (const s of list)
       addScheda({
         name: tr("{0} (copia)", [s.name]),
         assigneeIds: s.assigneeIds,
@@ -147,7 +147,7 @@ export function SchedeTable() {
         items: s.items.map((it, i) => ({ ...it, id: `${it.id}-c${stamp}${i}`, actual: undefined, done: undefined, values: undefined })),
         threshold: s.threshold ? { objectiveId: s.threshold.objectiveId } : undefined,
       });
-    notify(picked.length === 1 ? tr("Scheda duplicata come bozza") : tr("{0} schede duplicate come bozza", [picked.length]));
+    notify(list.length === 1 ? tr("Scheda duplicata come bozza") : tr("{0} schede duplicate come bozza", [list.length]));
     setSelected(new Set());
   };
 
@@ -263,7 +263,7 @@ export function SchedeTable() {
           </span>
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
             {canCreateScheda && (
-              <BulkBtn onClick={duplicate}>
+              <BulkBtn onClick={() => duplicate(picked)}>
                 <Copy className="h-3.5 w-3.5" />{" "}{tr("Duplica")}</BulkBtn>
             )}
             <BulkBtn onClick={() => setSending(picked.filter((s) => s.status !== "archiviata"))} disabled={picked.every((s) => s.status === "archiviata")}>
@@ -315,7 +315,7 @@ export function SchedeTable() {
                   </th>
                 );
               })}
-              <th className="sticky right-0 w-[140px] border-l border-line bg-white px-3 py-2.5 text-[11px] font-bold uppercase text-[#9aa2b1]">{tr("Azioni")}</th>
+              <th className="sticky right-0 w-[170px] border-l border-line bg-white px-3 py-2.5 text-[11px] font-bold uppercase text-[#9aa2b1]">{tr("Azioni")}</th>
             </tr>
           </thead>
           <tbody>
@@ -394,6 +394,11 @@ export function SchedeTable() {
                       {canEditScheda(s) && (
                         <IconBtn label={tr("Modifica")} onClick={() => router.push(`/mbo/schede/${s.id}`)} disabled={s.status === "archiviata"}>
                           <Pencil className="h-4 w-4" strokeWidth={2.2} />
+                        </IconBtn>
+                      )}
+                      {canCreateScheda && canEditScheda(s) && (
+                        <IconBtn label={tr("Duplica")} onClick={() => duplicate([s])}>
+                          <Copy className="h-4 w-4" strokeWidth={2.2} />
                         </IconBtn>
                       )}
                       {canEditScheda(s) && (

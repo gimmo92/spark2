@@ -416,6 +416,8 @@ export const EN: Record<string, string> = {
 
   // sheets list
   "Scheda duplicata come bozza": "Sheet duplicated as draft",
+  "Obiettivo duplicato": "Objective duplicated",
+  "{0} obiettivi duplicati": "{0} objectives duplicated",
   "{0} schede duplicate come bozza": "{0} sheets duplicated as drafts",
   "Nuova scheda": "New sheet",
   "Schede Obiettivo MBO": "MBO Objective Sheets",

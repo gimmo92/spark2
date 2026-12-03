@@ -53,7 +53,7 @@ export function useMbo() {
 
   const addObjective = useCallback(
     (o: Omit<ObjectiveDef, "id" | "updatedAt">) => {
-      const obj: ObjectiveDef = { ...o, id: `ob${Date.now().toString(36)}`, updatedAt: today() };
+      const obj: ObjectiveDef = { ...o, id: newId("ob"), updatedAt: today() };
       setObjectives((prev) => [obj, ...prev]);
       return obj;
     },

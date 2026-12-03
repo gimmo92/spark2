@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUpDown,
+  Copy,
   Eye,
   Gauge,
   Globe,
@@ -89,7 +90,7 @@ function Achievement({ value }: { value?: { avg: number; measured: number; items
 export function ObiettiviTable() {
   const { companies: COMPANIES } = useOrg();
   const router = useRouter();
-  const { objectives, schede, users, updateObjective, deleteObjectives, notify, canEditScheda, mboSettings } = useMbo();
+  const { objectives, schede, users, addObjective, updateObjective, deleteObjectives, notify, canEditScheda, mboSettings } = useMbo();
   const { allowed } = useAccess();
   useCatalogCustomObjectives();
   /** The user can enter results for this objective in at least one active scheda (or the global threshold). */
@@ -110,6 +111,17 @@ export function ObiettiviTable() {
   const canManage = allowed("mbo.catalog.manage");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  /** Copies catalog objectives: same definition (type, levels, activities, last year, cycle), new name, not archived. */
+  const duplicate = (list: ObjectiveDef[]) => {
+    for (const o of list) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, updatedAt, archived, base, ...rest } = o;
+      addObjective({ ...rest, name: tr("{0} (copia)", [o.name]) });
+    }
+    notify(list.length === 1 ? tr("Obiettivo duplicato") : tr("{0} obiettivi duplicati", [list.length]));
+    setSelected(new Set());
+  };
 
   // per objective: achievement in the active schede that use it (also personalized copies) = average payout of the
   // measured ones, always with the objective's default levels (per-scheda levels ignored; % levels use the scheda's
@@ -300,6 +312,13 @@ export function ObiettiviTable() {
           <span className="text-[12.5px] font-semibold">{tr("{0} obiettivi selezionati", [visibleSelected.length])}</span>
           <button
             type="button"
+            onClick={() => duplicate(visibleSelected)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-brand hover:bg-brand-soft"
+          >
+            <Copy className="h-3.5 w-3.5" /> {tr("Duplica")}
+          </button>
+          <button
+            type="button"
             onClick={() => setBulkDeleting(true)}
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-red-600 hover:bg-red-50"
           >
@@ -411,6 +430,11 @@ export function ObiettiviTable() {
                       <IconBtn label={tr("Modifica")} onClick={() => router.push(`/mbo/obiettivi/${o.id}`)} disabled={o.archived}>
                         <Pencil className="h-4 w-4" strokeWidth={2.2} />
                       </IconBtn>
+                      {canManage && (
+                        <IconBtn label={tr("Duplica")} onClick={() => duplicate([o])}>
+                          <Copy className="h-4 w-4" strokeWidth={2.2} />
+                        </IconBtn>
+                      )}
                       {o.archived ? (
                         <IconBtn
                           label={tr("Ripristina")}
