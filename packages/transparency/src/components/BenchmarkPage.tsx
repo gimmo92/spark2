@@ -139,7 +139,7 @@ export function BenchmarkPage({
         className={creditsShown ? "btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white" : ghostCls}
       >
         <Search className="h-3.5 w-3.5" />
-        {creditsShown ? tr("Usa crediti gratis ({0})", [searches.credits!.left]) : tr("Cerca un ruolo")}
+        {creditsShown ? tr("Usa crediti gratis") : tr("Cerca un ruolo")}
       </button>
     </div>
   );

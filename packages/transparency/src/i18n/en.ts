@@ -509,7 +509,7 @@ export const EN: Record<string, string> = {
   "Guarda la demo": "See the demo",
   "Azienda demo": "Demo company",
   "Ruoli cercati": "Searched roles",
-  "Usa crediti gratis ({0})": "Use free credits ({0})",
+  "Usa crediti gratis": "Use free credits",
   "Oppure cerca subito un ruolo con i crediti gratuiti ({0})": "Or search a role now with your free credits ({0})",
   "Cerca il benchmark di un ruolo": "Search the benchmark of a role",
   "Cerca · usa 1 credito": "Search · use 1 credit",
