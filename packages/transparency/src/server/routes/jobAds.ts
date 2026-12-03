@@ -2,7 +2,7 @@ import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { AI_MODEL, Anthropic, aiConfigured, claude, getSupabaseAdmin, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
+import { AI_MODEL, Anthropic, aiConfigured, claude, getSupabaseAdmin, logActivity, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
 import { SENIORITIES, cleanScope, geoLabel, type BenchmarkScope } from "../../lib/benchmark";
 import { adDetails, jobAdsKey, parseSalary, type JobAd, type JobAdsResult } from "../../lib/jobAds";
 
@@ -325,6 +325,7 @@ export function createJobAdsRoute(config: CallerConfig) {
       const result: JobAdsResult = { id, role, ads, ...(summary && { summary }), ...(excluded.length && { excluded }), engine, searchedAt: now };
       const { error } = await db().upsert([{ collection: COLLECTION, id, data: result, updated_at: now, updated_by: caller.email, ...tenant }], { onConflict });
       if (error) console.error("job ads save", error.message);
+      logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:job-ads", detail: `${[role, sector].filter(Boolean).join(" · ")} · ${ads.length} annunci` });
       return NextResponse.json({ result });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });

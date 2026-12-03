@@ -10,6 +10,7 @@ import { useCore, useSparkConfig } from "../shell/SparkProvider";
 import { TenantsPage } from "../people/TenantsPage";
 import { PANEL_ERRORS, type SparkPanelDTO } from "./panel";
 import { FeatureToggles } from "./FeatureToggles";
+import { ActivityPanel } from "./ActivityPanel";
 
 /** Modules a company uses: its own choice (or the default), among those on in the installation. */
 const ownModules = (p: SparkPanelDTO, tenant: string) =>
@@ -116,6 +117,8 @@ export function SparkPanel() {
           onHidden={(id, hidden) => void save(ownModules(panel, id), hidden, id)}
         />
       )}
+
+      {panel && <ActivityPanel multiTenant={panel.multiTenant} />}
     </div>
   );
 }

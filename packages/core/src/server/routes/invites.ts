@@ -5,6 +5,7 @@ import { resolveTenant } from "../../auth/tenant";
 import { loadViewer } from "../../auth/viewer";
 import { sendInviteEmail, sendgridConfigured } from "../../email/sendgrid";
 import { adminConfigured, getSupabaseAdmin } from "../../supabase/admin";
+import { logActivity } from "../activity";
 import { authConfigured } from "../../supabase/env";
 
 import type { InviteDTO } from "../../people/invites";
@@ -69,5 +70,6 @@ export async function POST(request: NextRequest) {
   const row = { email, code, full_name: fullName, invited_by: auth.email, sent_at: new Date().toISOString(), ...(auth.tenant && { tenant: auth.tenant }) };
   const { data, error } = await db.upsert(row, { onConflict: "email" }).select("email, code, sent_at, registered_at").single();
   if (error) return NextResponse.json({ error: "config" }, { status: 503 });
+  logActivity({ tenant: auth.tenant || undefined, email: auth.email, action: "invite", detail: email });
   return NextResponse.json({ invite: data as InviteDTO });
 }

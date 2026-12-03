@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
-import { Anthropic, aiConfigured, getSupabaseAdmin, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
+import { Anthropic, aiConfigured, getSupabaseAdmin, logActivity, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
 import { ALL_SECTORS, cleanScope, type BenchmarkCredits, type BenchmarkSearch } from "../../lib/benchmark";
 import { estimateRoles } from "./benchmark";
 
@@ -160,6 +160,7 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
       if (before && !own) upserts.push({ collection: CREDITS, id: CREDITS_ID, data: { id: CREDITS_ID, used: before.used + 1, extra: before.extra } as never, updated_at: now, updated_by: caller.email, ...tenant });
       const { error } = await db().upsert(upserts, { onConflict });
       if (error) throw new Error(error.message);
+      logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:benchmark-search", detail: [role, sector && sector !== ALL_SECTORS ? sector : "", own ? "con dati propri" : ""].filter(Boolean).join(" · ") });
       return NextResponse.json({ search, credits: await credits(caller) });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });

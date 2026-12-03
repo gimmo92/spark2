@@ -2,7 +2,7 @@ import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { AI_MODEL, Anthropic, aiConfigured, claude, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
+import { AI_MODEL, Anthropic, aiConfigured, claude, logActivity, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
 import type { CcnlRow } from "../../lib/ccnl";
 
 /** Pages sent at most (the browser cuts the PDF to the pages with the tables). */
@@ -80,6 +80,7 @@ export function createCcnlExtractRoute(config: CallerConfig) {
         }))
         .filter((r) => r.level && (r.annual != null || (r.monthly?.length ?? 0) > 0));
       const classes = rows.some((r) => (r.monthly?.length ?? 0) > 1) && a.classi_primi_anni > 0 ? { first: a.classi_primi_anni, step: Math.max(1, a.classi_passo_anni) } : undefined;
+      logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:ccnl-extract", detail: ccnl });
       return NextResponse.json({
         validFrom: date(a.decorrenza),
         expires: date(a.scadenza),

@@ -9,6 +9,9 @@ import { resolveTenant } from "../../auth/tenant";
 import { cookieOptions } from "../../auth/twofa";
 import type { SparkConfig } from "../../config";
 import type { SparkPanelDTO } from "../../spark/panel";
+import type { ActivityDTO, ActivityEvent } from "../../spark/activity";
+import { ACTIVITY } from "../activity";
+import { TEST_PLAN } from "../customerData";
 import { getSupabaseAdmin } from "../../supabase/admin";
 import { readModules, writeModules } from "../modules";
 
@@ -23,9 +26,11 @@ const code = (e: unknown) => (e as { code?: string }).code;
 export function createSparkRoute(config: AppConfig) {
   const ids = config.modules.map((m) => m.id);
 
-  async function GET() {
+  async function GET(request: NextRequest) {
     const auth = await requireStaff();
     if (auth instanceof NextResponse) return auth;
+    const days = Number(request.nextUrl.searchParams.get("activity"));
+    if (days) return activity(Math.min(365, Math.max(1, Math.round(days))));
     try {
       const stored = await readModules(!!config.multiTenant);
       const body: SparkPanelDTO = {
@@ -41,6 +46,37 @@ export function createSparkRoute(config: AppConfig) {
     } catch (e) {
       return NextResponse.json({ error: "table", detail: code(e) }, { status: 503 });
     }
+  }
+
+  /** Product analytics: the events of the last `days` days, with the company and the person's name. */
+  async function activity(days: number) {
+    const db = getSupabaseAdmin();
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const LIMIT = 5000;
+    const multi = !!config.multiTenant;
+    const [ev, users, tenants] = await Promise.all([
+      db.from("app_data").select(multi ? "tenant, data" : "data").eq("collection", ACTIVITY).gte("updated_at", since).order("updated_at", { ascending: false }).limit(LIMIT),
+      db.from("app_data").select(multi ? "tenant, email:data->>email, first:data->>firstName, last:data->>lastName" : "email:data->>email, first:data->>firstName, last:data->>lastName").eq("collection", "users").limit(100000),
+      multi ? db.from("tenants").select("id, name, plan") : Promise.resolve({ data: [] as { id: string; name: string; plan: string }[], error: null }),
+    ]);
+    if (ev.error || users.error || tenants.error) return NextResponse.json({ error: "table", detail: code(ev.error ?? users.error ?? tenants.error) }, { status: 503 });
+    type UserRow = { tenant?: string; email?: string; first?: string; last?: string };
+    const names = new Map<string, string>();
+    for (const u of (users.data ?? []) as unknown as UserRow[]) {
+      if (u.email) names.set(`${u.tenant ?? ""}|${u.email.toLowerCase()}`, [u.first, u.last].filter(Boolean).join(" "));
+    }
+    type EventRow = { tenant?: string; data: ActivityEvent };
+    const events: ActivityDTO["events"] = ((ev.data ?? []) as unknown as EventRow[]).map(({ tenant, data }) => {
+      const name = names.get(`${tenant ?? ""}|${data.email.toLowerCase()}`);
+      return { ...data, ...(multi && { tenant: tenant ?? "" }), ...(name && { name }) };
+    });
+    const body: ActivityDTO = {
+      events,
+      tenants: Object.fromEntries((tenants.data ?? []).map((t) => [t.id as string, t.name as string])),
+      tests: (tenants.data ?? []).filter((t) => t.plan === TEST_PLAN).map((t) => t.id as string),
+      ...(events.length >= LIMIT && { truncated: true }),
+    };
+    return NextResponse.json(body);
   }
 
   /** `{ modules, hidden }` for the installation, `{ tenant, modules, hidden }` for one company (multi-tenant apps). */

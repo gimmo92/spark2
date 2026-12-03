@@ -2,7 +2,7 @@ import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { AI_MODEL, Anthropic, aiConfigured, claude, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
+import { AI_MODEL, Anthropic, aiConfigured, claude, logActivity, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
 import { CRITERIA, normalizeScores, type RoleInput, type RoleScores } from "../../lib/roleWeights";
 
 const MAX_ROLES = 400;
@@ -102,6 +102,7 @@ export function createRoleWeightsRoute(config: CallerConfig) {
         if (!r || out.some((o) => o.role === r.role)) continue;
         out.push({ role: r.role, scores: normalizeScores(a), rationale: a.motivazione.trim().slice(0, 300) });
       }
+      logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:job-grading", detail: `${out.length} ruoli` });
       return NextResponse.json({ roles: out });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });

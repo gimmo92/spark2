@@ -3,6 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AI_MODEL, Anthropic, aiConfigured, claude, throttled } from "../ai";
+import { logActivity } from "../activity";
 import { requireCaller, type CallerConfig } from "../caller";
 import { REGIONS, SECTORS, sizeOf, type CompanyProfileData } from "../../people/companyProfileData";
 
@@ -82,6 +83,7 @@ export function createCompanyLookupRoute(config: CallerConfig) {
         ...(region && { region }),
         ...(region && parsed.citta?.trim() && { city: parsed.citta.trim().slice(0, 40) }),
       };
+      logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:company-lookup", detail: domain });
       return NextResponse.json({ found: true, domain, name: parsed.nome.trim().slice(0, 120), sector, profile });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });

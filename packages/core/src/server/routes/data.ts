@@ -5,6 +5,7 @@ import { collectionsOf, type Doc } from "../../config";
 import { requireCaller, type Caller, type CallerConfig } from "../caller";
 import type { DataChanges, ViewerDTO } from "../../data/sync";
 import { getSupabaseAdmin } from "../../supabase/admin";
+import { logDataChanges, type CollectionChanges } from "../activity";
 
 const PAGE = 1000;
 const CHUNK = 500;
@@ -135,26 +136,61 @@ export function createDataRoute(config: AppConfig) {
       return map;
     }
 
+    /** Ids already stored (only ids: payroll records are large), to tell new records from changed ones. */
+    async function existing(c: string, ids: string[]) {
+      const set = new Set<string>();
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const q = table().select("id").eq("collection", c).in("id", ids.slice(i, i + CHUNK));
+        const { data, error } = await (tenant === undefined ? q : q.eq("tenant", tenant));
+        if (error) throw error;
+        for (const r of data) set.add(r.id as string);
+      }
+      return set;
+    }
+    // product analytics (Spark panel): what was created / changed / deleted, per collection
+    const changes = new Map<string, CollectionChanges>();
+    const change = (c: string) => {
+      if (!changes.has(c)) changes.set(c, { created: 0, updated: 0, deleted: 0, names: [] });
+      return changes.get(c)!;
+    };
+    const nameOf = (c: string, d: Doc) => {
+      if (c === "users") return ""; // people's names stay out of the analytics
+      if (c === "settings") return d.id;
+      const n = (d as { name?: unknown; title?: unknown }).name ?? (d as { title?: unknown }).title;
+      return typeof n === "string" ? n.slice(0, 60) : "";
+    };
+
     const now = new Date().toISOString();
     const rows: Array<{ collection: string; id: string; data: Doc; updated_at: string; updated_by: string; tenant?: string }> = [];
     const toDelete: Array<[string, string[]]> = [];
     try {
       for (const [c, items] of upserts) {
         const before = v.isAdmin ? new Map<string, Doc>() : await stored(c, items.map((x) => x.id));
+        const had = v.isAdmin ? await existing(c, items.map((x) => x.id)) : new Set(before.keys());
         for (const item of items) {
-          if (writable(rules, v, c, before.get(item.id), item)) rows.push({ collection: c, id: item.id, data: item, updated_at: now, updated_by: v.email, ...(tenant !== undefined && { tenant }) });
-          else rejected++;
+          if (writable(rules, v, c, before.get(item.id), item)) {
+            rows.push({ collection: c, id: item.id, data: item, updated_at: now, updated_by: v.email, ...(tenant !== undefined && { tenant }) });
+            const ch = change(c);
+            if (had.has(item.id)) ch.updated++;
+            else {
+              ch.created++;
+              const n = nameOf(c, item);
+              if (n && ch.names.length < 5) ch.names.push(n);
+            }
+          } else rejected++;
         }
       }
       for (const [c, ids] of deletes) {
         if (v.isAdmin) {
           if (ids.length) toDelete.push([c, ids]);
+          if (ids.length) change(c).deleted += ids.length;
           continue;
         }
         const before = await stored(c, ids);
         const ok = ids.filter((id) => before.has(id) && writable(rules, v, c, before.get(id), undefined));
         rejected += ids.length - ok.length;
         if (ok.length) toDelete.push([c, ok]);
+        if (ok.length) change(c).deleted += ok.length;
       }
     } catch (e) {
       return NextResponse.json({ error: "table", detail: (e as { code?: string }).code }, { status: 503 });
@@ -171,6 +207,7 @@ export function createDataRoute(config: AppConfig) {
       }
     }
 
+    logDataChanges({ tenant, email: v.email, staff: v.staff }, changes);
     return NextResponse.json({ ok: true, saved: rows.length, rejected });
   }
 

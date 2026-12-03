@@ -10,4 +10,5 @@ export { adminEmails, hasSparkAccess } from "./auth/access";
 export { proxy } from "./server/proxy";
 export { requireCaller, type Caller, type CallerConfig } from "./server/caller";
 export { TEST_PLAN, customerRecords } from "./server/customerData";
+export { logActivity } from "./server/activity";
 export { AI_MODEL, Anthropic, aiConfigured, claude, throttled } from "./server/ai";

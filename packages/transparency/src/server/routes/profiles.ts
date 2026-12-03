@@ -2,7 +2,7 @@ import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { AI_MODEL, Anthropic, aiConfigured, claude, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
+import { AI_MODEL, Anthropic, aiConfigured, claude, logActivity, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
 
 const MAX_ROLES = 400;
 const BATCH = 25;
@@ -82,6 +82,7 @@ export function createRoleProfilesRoute(config: CallerConfig) {
           skills: [...new Set(a.competenze.map((s) => s.trim().slice(0, 80)).filter(Boolean))].slice(0, 10),
         });
       }
+      logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:role-profiles", detail: `${out.length} ruoli` });
       return NextResponse.json({ roles: out });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });

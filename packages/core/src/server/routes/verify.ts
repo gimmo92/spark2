@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { PENDING_COOKIE, TWOFA_COOKIE, TWOFA_TTL_S, cookieOptions, signToken, verifyToken } from "../../auth/twofa";
 import { getSupabaseServer } from "../../supabase/server";
+import { logActivity } from "../activity";
 
 /** Step 2: verify the emailed code for the user whose password was just checked, then open the session. */
 export async function POST(request: NextRequest) {
@@ -26,5 +27,8 @@ export async function POST(request: NextRequest) {
 
   jar.set(TWOFA_COOKIE, await signToken({ sub: data.user.id }, TWOFA_TTL_S), cookieOptions(TWOFA_TTL_S));
   jar.delete(PENDING_COOKIE);
+  // multi-tenant apps: the company is on the account (set at registration)
+  const tenant = data.user.app_metadata?.tenant;
+  logActivity({ tenant: typeof tenant === "string" && tenant ? tenant : undefined, email: pending.email, action: "login" });
   return NextResponse.json({ ok: true });
 }

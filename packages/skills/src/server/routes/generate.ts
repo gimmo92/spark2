@@ -2,7 +2,7 @@ import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { AI_MODEL, Anthropic, aiConfigured, claude, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
+import { AI_MODEL, Anthropic, aiConfigured, claude, logActivity, requireCaller, throttled, type CallerConfig } from "@spark/core/server";
 
 const SYSTEM = `Sei un esperto HR di modelli di competenze per aziende italiane.
 Ricevi dei ruoli aziendali, delle categorie di competenze (es. Hard skill, Soft skill, Manageriale) e una scala di livelli.
@@ -79,6 +79,7 @@ export function createSkillsGenerateRoute(config: CallerConfig) {
         transversalLevel: clamp(c.livello_trasversale || Math.ceil(levels.length / 2)),
         assignments: c.trasversale ? [] : c.ruoli.filter((r) => roles.includes(r.ruolo)).map((r) => ({ kind: "ruolo" as const, target: r.ruolo, level: clamp(r.livello) })),
       }));
+      logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:skills", detail: `${skills.length} competenze` });
       return NextResponse.json({ skills });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });

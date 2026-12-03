@@ -4,6 +4,7 @@ import { TWOFA_COOKIE, TWOFA_TTL_S, authSecretConfigured, cookieOptions, signTok
 import { getSupabaseServer } from "../../supabase/server";
 import { SPARK_ACCESS_FLAG } from "../../auth/access";
 import { adminConfigured, getSupabaseAdmin } from "../../supabase/admin";
+import { logActivity } from "../activity";
 
 const norm = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
@@ -83,6 +84,7 @@ async function register(request: NextRequest, termsVersion: string | undefined) 
     });
     if (logError) console.error("terms acceptance not logged", logError.code);
   }
+  logActivity({ tenant: invite.tenant || undefined, email, action: "register" });
   return NextResponse.json({ ok: true, session: await openSession(email, password, created.user.id) });
 }
 
