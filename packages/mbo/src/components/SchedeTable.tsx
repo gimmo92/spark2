@@ -20,10 +20,12 @@ import {
   Plus,
   Search,
   Send,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import { fullName, type User } from "@spark/core";
 import {
+  CYCLES,
   SCHEDA_STATUSES,
   YEARS,
   catalogById,
@@ -45,7 +47,7 @@ import {
 import { useCatalogCustomObjectives, useMbo, useMboOptions } from "../store";
 import { InviaWorkflowModal, WorkflowBadge } from "./InviaWorkflow";
 import { downloadPayoutExcel } from "./payoutExcel";
-import { Badge, FilterMenu, GhostButton, Modal, PrimaryButton, Tooltip } from "@spark/core";
+import { Badge, Field, FilterMenu, GhostButton, Modal, MultiSelect, PrimaryButton, Switch, Tooltip, inputCls } from "@spark/core";
 import { localeTag, tr } from "@spark/core";
 
 const STATUS_STYLE: Record<SchedaStatus, string> = {
@@ -70,7 +72,7 @@ export function SchedeTable() {
   const router = useRouter();
   const { schedaViewHref, bonusOf, bonusCurrencyOf } = useMboOptions();
   useCatalogCustomObjectives();
-  const { schede, users, addScheda, updateScheda, notify, objectives, globalGate, canCreateScheda, canEditScheda } = useMbo();
+  const { schede, users, addScheda, updateScheda, deleteSchede, notify, objectives, globalGate, canCreateScheda, canEditScheda } = useMbo();
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
   const [status, setStatus] = useState("");
@@ -82,6 +84,8 @@ export function SchedeTable() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
   const [viewing, setViewing] = useState<string | null>(null);
   const [archiving, setArchiving] = useState<Scheda | null>(null);
+  const [deleting, setDeleting] = useState<Scheda[] | null>(null);
+  const [duplicating, setDuplicating] = useState<Scheda[] | null>(null);
   const [sending, setSending] = useState<Scheda[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -135,20 +139,34 @@ export function SchedeTable() {
   const picked = selectable.filter((s) => selected.has(s.id));
   const allOn = selectable.length > 0 && picked.length === selectable.length;
 
-  /** Copies the selected schede as drafts: same objectives and weights, no results, not in any workflow. */
-  const duplicate = (list: Scheda[]) => {
+  /**
+   * Copies schede as drafts: same objectives and weights, no results, not in any workflow. `cycle` empty =
+   * the original's; `users` empty = the original's assignees, else one copy per user (`perUser`) or one
+   * copy assigned to all of them.
+   */
+  const duplicate = (list: Scheda[], opt: { cycle: string; users: string[]; perUser: boolean }) => {
     const stamp = Date.now().toString(36);
-    for (const s of list)
-      addScheda({
-        name: tr("{0} (copia)", [s.name]),
-        assigneeIds: s.assigneeIds,
-        cycle: s.cycle,
-        status: "bozza",
-        items: s.items.map((it, i) => ({ ...it, id: `${it.id}-c${stamp}${i}`, actual: undefined, done: undefined, values: undefined })),
-        threshold: s.threshold ? { objectiveId: s.threshold.objectiveId } : undefined,
-      });
-    notify(list.length === 1 ? tr("Scheda duplicata come bozza") : tr("{0} schede duplicate come bozza", [list.length]));
+    let n = 0;
+    for (const s of list) {
+      const cycle = opt.cycle || s.cycle;
+      const groups = !opt.users.length ? [s.assigneeIds] : opt.perUser ? opt.users.map((u) => [u]) : [opt.users];
+      for (const assigneeIds of groups) {
+        const same = cycle === s.cycle && assigneeIds.join() === s.assigneeIds.join();
+        const names = assigneeIds.map((id) => byId.get(id)).filter((u): u is User => !!u).map(fullName);
+        addScheda({
+          name: same ? tr("{0} (copia)", [s.name]) : `${names.join(", ")} · ${tr(cycleLabel(cycle))}`,
+          assigneeIds,
+          cycle,
+          status: "bozza",
+          items: s.items.map((it, i) => ({ ...it, id: `${it.id}-c${stamp}${n}${i}`, actual: undefined, done: undefined, values: undefined })),
+          threshold: s.threshold ? { objectiveId: s.threshold.objectiveId } : undefined,
+        });
+        n++;
+      }
+    }
+    notify(n === 1 ? tr("Scheda duplicata come bozza") : tr("{0} schede duplicate come bozza", [n]));
     setSelected(new Set());
+    setDuplicating(null);
   };
 
   return (
@@ -263,11 +281,15 @@ export function SchedeTable() {
           </span>
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
             {canCreateScheda && (
-              <BulkBtn onClick={() => duplicate(picked)}>
+              <BulkBtn onClick={() => setDuplicating(picked)}>
                 <Copy className="h-3.5 w-3.5" />{" "}{tr("Duplica")}</BulkBtn>
             )}
             <BulkBtn onClick={() => setSending(picked.filter((s) => s.status !== "archiviata"))} disabled={picked.every((s) => s.status === "archiviata")}>
               <Send className="h-3.5 w-3.5" />{" "}{tr("Invia a workflow")}</BulkBtn>
+            {picked.some((s) => s.status === "archiviata") && (
+              <BulkBtn onClick={() => setDeleting(picked.filter((s) => s.status === "archiviata"))}>
+                <Trash2 className="h-3.5 w-3.5" />{" "}{tr("Elimina archiviate")}</BulkBtn>
+            )}
             <button type="button" onClick={() => setSelected(new Set())} className="px-2 py-1 font-semibold text-muted hover:text-ink">{tr("Deseleziona")}</button>
           </span>
         </div>
@@ -397,7 +419,7 @@ export function SchedeTable() {
                         </IconBtn>
                       )}
                       {canCreateScheda && canEditScheda(s) && (
-                        <IconBtn label={tr("Duplica")} onClick={() => duplicate([s])}>
+                        <IconBtn label={tr("Duplica")} onClick={() => setDuplicating([s])}>
                           <Copy className="h-4 w-4" strokeWidth={2.2} />
                         </IconBtn>
                       )}
@@ -415,6 +437,11 @@ export function SchedeTable() {
                           }}
                         >
                           <ArchiveRestore className="h-4 w-4" strokeWidth={2.2} />
+                        </IconBtn>
+                      ) : null}
+                      {!canEditScheda(s) ? null : s.status === "archiviata" ? (
+                        <IconBtn label={tr("Elimina")} onClick={() => setDeleting([s])} danger>
+                          <Trash2 className="h-4 w-4" strokeWidth={2.2} />
                         </IconBtn>
                       ) : (
                         <IconBtn label={tr("Archivia")} onClick={() => setArchiving(s)} danger>
@@ -455,6 +482,42 @@ export function SchedeTable() {
           onEdit={() => router.push(`/mbo/schede/${viewed.id}`)}
         />
       )}
+      {duplicating && (
+        <DuplicateModal
+          schede={duplicating}
+          users={users.filter((u) => u.status === "attivo")}
+          onClose={() => setDuplicating(null)}
+          onConfirm={(opt) => duplicate(duplicating, opt)}
+        />
+      )}
+      {deleting && (
+        <Modal
+          title={deleting.length === 1 ? tr("Eliminare la scheda?") : tr("Eliminare {0} schede?", [deleting.length])}
+          onClose={() => setDeleting(null)}
+          width="max-w-md"
+          footer={
+            <>
+              <GhostButton onClick={() => setDeleting(null)}>{tr("Annulla")}</GhostButton>
+              <PrimaryButton
+                className="!bg-none !bg-red-600 !shadow-none"
+                onClick={() => {
+                  const ids = deleting.map((s) => s.id);
+                  deleteSchede(ids);
+                  setSelected((prev) => new Set([...prev].filter((id) => !ids.includes(id))));
+                  notify(ids.length === 1 ? tr("Scheda eliminata") : tr("{0} schede eliminate", [ids.length]));
+                  setDeleting(null);
+                }}
+              >{tr("Elimina")}</PrimaryButton>
+            </>
+          }
+        >
+          <p className="text-[13px] leading-relaxed text-muted">
+            {deleting.length === 1
+              ? tr("La scheda {0} verrà eliminata definitivamente, con obiettivi e risultati.", [deleting[0].name])
+              : tr("{0} schede archiviate verranno eliminate definitivamente, con obiettivi e risultati.", [deleting.length])}
+          </p>
+        </Modal>
+      )}
       {archiving && (
         <Modal
           title={tr("Archiviare la scheda?")}
@@ -478,6 +541,72 @@ export function SchedeTable() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Duplicate popup: the users to copy the scheda for and the cycle (bonus year) of the copies. */
+function DuplicateModal({
+  schede,
+  users,
+  onClose,
+  onConfirm,
+}: {
+  schede: Scheda[];
+  users: User[];
+  onClose: () => void;
+  onConfirm: (opt: { cycle: string; users: string[]; perUser: boolean }) => void;
+}) {
+  const one = schede.length === 1 ? schede[0] : undefined;
+  // one scheda: its own cycle and assignees preselected; several: "as the original" (empty)
+  const [cycle, setCycle] = useState(one?.cycle ?? "");
+  const [picked, setPicked] = useState<string[]>(one?.assigneeIds ?? []);
+  const [perUser, setPerUser] = useState(true);
+  const sameUsers = !!one && picked.join() === one.assigneeIds.join();
+  const per = sameUsers ? false : perUser;
+  const copies = schede.length * (!picked.length || sameUsers || !per ? 1 : picked.length);
+  const cycles = !one || CYCLES.some((c) => c.value === one.cycle) ? CYCLES : [{ value: one.cycle, label: cycleLabel(one.cycle) }, ...CYCLES];
+
+  return (
+    <Modal
+      title={one ? tr("Duplica scheda") : tr("Duplica {0} schede", [schede.length])}
+      onClose={onClose}
+      width="max-w-lg"
+      footer={
+        <>
+          <GhostButton onClick={onClose}>{tr("Annulla")}</GhostButton>
+          <PrimaryButton disabled={!!one && !picked.length} onClick={() => onConfirm({ cycle, users: sameUsers ? [] : picked, perUser: per })}>
+            {copies === 1 ? tr("Crea 1 copia") : tr("Crea {0} copie", [copies])}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label={tr("Ciclo")}>
+          <select value={cycle} onChange={(e) => setCycle(e.target.value)} className={inputCls}>
+            {!one && <option value="">{tr("Come l'originale")}</option>}
+            {cycles.map((c) => (
+              <option key={c.value} value={c.value}>
+                {tr(c.label)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={tr("Utenti")}>
+          <MultiSelect
+            options={users.map((u) => ({ value: u.id, label: fullName(u), hint: [u.role, u.team].filter(Boolean).join(" · ") }))}
+            value={picked}
+            onChange={setPicked}
+            placeholder={one ? tr("Seleziona gli utenti") : tr("Stessi assegnatari dell'originale")}
+          />
+        </Field>
+        {picked.length > 1 && !sameUsers && (
+          <label className="flex items-center gap-2 text-[12.5px]">
+            <Switch checked={perUser} onChange={setPerUser} label="Una scheda per ogni utente" />
+            {tr("Una scheda per ogni utente")}
+          </label>
+        )}
+      </div>
+    </Modal>
   );
 }
 

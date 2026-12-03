@@ -59,6 +59,11 @@ export function useMbo() {
     },
     [setObjectives],
   );
+  /** Removes schede for good (the UI offers it only on archived schede). */
+  const deleteSchede = useCallback(
+    (ids: string[]) => setSchede((prev) => prev.filter((s) => !ids.includes(s.id))),
+    [setSchede],
+  );
   /** Removes catalog objectives for good (callers only pass objectives no scheda uses). */
   const deleteObjectives = useCallback(
     (ids: string[]) => setObjectives((prev) => prev.filter((o) => !ids.includes(o.id))),
@@ -148,6 +153,7 @@ export function useMbo() {
     schede,
     addScheda,
     updateScheda,
+    deleteSchede,
     objectives,
     addObjective,
     deleteObjectives,

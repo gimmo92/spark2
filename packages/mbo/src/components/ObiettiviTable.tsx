@@ -110,7 +110,7 @@ export function ObiettiviTable() {
   // multiple selection (catalog managers): bulk delete
   const canManage = allowed("mbo.catalog.manage");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [deleting, setDeleting] = useState<ObjectiveDef[] | null>(null);
 
   /** Copies catalog objectives: same definition (type, levels, activities, last year, cycle), new name, not archived. */
   const duplicate = (list: ObjectiveDef[]) => {
@@ -216,7 +216,7 @@ export function ObiettiviTable() {
     });
   // an objective in use (scheda item, personalized copy, scheda threshold, global threshold) can't be deleted: archive it
   const inUse = (o: ObjectiveDef) => (usageMap.get(o.id)?.total ?? 0) > 0 || mboSettings.globalThresholdId === o.id;
-  const deletable = visibleSelected.filter((o) => !inUse(o));
+  const deletable = (deleting ?? []).filter((o) => !inUse(o));
   const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
   const anyFilter = category || company || showArchived || q || person;
   const viewed = viewing ? objectives.find((o) => o.id === viewing) : undefined;
@@ -319,7 +319,7 @@ export function ObiettiviTable() {
           </button>
           <button
             type="button"
-            onClick={() => setBulkDeleting(true)}
+            onClick={() => setDeleting(visibleSelected)}
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-red-600 hover:bg-red-50"
           >
             <Trash2 className="h-3.5 w-3.5" /> {tr("Elimina")}
@@ -445,7 +445,12 @@ export function ObiettiviTable() {
                         >
                           <ArchiveRestore className="h-4 w-4" strokeWidth={2.2} />
                         </IconBtn>
-                      ) : (
+                      ) : null}
+                      {o.archived && canManage ? (
+                        <IconBtn label={tr("Elimina")} onClick={() => setDeleting([o])} danger>
+                          <Trash2 className="h-4 w-4" strokeWidth={2.2} />
+                        </IconBtn>
+                      ) : o.archived ? null : (
                         <IconBtn label={tr("Archivia")} onClick={() => setArchiving(o)} danger>
                           <Archive className="h-4 w-4" strokeWidth={2.2} />
                         </IconBtn>
@@ -470,14 +475,14 @@ export function ObiettiviTable() {
       {measuring && <MisuraModal def={measuring} onClose={() => setMeasuring(null)} />}
       {viewed && <ObiettivoView def={viewed} onClose={() => setViewing(null)} onEdit={() => router.push(`/mbo/obiettivi/${viewed.id}`)} />}
 
-      {bulkDeleting && (
+      {deleting && (
         <Modal
           title={tr("Eliminare gli obiettivi?")}
-          onClose={() => setBulkDeleting(false)}
+          onClose={() => setDeleting(null)}
           width="max-w-md"
           footer={
             <>
-              <GhostButton onClick={() => setBulkDeleting(false)}>{tr("Annulla")}</GhostButton>
+              <GhostButton onClick={() => setDeleting(null)}>{tr("Annulla")}</GhostButton>
               <PrimaryButton
                 className="!bg-none !bg-red-600 !shadow-none"
                 disabled={!deletable.length}
@@ -485,8 +490,8 @@ export function ObiettiviTable() {
                   const ids = deletable.map((o) => o.id);
                   deleteObjectives(ids);
                   setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
-                  notify(tr("{0} obiettivi eliminati", [ids.length]));
-                  setBulkDeleting(false);
+                  notify(ids.length === 1 ? tr("Obiettivo eliminato") : tr("{0} obiettivi eliminati", [ids.length]));
+                  setDeleting(null);
                 }}
               >
                 {tr("Elimina {0}", [deletable.length])}
@@ -499,9 +504,11 @@ export function ObiettiviTable() {
               ? tr("{0} obiettivi verranno eliminati definitivamente dal catalogo.", [deletable.length])
               : tr("Nessuno degli obiettivi selezionati può essere eliminato.")}
           </p>
-          {visibleSelected.length > deletable.length && (
+          {deleting.length > deletable.length && (
             <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800">
-              {tr("{0} sono usati in schede o come soglia e restano: puoi archiviarli.", [visibleSelected.length - deletable.length])}
+              {deleting.length === 1
+                ? tr("È usato in schede o come soglia: elimina prima le schede che lo usano.")
+                : tr("{0} sono usati in schede o come soglia e restano: puoi archiviarli.", [deleting.length - deletable.length])}
             </p>
           )}
         </Modal>

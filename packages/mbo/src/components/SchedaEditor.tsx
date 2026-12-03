@@ -948,13 +948,13 @@ function ActivitiesEditor({
             <div className="flex items-center gap-2">
               <span className="w-5 shrink-0 text-right text-[12px] font-semibold tabular-nums text-muted">{i + 1}.</span>
               <input
-                className={inputCls}
+                className={`${inputCls} min-w-0 flex-1`}
                 value={a.title}
                 onChange={(e) => set(a.id, { title: e.target.value })}
-                placeholder={i === 0 ? tr("es. Analisi dei requisiti") : tr("Attività")}
+                placeholder={i === 0 ? tr("es. Analisi dei requisiti") : tr("Nome attività")}
               />
               <select
-                className={`${inputCls} w-[92px] shrink-0`}
+                className={`${inputCls} !w-[110px] shrink-0`}
                 value={activityKind(a)}
                 onChange={(e) => {
                   const kind = e.target.value as ActivityKind;
@@ -974,7 +974,7 @@ function ActivitiesEditor({
                   {!perActivity && (
                     <input
                       type="number"
-                      className={`${inputCls} w-[80px] shrink-0 text-right tabular-nums`}
+                      className={`${inputCls} !w-[80px] shrink-0 text-right tabular-nums`}
                       value={a.target ?? ""}
                       placeholder={tr("Target")}
                       onChange={(e) => set(a.id, { target: e.target.value === "" ? undefined : Number(e.target.value) })}
@@ -982,7 +982,7 @@ function ActivitiesEditor({
                     />
                   )}
                   <input
-                    className={`${inputCls} w-[64px] shrink-0`}
+                    className={`${inputCls} !w-[64px] shrink-0`}
                     value={a.unit ?? ""}
                     placeholder={tr("Unità")}
                     onChange={(e) => set(a.id, { unit: e.target.value })}
@@ -1101,8 +1101,8 @@ export function CustomObjectiveEditor({
           ))}
         </select>
       </Block>
-      <div className="grid gap-4 sm:grid-cols-[1fr_220px]">
-        <div className="space-y-3.5">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]">
+        <div className="min-w-0 space-y-3.5">
           {(showName || type === "quantitativo") && (
             <div className={`grid gap-3 ${showName && type === "quantitativo" ? "sm:grid-cols-[1fr_110px]" : showName ? "" : "sm:grid-cols-[110px]"}`}>
               {showName && (
@@ -1331,7 +1331,7 @@ export function LevelsReadOnly({ def }: { def: ObjectiveDef }) {
       <table className="w-full text-left text-[12.5px]">
         <thead>
           <tr className="text-[11px] font-bold uppercase tracking-wide text-muted">
-            <th className="pb-1.5">{tr("Attività")}</th>
+            <th className="pb-1.5">{tr("Attività del progetto")}</th>
             <th className="pb-1.5">{tr("Peso")}</th>
             <th className="pb-1.5">{tr("Target → payout")}</th>
           </tr>
