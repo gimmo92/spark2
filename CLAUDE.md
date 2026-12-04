@@ -156,7 +156,7 @@ Next.js 16 (App Router, `cacheComponents` on, **`src/proxy.ts` instead of middle
 - **After registration the user is logged straight in** (`register` opens the Supabase session and sets `spark_2fa`: the emailed registration code already proved the mailbox) and lands on the app; without `AUTH_SECRET` they go to `/login?registered=1`.
 - **No self sign-up**: `/registrazione` needs the invite code sent from the user list (letter icon → `/api/invites`). The first admin is created by hand (Supabase → Authentication → Add user, auto-confirm) and listed in `ADMIN_EMAILS`.
 - Password reset: `routes/reset` → `generateLink({type:"recovery"})` → SendGrid link to `/auth/confirm?token_hash=…&type=recovery` → `/auth/update-password`. Always answers ok (no account enumeration).
-- Emails (invite, login code, reset) share one template in `src/email/sendgrid.ts`.
+- Emails (invite, login code, reset) share one template in `src/email/sendgrid.ts`. Links in emails use `APP_URL` when set (`server/publicUrl.ts`; free sets it in `next.config.ts` to `https://free.tryspark.it`), else the request origin.
 - Login gate is always on (no page is visible without login); `AUTH_ENABLED=false` switches it off, and local dev without Supabase keys runs ungated. Env vars in `apps/<app>/.env.example`. Setup errors are self-describing (`{error:"config", missing:[...]}`, names only).
 
 ## Access levels and permissions (core)

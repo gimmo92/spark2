@@ -1,3 +1,4 @@
+import { publicOrigin } from "../publicUrl";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireUser } from "../../auth/require";
 import { newInviteCode as newCode } from "../../auth/inviteCode";
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
   if (existing?.registered_at) return NextResponse.json({ error: "registered" }, { status: 409 });
 
   const code = existing?.code ?? newCode();
-  const link = `${request.nextUrl.origin}/registrazione?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
+  const link = `${publicOrigin(request)}/registrazione?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
   try {
     await sendInviteEmail({ to: email, name: fullName ?? undefined, code, link });
   } catch (e) {

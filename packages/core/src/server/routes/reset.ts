@@ -1,3 +1,4 @@
+import { publicOrigin } from "../publicUrl";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSparkAccess } from "../../auth/access";
 import { sendPasswordResetEmail, sendgridConfigured } from "../../email/sendgrid";
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
   const { data, error } = await getSupabaseAdmin().auth.admin.generateLink({ type: "recovery", email });
   const token = data?.properties?.hashed_token;
   if (!error && token && data.user && (await hasSparkAccess(data.user))) {
-    const link = `${request.nextUrl.origin}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=recovery&next=${encodeURIComponent("/auth/update-password")}`;
+    const link = `${publicOrigin(request)}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=recovery&next=${encodeURIComponent("/auth/update-password")}`;
     try {
       await sendPasswordResetEmail({ to: email, link });
     } catch (e) {

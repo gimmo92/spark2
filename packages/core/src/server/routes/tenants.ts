@@ -1,3 +1,4 @@
+import { publicOrigin } from "../publicUrl";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { newInviteCode } from "../../auth/inviteCode";
@@ -107,7 +108,7 @@ async function sendTenantInvite(request: NextRequest, staffEmail: string, tenant
 
   const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
   const code = (existing?.code as string | undefined) ?? newInviteCode();
-  const link = `${request.nextUrl.origin}/registrazione?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
+  const link = `${publicOrigin(request)}/registrazione?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
   try {
     await sendInviteEmail({ to: email, name: name || undefined, code, link });
   } catch (e) {
