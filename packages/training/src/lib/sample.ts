@@ -78,7 +78,7 @@ export function sampleTraining(people: (PersonLite & { status?: string })[]): { 
     id: uid("pl"),
     year,
     title: `Piano formativo ${year}`,
-    budget: 25000,
+    budget: 0,
     status: "bozza",
     items: [leadership, inglese, excel].map((course, i) => {
       const s = sessions.find((x) => x.courseId === course.id && x.status === "pianificata");
@@ -96,5 +96,7 @@ export function sampleTraining(people: (PersonLite & { status?: string })[]): { 
     }),
     updatedAt: now,
   };
+  // budget: what is planned plus room for the obligations still to cover, rounded to 5.000 €
+  plan.budget = Math.max(10000, Math.ceil((plan.items.reduce((a, i) => a + i.cost, 0) * 1.4) / 5000) * 5000);
   return { courses, sessions, certificates, plan };
 }
