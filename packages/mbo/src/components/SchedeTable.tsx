@@ -1,6 +1,6 @@
 "use client";
 
-import { useOrg } from "@spark/core";
+import { useAccess, useOrg } from "@spark/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -37,7 +37,9 @@ import {
   schedaScore,
   statusLabel,
   thresholdMet,
+  type ObjectiveDef,
   type Scheda,
+  type SchedaItem,
   type SchedaStatus,
   formatValue,
   levelsText,
@@ -72,7 +74,8 @@ export function SchedeTable() {
   const router = useRouter();
   const { schedaViewHref, bonusOf, bonusCurrencyOf } = useMboOptions();
   useCatalogCustomObjectives();
-  const { schede, users, addScheda, updateScheda, deleteSchede, notify, objectives, globalGate, canCreateScheda, canEditScheda } = useMbo();
+  const { schede, users, addScheda, addObjective, updateScheda, deleteSchede, notify, objectives, globalGate, canCreateScheda, canEditScheda } = useMbo();
+  const canManageCatalog = useAccess().allowed("mbo.catalog.manage");
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
   const [status, setStatus] = useState("");
@@ -144,21 +147,39 @@ export function SchedeTable() {
    * the original's; `users` empty = the original's assignees, else one copy per user (`perUser`) or one
    * copy assigned to all of them.
    */
-  const duplicate = (list: Scheda[], opt: { cycle: string; users: string[]; perUser: boolean }) => {
+  const duplicate = (list: Scheda[], opt: DuplicateOptions) => {
     const stamp = Date.now().toString(36);
     let n = 0;
     for (const s of list) {
       const cycle = opt.cycle || s.cycle;
       const groups = !opt.users.length ? [s.assigneeIds] : opt.perUser ? opt.users.map((u) => [u]) : [opt.users];
+      const origNames = s.assigneeIds.map((id) => byId.get(id)).filter((u): u is User => !!u).map(fullName);
       for (const assigneeIds of groups) {
         const same = cycle === s.cycle && assigneeIds.join() === s.assigneeIds.join();
         const names = assigneeIds.map((id) => byId.get(id)).filter((u): u is User => !!u).map(fullName);
+        const items = s.items.map((it, i) => {
+          const copy: SchedaItem = { ...it, id: `${it.id}-c${stamp}${n}${i}`, actual: undefined, done: undefined, values: undefined };
+          if (opt.modes[itemKey(it)] !== "individuale") return copy;
+          // individual objective: its own objective for this copy, named after its people
+          const src = it.custom ?? catalogById(objectives, it.objectiveId);
+          if (!src) return copy;
+          const name = `${baseName(src.name, origNames)} · ${same ? "copia" : names.join(", ")}`;
+          const def: ObjectiveDef = { ...src, name, cycle, lastYear: undefined, originId: undefined, archived: undefined };
+          delete copy.base;
+          if (canManageCatalog) {
+            const obj = addObjective({ ...def, id: undefined } as Omit<ObjectiveDef, "id" | "updatedAt">);
+            delete copy.custom;
+            return { ...copy, objectiveId: obj.id };
+          }
+          delete copy.objectiveId;
+          return { ...copy, custom: { ...def, id: `c${stamp}${n}${i}` } };
+        });
         addScheda({
           name: same ? tr("{0} (copia)", [s.name]) : `${names.join(", ")} · ${tr(cycleLabel(cycle))}`,
           assigneeIds,
           cycle,
           status: "bozza",
-          items: s.items.map((it, i) => ({ ...it, id: `${it.id}-c${stamp}${n}${i}`, actual: undefined, done: undefined, values: undefined })),
+          items,
           threshold: s.threshold ? { objectiveId: s.threshold.objectiveId } : undefined,
         });
         n++;
@@ -486,6 +507,7 @@ export function SchedeTable() {
         <DuplicateModal
           schede={duplicating}
           users={users.filter((u) => u.status === "attivo")}
+          objectives={objectives}
           onClose={() => setDuplicating(null)}
           onConfirm={(opt) => duplicate(duplicating, opt)}
         />
@@ -544,17 +566,37 @@ export function SchedeTable() {
   );
 }
 
-/** Duplicate popup: the users to copy the scheda for and the cycle (bonus year) of the copies. */
+type ObjectiveMode = "individuale" | "collettivo";
+interface DuplicateOptions {
+  cycle: string;
+  users: string[];
+  perUser: boolean;
+  /** Per objective (`itemKey`): its own objective in every copy (individuale) or the same objective shared (collettivo). */
+  modes: Record<string, ObjectiveMode>;
+}
+
+/** Identity of a scheda objective across schede: the catalog objective, else the one-off definition. */
+const itemKey = (it: SchedaItem) => it.objectiveId ?? it.custom?.id ?? it.id;
+
+/** The objective's name without the " · <person>" suffix an individual copy got from the original's people. */
+function baseName(name: string, people: string[]) {
+  const suffix = ` · ${people.join(", ")}`;
+  return people.length && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name.replace(/ · copia$/, "");
+}
+
+/** Duplicate popup: the users to copy the scheda for, the cycle of the copies and, per objective, individual or collective. */
 function DuplicateModal({
   schede,
   users,
+  objectives,
   onClose,
   onConfirm,
 }: {
   schede: Scheda[];
   users: User[];
+  objectives: ObjectiveDef[];
   onClose: () => void;
-  onConfirm: (opt: { cycle: string; users: string[]; perUser: boolean }) => void;
+  onConfirm: (opt: DuplicateOptions) => void;
 }) {
   const one = schede.length === 1 ? schede[0] : undefined;
   // one scheda: its own cycle and assignees preselected; several: "as the original" (empty)
@@ -566,6 +608,22 @@ function DuplicateModal({
   const copies = schede.length * (!picked.length || sameUsers || !per ? 1 : picked.length);
   const cycles = !one || CYCLES.some((c) => c.value === one.cycle) ? CYCLES : [{ value: one.cycle, label: cycleLabel(one.cycle) }, ...CYCLES];
 
+  // the objectives of the schede, once each; default: level "Utente" (or none) = individual, higher levels = collective
+  const list = useMemo(() => {
+    const seen = new Map<string, { key: string; name: string; category?: string }>();
+    for (const s of schede)
+      for (const it of s.items) {
+        const def = it.custom ?? catalogById(objectives, it.objectiveId);
+        const key = itemKey(it);
+        if (def && !seen.has(key)) seen.set(key, { key, name: def.name, category: def.category ?? catalogById(objectives, def.originId)?.category });
+      }
+    return [...seen.values()];
+  }, [schede, objectives]);
+  const [modes, setModes] = useState<Record<string, ObjectiveMode>>(() =>
+    Object.fromEntries(list.map((o) => [o.key, !o.category || o.category === "Utente" ? "individuale" : "collettivo"])),
+  );
+  const setAll = (m: ObjectiveMode) => setModes(Object.fromEntries(list.map((o) => [o.key, m])));
+
   return (
     <Modal
       title={one ? tr("Duplica scheda") : tr("Duplica {0} schede", [schede.length])}
@@ -574,7 +632,7 @@ function DuplicateModal({
       footer={
         <>
           <GhostButton onClick={onClose}>{tr("Annulla")}</GhostButton>
-          <PrimaryButton disabled={!!one && !picked.length} onClick={() => onConfirm({ cycle, users: sameUsers ? [] : picked, perUser: per })}>
+          <PrimaryButton disabled={!!one && !picked.length} onClick={() => onConfirm({ cycle, users: sameUsers ? [] : picked, perUser: per, modes })}>
             {copies === 1 ? tr("Crea 1 copia") : tr("Crea {0} copie", [copies])}
           </PrimaryButton>
         </>
@@ -604,6 +662,52 @@ function DuplicateModal({
             <Switch checked={perUser} onChange={setPerUser} label="Una scheda per ogni utente" />
             {tr("Una scheda per ogni utente")}
           </label>
+        )}
+        {list.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-[#9aa2b1]">{tr("Obiettivi")}</span>
+              <span className="ml-auto flex gap-1 text-[11.5px]">
+                <button type="button" className="font-semibold text-brand hover:underline" onClick={() => setAll("individuale")}>
+                  {tr("Tutti individuali")}
+                </button>
+                <span className="text-faint">·</span>
+                <button type="button" className="font-semibold text-brand hover:underline" onClick={() => setAll("collettivo")}>
+                  {tr("Tutti collettivi")}
+                </button>
+              </span>
+            </div>
+            <div className="divide-y divide-line rounded-lg border border-line">
+              {list.map((o) => (
+                <div key={o.key} className="flex items-center gap-3 px-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold">{o.name}</span>
+                    {o.category && <span className="block text-[11.5px] text-muted">{tr(o.category)}</span>}
+                  </span>
+                  <span className="flex shrink-0 rounded-lg bg-[#eef1f5] p-0.5 text-[12px]">
+                    {(
+                      [
+                        ["individuale", "Individuale", "Un obiettivo per ogni scheda"],
+                        ["collettivo", "Collettivo", "Unico obiettivo per tutte le schede"],
+                      ] as const
+                    ).map(([m, label, hint]) => (
+                      <Tooltip key={m} label={hint}>
+                        <button
+                          type="button"
+                          onClick={() => setModes((prev) => ({ ...prev, [o.key]: m }))}
+                          className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                            modes[o.key] === m ? "bg-white text-brand shadow-sm" : "text-muted hover:text-ink"
+                          }`}
+                        >
+                          {tr(label)}
+                        </button>
+                      </Tooltip>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </Modal>
