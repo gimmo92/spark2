@@ -4,6 +4,7 @@ import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
 import { appraisalModule } from "@spark/appraisal";
 import { skillsModule } from "@spark/skills";
+import { trainingModule } from "@spark/training";
 import { BUSINESS_UNITS, COMPANIES, TEAMS, buildSeedUsers, migrateUsers, EMAIL_DOMAIN } from "./seed/users";
 import { SEED_OBJECTIVES, SEED_PRESETS, SEED_WORKFLOWS, buildSeedSchede } from "./seed/mbo";
 import { LEGACY_LETTER_IDS, SEED_LETTERS } from "./seed/letters";
@@ -24,7 +25,7 @@ export default defineConfig({
     businessUnits: BUSINESS_UNITS,
     teams: TEAMS,
   },
-  modules: [mboModule, transparencyModule, appraisalModule, skillsModule],
+  modules: [mboModule, transparencyModule, appraisalModule, skillsModule, trainingModule],
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
@@ -96,10 +97,11 @@ export default defineConfig({
       id: "formazione",
       label: "Formazione",
       icon: GraduationCap,
+      module: "training",
       children: [
-        { label: "Corsi", href: "/formazione/corsi", locked: true },
-        { label: "Attestati", href: "/formazione/attestati", locked: true },
-        { label: "Piani di formazione", href: "/formazione/piani", locked: true },
+        { label: "Corsi", href: "/formazione/corsi" },
+        { label: "Attestati", href: "/formazione/attestati", permission: "training.view" },
+        { label: "Piani di formazione", href: "/formazione/piani", permission: "training.manage" },
       ],
     },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
