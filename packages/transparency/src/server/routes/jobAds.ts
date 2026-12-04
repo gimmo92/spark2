@@ -41,10 +41,10 @@ const Answer = z.object({
 });
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const cleanUrl = (u: string) => u.trim().replace(/#.*$/, "").replace(/\/+$/, "");
+export const cleanUrl = (u: string) => u.trim().replace(/#.*$/, "").replace(/\/+$/, "");
 
 /** Every url that came back from a server tool (search results, fetched pages). */
-function toolUrls(blocks: unknown[], into: Set<string>) {
+export function toolUrls(blocks: unknown[], into: Set<string>) {
   const visit = (v: unknown, depth: number) => {
     if (!v || typeof v !== "object" || depth > 4) return;
     if (Array.isArray(v)) return v.forEach((x) => visit(x, depth + 1));
@@ -56,7 +56,7 @@ function toolUrls(blocks: unknown[], into: Set<string>) {
 }
 
 /** A Google Jobs result as SerpApi returns it (only the fields used). */
-interface SerpJob {
+export interface SerpJob {
   title?: string;
   company_name?: string;
   location?: string;
@@ -70,7 +70,7 @@ interface SerpJob {
 }
 
 /** The pay a Google Jobs result states: Google's salary, a pay chip, or "RAL …" in the description. */
-function serpSalary(j: SerpJob) {
+export function serpSalary(j: SerpJob) {
   const texts = [
     j.detected_extensions?.salary,
     ...(j.extensions ?? []).filter((e) => /€|eur|ral\b/i.test(e)),

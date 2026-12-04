@@ -14,6 +14,7 @@ import type { Employee } from "../lib/models/Employee";
 import { SALARY_METRICS } from "../lib/models/constants";
 import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
+import { CompetitorAds } from "./CompetitorAds";
 import { useBenchmarkRunner } from "./benchmarkRunner";
 import { BenchmarkCategories } from "./BenchmarkCategories";
 import { BenchmarkSearchList, BenchmarkSearchModal, useBenchmarkSearches } from "./BenchmarkSearch";
@@ -31,12 +32,13 @@ const base = (e: Employee) => {
 };
 const toneOf = (d: number | null) => (d == null ? "text-muted" : d < -0.1 ? "text-red-600" : d > 0.1 ? "text-emerald-700" : "");
 
-type Tab = "dashboard" | "ruoli" | "categorie" | "cercati";
+type Tab = "dashboard" | "ruoli" | "categorie" | "cercati" | "concorrenti";
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "ruoli", label: "Ruoli" },
   { id: "categorie", label: "Categorie" },
   { id: "cercati", label: "Ruoli cercati" },
+  { id: "concorrenti", label: "Concorrenti" },
 ];
 type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => BenchmarkDoc | undefined;
 
@@ -52,7 +54,10 @@ export function BenchmarkPage({
   searchHref = "/benchmarks/ricerca",
   roleSearch = false,
   sparkDataDoor = false,
+  competitors = false,
 }: {
+  /** Tab "Concorrenti": job ads of the companies of a sector (route /api/transparency/competitors). */
+  competitors?: boolean;
   /** Smoke test: locked "Dati Spark" badge on some benchmarks (free). */
   sparkDataDoor?: boolean;
   uploadHref?: string;
@@ -84,7 +89,7 @@ export function BenchmarkPage({
   const [searching, setSearching] = useState<"search" | "contribute" | null>(null);
   const [added, setAdded] = useState<string>();
   const searched = searches.searches ?? [];
-  const tabs = TABS.filter((t) => t.id !== "cercati" || searched.length);
+  const tabs = TABS.filter((t) => (t.id !== "cercati" || searched.length) && (t.id !== "concorrenti" || competitors));
 
   const people = useMemo(() => (doc ? (CompensationAnalysis.fromSnapshot(doc.snapshot)?.employees ?? []) : []), [doc]);
   const org = useOrg();
@@ -170,7 +175,7 @@ export function BenchmarkPage({
         {searchButtons}
       </div>
 
-      {(doc || searched.length > 0) && (
+      {(doc || searched.length > 0 || competitors) && (
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-lg bg-canvas p-0.5 text-[12.5px] font-semibold">
           {tabs.map((t) => (
@@ -204,7 +209,9 @@ export function BenchmarkPage({
         />
       )}
 
-      {tab === "cercati" && searched.length > 0 ? (
+      {tab === "concorrenti" && competitors ? (
+        <CompetitorAds />
+      ) : tab === "cercati" && searched.length > 0 ? (
         <BenchmarkSearchList
           searches={searched}
           highlight={added}

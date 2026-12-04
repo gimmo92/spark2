@@ -590,6 +590,7 @@ export const EN: Record<string, string> = {
   "Invito inviato": "Invite sent",
   "Ricerca benchmark": "Benchmark search",
   "Ricerca annunci di lavoro": "Job ads search",
+  "Annunci dei concorrenti": "Competitors' job ads",
   "Punteggi job grading con AI": "Job grading scores with AI",
   "Profili ruolo con AI": "Role profiles with AI",
   "Tabella CCNL da PDF": "CCNL table from PDF",

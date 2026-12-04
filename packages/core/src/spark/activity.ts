@@ -39,6 +39,7 @@ export const ACTION_LABELS: Record<string, string> = {
   invite: "Invito inviato",
   "ai:benchmark-search": "Ricerca benchmark",
   "ai:job-ads": "Ricerca annunci di lavoro",
+  "ai:competitors": "Annunci dei concorrenti",
   "ai:job-grading": "Punteggi job grading con AI",
   "ai:role-profiles": "Profili ruolo con AI",
   "ai:ccnl-extract": "Tabella CCNL da PDF",
