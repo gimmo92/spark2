@@ -5,7 +5,7 @@ import { AREAS, REGIONS, SENIORITIES, SIZES, cleanScope, type BenchmarkScope } f
 
 const selectCls = "rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand disabled:bg-canvas";
 /** Options without market data (shown disabled). */
-const NO_DATA = { size: ["grande"], seniority: ["junior"] };
+const NO_DATA: { size: string[]; seniority: string[] } = { size: ["grande"], seniority: [] };
 
 const labelCls = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted";
 

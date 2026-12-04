@@ -101,7 +101,7 @@ export function useJobAds(role: string | undefined, aliases: string[] | undefine
 }
 
 /**
- * "Annunci di lavoro" panel, next to a chart: summary, figures of the ads included (vs the market
+ * "Annunci di lavoro" panel, next to a chart: figures of the ads included (vs the market
  * median) and the list, where HR leaves an ad out of the analysis or brings it back.
  */
 export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?: number }) {
@@ -145,10 +145,9 @@ export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?
           <p className="text-[12.5px] text-muted">{tr("Nessuna ricerca negli annunci per questo ruolo")}</p>
         )
       ) : !result.ads.length ? (
-        <p className="text-[12.5px] text-muted">{result.summary || tr("Nessun annuncio con retribuzione trovato")}</p>
+        <p className="text-[12.5px] text-muted">{tr("Nessun annuncio con retribuzione trovato")}</p>
       ) : (
         <>
-          {result.summary && <p className="text-[12.5px] leading-relaxed">{result.summary}</p>}
           <div className="grid grid-cols-3 gap-2">
             {[
               { label: "Annunci", value: excluded.size ? `${included.length}/${result.ads.length}` : String(included.length) },
