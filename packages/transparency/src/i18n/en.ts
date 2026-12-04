@@ -28,6 +28,7 @@ export const EN: Record<string, string> = {
   "Nessun dipendente valido: controlla l'abbinamento delle colonne.": "No valid employees: check the column matching.",
   "Il file non contiene righe di dati.": "The file has no data rows.",
   "Il file non segue il tracciato di Spark: scarica il tracciato vuoto e copia lì i dati.": "The file doesn't follow the Spark template: download the empty template and copy the data into it.",
+  "Il file non segue il tracciato di Spark.": "The file doesn't follow the Spark template.",
   "Impossibile leggere il file.": "The file can't be read.",
   "Apri un'analisi dallo storico": "Open an analysis from the history",
   "Nessuna analisi disponibile.": "No analysis available.",
