@@ -186,7 +186,7 @@ export function useOrg(): OrgConfig & {
       businessUnits,
       teamNames: teams.map((t) => t.name),
       buNames: businessUnits.map((b) => b.name),
-      companyForTeam: (team: string) => teams.find((t) => t.name === team)?.company ?? companies[0] ?? "",
+      companyForTeam: (team: string) => teams.find((t) => t.name === team)?.company || companies[0] || "",
       buForTeam: buOfTeam({ teams }),
       setCompanies: (list: string[]) => patch({ companies: list }),
       setTeams: (list: OrgConfig["teams"]) => patch({ teams: list }),

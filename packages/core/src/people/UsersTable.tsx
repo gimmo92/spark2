@@ -61,10 +61,16 @@ function downloadCsv(rows: User[], levelName: (id: string) => string) {
 
 export function UsersTable() {
   const { teamNames: TEAMS, companies: COMPANIES } = useOrg();
-  const { users, updateUser, notify, resetData, invites, invitesStatus } = useCore();
+  const { users, updateUser, notify, resetData, invites, invitesStatus, hydrated } = useCore();
   const { levels, levelName, allowed, canEditUser } = useAccess();
   const canCreate = allowed("people.create");
   const levelOrder = useMemo(() => levels.map((l) => l.id), [levels]);
+
+  // users saved with an empty company by the old user form: with a single company there is no doubt which one
+  useEffect(() => {
+    if (!hydrated || COMPANIES.length !== 1) return;
+    for (const u of users) if (!u.company && canEditUser(u)) updateUser(u.id, { company: COMPANIES[0] });
+  }, [hydrated, COMPANIES, users, canEditUser, updateUser]);
 
   const [quick, setQuick] = useState("");
   const [status, setStatus] = useState("attivo");

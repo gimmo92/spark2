@@ -18,14 +18,15 @@ export function UserFormModal({ user, onClose }: { user?: User; onClose: () => v
   const canSetLevel = allowed("people.level");
   const levelOptions = levels.filter((l) => isAdmin || l.id !== adminLevel);
   const managers = users.filter((u) => u.id !== user?.id && u.status === "attivo").sort((a, b) => a.lastName.localeCompare(b.lastName));
-  const [d, setD] = useState<Draft>(
-    user ?? {
+  // the company select shows the first option when the value is empty: start from a real company so what is shown is saved
+  const [d, setD] = useState<Draft>(() =>
+    user ? { ...user, company: user.company || companyForTeam(user.team) || companies[0] || "" } : {
       firstName: "",
       lastName: "",
       email: "",
       level: "UTENTE",
       team: TEAMS[0] ?? "",
-      company: companyForTeam(TEAMS[0] ?? ""),
+      company: companyForTeam(TEAMS[0] ?? "") || companies[0] || "",
       role: "",
       status: "attivo",
     },
@@ -38,7 +39,7 @@ export function UserFormModal({ user, onClose }: { user?: User; onClose: () => v
       const next = { ...prev, [k]: v };
       if (!emailTouched && emailDomains[0] && (k === "firstName" || k === "lastName") && next.firstName && next.lastName)
         next.email = slugEmail(next.firstName, next.lastName, emailDomains[0]);
-      if (k === "team") next.company = companyForTeam(v as string);
+      if (k === "team") next.company = companyForTeam(v as string) || prev.company || companies[0] || "";
       return next;
     });
 
@@ -128,6 +129,7 @@ export function UserFormModal({ user, onClose }: { user?: User; onClose: () => v
         </Field>
         <Field label={tr("Società")}>
           <select className={inputCls} value={d.company} onChange={(e) => set("company", e.target.value)}>
+            {!d.company && <option value="">—</option>}
             {/* a company no longer in Lista Società stays selectable for this user */}
             {[...new Set([...(d.company ? [d.company] : []), ...companies])].map((c) => (
               <option key={c} value={c}>
