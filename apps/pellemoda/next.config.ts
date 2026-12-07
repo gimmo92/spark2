@@ -1,7 +1,10 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { securityHeaders } from "../../packages/core/security-headers.mjs";
 
 const nextConfig: NextConfig = {
+  // anti-clickjacking, HSTS and other security headers on every page and API route
+  headers: securityHeaders,
   cacheComponents: true,
   partialPrefetching: true,
   // shared Spark packages are TypeScript source: compile them with the app

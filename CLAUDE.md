@@ -39,6 +39,7 @@ apps/<client>   one Next.js app per client (own Vercel project, own Supabase pro
 
 Next.js 16 (App Router, `cacheComponents` on, **`src/proxy.ts` instead of middleware**) · React 19 · Tailwind 4 · lucide-react · @supabase/ssr + supabase-js. Read `node_modules/next/dist/docs/` before using unfamiliar Next APIs (see AGENTS.md).
 
+- **Security headers** (`packages/core/security-headers.mjs`, `headers: securityHeaders` in every app's `next.config.ts`; add it to new apps): X-Frame-Options SAMEORIGIN + CSP `frame-ancestors 'self'` (no embedding elsewhere), HSTS 2 years, nosniff, Referrer-Policy, Permissions-Policy. The CSP has no `script-src` (Next.js inline scripts).
 - Packages are TypeScript source (no build step): each app lists them in `transpilePackages` and sets `turbopack.root` to the repo root (`apps/demo/next.config.ts`).
 - Package entry points: `@spark/core` (client-safe barrel `src/index.ts`), `@spark/core/server` (server-only: `requireAdmin`, admin client, SendGrid, `proxy`), `@spark/core/routes/<name>` (route handlers), `@spark/mbo`. Inside a package use relative imports; `@/` is the app's own `src/`.
 - Styles: theme tokens and shared classes in `packages/core/src/styles.css`; the app's `globals.css` imports it and declares `@source "../../../../packages"` so Tailwind sees package classes.
