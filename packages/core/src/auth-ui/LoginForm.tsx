@@ -181,14 +181,14 @@ function LoginSteps() {
               autoComplete="one-time-code"
               autoFocus
               required
-              maxLength={10}
+              maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               placeholder="123456"
               className={`${authInputCls} text-center text-[18px] font-semibold tracking-[0.4em] tabular-nums`}
             />
           </label>
-          <button type="submit" disabled={disabled || code.length < 6} className={authPrimaryCls}>
+          <button type="submit" disabled={disabled || code.length !== 6} className={authPrimaryCls}>
             {busy === "code" && <Loader2 className="h-4 w-4 animate-spin" />}{tr("Accedi")}</button>
           <div className="flex items-center justify-between text-[12px]">
             <BackButton

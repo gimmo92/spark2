@@ -70,11 +70,11 @@ export async function sendLoginCodeEmail({ to, code }: { to: string; code: strin
   await send({
     to,
     subject: `${code} è il tuo codice di accesso a Spark`,
-    text: `Il tuo codice di accesso a Spark è: ${code}\n\nInseriscilo nella pagina di accesso per completare il login. Scade tra un'ora.\n\nSe non stai accedendo tu, qualcuno conosce la tua password: cambiala subito.`,
+    text: `Il tuo codice di accesso a Spark è: ${code}\n\nInseriscilo nella pagina di accesso per completare il login. Scade tra 10 minuti.\n\nSe non stai accedendo tu, qualcuno conosce la tua password: cambiala subito.`,
     blocks: [
       { p: "Ecco il codice per completare l'accesso a Spark." },
       { label: "Codice di accesso", code },
-      { note: "Scade tra un'ora. Se non stai accedendo tu, qualcuno conosce la tua password: cambiala subito." },
+      { note: "Scade tra 10 minuti. Se non stai accedendo tu, qualcuno conosce la tua password: cambiala subito." },
     ],
   });
 }
