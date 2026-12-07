@@ -1,5 +1,6 @@
 /** English UI copy of the core, keyed by the Italian text (see i18n.ts). Check with `npm run i18n:check`. */
 export const EN: Record<string, string> = {
+  "Troppi tentativi sbagliati. Riprova tra {0} minuti.": "Too many wrong attempts. Try again in {0} minutes.",
   // access levels and permissions
   "Permessi di {0} ripristinati": "{0} permissions restored",
   "Livelli di accesso": "Access levels",

@@ -35,8 +35,8 @@ type Step = "credentials" | "code" | "reset";
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; message?: string; missing?: string[] };
-  return { ok: res.ok && !!data.ok, error: data.error ?? "unknown", message: data.message, missing: data.missing };
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; message?: string; missing?: string[]; minutes?: number };
+  return { ok: res.ok && !!data.ok, error: data.error ?? "unknown", message: data.message, missing: data.missing, minutes: data.minutes };
 }
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
@@ -115,7 +115,11 @@ function LoginSteps() {
     setBusy(null);
     if (!r.ok)
       return setError(
-        r.error === "config" && r.missing?.length ? tr("{0} Manca: {1}.", [tr(ERRORS.config), r.missing.join(", ")]) : (ERRORS[r.error] ?? ERRORS.credentials),
+        r.error === "config" && r.missing?.length
+          ? tr("{0} Manca: {1}.", [tr(ERRORS.config), r.missing.join(", ")])
+          : r.error === "locked"
+            ? tr("Troppi tentativi sbagliati. Riprova tra {0} minuti.", [r.minutes ?? 15])
+            : (ERRORS[r.error] ?? ERRORS.credentials),
       );
     setStep("code");
     setCode("");

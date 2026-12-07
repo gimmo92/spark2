@@ -12,6 +12,7 @@ import {
   signToken,
 } from "../../auth/twofa";
 import { sendLoginCodeEmail, sendgridConfigured } from "../../email/sendgrid";
+import { clearFailures, clientIp, lockedMinutes, recordFailure } from "../loginLimit";
 import { adminConfigured, getSupabaseAdmin, getSupabaseStateless } from "../../supabase/admin";
 import { authConfigured, missingAuthConfig } from "../../supabase/env";
 
@@ -35,12 +36,19 @@ export async function POST(request: NextRequest) {
   const password = String(body.password ?? "");
   if (!email || !password) return NextResponse.json({ error: "credentials" }, { status: 400 });
 
+  // too many wrong passwords for this email or from this IP: refused before checking the password
+  const ip = clientIp(request.headers);
+  const locked = await lockedMinutes(email, ip);
+  if (locked) return NextResponse.json({ error: "locked", minutes: locked }, { status: 429 });
+
   const supabase = getSupabaseStateless();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
     const rate = /rate limit|too many/i.test(error?.message ?? "");
+    if (!rate) await recordFailure(email, ip);
     return NextResponse.json({ error: rate ? "rate" : "credentials" }, { status: rate ? 429 : 401 });
   }
+  await clearFailures(email);
   const user = data.user;
   await supabase.auth.signOut({ scope: "local" }); // drop the password-only session: it never leaves the server
 
