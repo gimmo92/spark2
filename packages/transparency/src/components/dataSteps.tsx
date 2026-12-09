@@ -9,9 +9,6 @@ import { checkSchema, TEA_V2_EXPECTED_HEADERS, type SchemaCheckResult } from "..
 
 // Steps of the data upload (Compensation → Caricamento dati): file, column check, saved data list.
 
-/** Side box with the file instructions and the empty template: hidden for now (owner, 2026-12-04). */
-const SHOW_TEMPLATE_HELP = false;
-
 /** Empty payroll template with the expected columns (the Spark / TEA layout). */
 async function downloadTemplate() {
   const ExcelJS = (await import("exceljs")).default;
@@ -43,7 +40,7 @@ export function UploadStep({ canManage, onLoaded }: { canManage: boolean; onLoad
       const parsed = await parseExcelFromFile(file);
       if (!parsed.headers.length || !parsed.rows.length) setError(tr("Il file non contiene righe di dati."));
       else if (!checkSchema(parsed.headers).tea)
-        setError(SHOW_TEMPLATE_HELP ? tr("Il file non segue il tracciato di Spark: scarica il tracciato vuoto e copia lì i dati.") : tr("Il file non segue il tracciato di Spark."));
+        setError(tr("Il file non segue il tracciato di Spark: scarica il tracciato vuoto e copia lì i dati."));
       else onLoaded({ ...parsed, fileName: file.name });
     } catch (e) {
       setError(e instanceof WorkbookParseError && e.code === "empty" ? tr("Il file non contiene righe di dati.") : tr("Impossibile leggere il file."));
@@ -60,7 +57,7 @@ export function UploadStep({ canManage, onLoaded }: { canManage: boolean; onLoad
   }
 
   return (
-    <div className={`grid gap-3.5 ${SHOW_TEMPLATE_HELP ? "lg:grid-cols-[1fr_300px]" : ""}`}>
+    <div className="grid gap-3.5 lg:grid-cols-[1fr_300px]">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -88,19 +85,17 @@ export function UploadStep({ canManage, onLoaded }: { canManage: boolean; onLoad
         {error && <p className="max-w-md text-[12.5px] font-semibold text-red-600">{error}</p>}
         <p className="text-[11.5px] text-faint">{tr("Il file viene letto nel browser: nel database si salvano solo i dati dell'analisi, quando scegli di salvarla.")}</p>
       </div>
-      {SHOW_TEMPLATE_HELP && (
-        <div className="card space-y-2.5 p-4 text-[12.5px]">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Come preparare il file")}</p>
-          <ol className="list-decimal space-y-1.5 pl-4 text-muted">
-            <li>{tr("Scarica il tracciato vuoto.")}</li>
-            <li>{tr("Copia una riga per dipendente: sesso, livello CCNL, RAL e le altre voci retributive.")}</li>
-            <li>{tr("Le voci fisse sono mensili, la RAL e le voci variabili sono annue.")}</li>
-          </ol>
-          <GhostButton onClick={() => void downloadTemplate()} className="!px-0 flex items-center gap-1.5 !text-brand hover:!bg-transparent">
-            <Download className="h-3.5 w-3.5" /> {tr("Scarica il tracciato vuoto")}
-          </GhostButton>
-        </div>
-      )}
+      <div className="card space-y-2.5 p-4 text-[12.5px]">
+        <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Come preparare il file")}</p>
+        <ol className="list-decimal space-y-1.5 pl-4 text-muted">
+          <li>{tr("Scarica il tracciato vuoto.")}</li>
+          <li>{tr("Copia una riga per dipendente: sesso, livello CCNL, RAL e le altre voci retributive.")}</li>
+          <li>{tr("Le voci fisse sono mensili, la RAL e le voci variabili sono annue.")}</li>
+        </ol>
+        <GhostButton onClick={() => void downloadTemplate()} className="!px-0 flex items-center gap-1.5 !text-brand hover:!bg-transparent">
+          <Download className="h-3.5 w-3.5" /> {tr("Scarica il tracciato vuoto")}
+        </GhostButton>
+      </div>
     </div>
   );
 }
