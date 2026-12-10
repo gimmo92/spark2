@@ -33,9 +33,13 @@ type Result = { search?: BenchmarkSearch; error?: string };
  * free plan every search costs one credit (10 per company); giving the company's own pay for a role
  * ("Guadagna crediti") earns one credit and that role's benchmark. null credits = unlimited.
  */
+/** Last answer of the GET, kept for the browser session so the bar shows at once on the next visits. */
+let cached: { searches: BenchmarkSearch[]; credits: BenchmarkCredits | null } | null = null;
+
 export function useBenchmarkSearches(enabled = true) {
-  const [searches, setSearches] = useState<BenchmarkSearch[] | null>(null);
-  const [credits, setCredits] = useState<BenchmarkCredits | null>(null);
+  const [searches, setSearches] = useState<BenchmarkSearch[] | null>(cached?.searches ?? null);
+  // undefined = still loading, null = no credits (unlimited)
+  const [credits, setCredits] = useState<BenchmarkCredits | null | undefined>(cached ? cached.credits : undefined);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -43,14 +47,23 @@ export function useBenchmarkSearches(enabled = true) {
       .then(async (r) => {
         const body = (await r.json().catch(() => ({}))) as { searches?: BenchmarkSearch[]; credits?: BenchmarkCredits | null };
         if (!alive) return;
+        if (r.ok) cached = { searches: body.searches ?? [], credits: body.credits ?? null };
         setSearches(body.searches ?? []);
         setCredits(body.credits ?? null);
       })
-      .catch(() => alive && setSearches([]));
+      .catch(() => {
+        if (!alive) return;
+        setSearches((s) => s ?? []);
+        setCredits((c) => (c === undefined ? null : c));
+      });
     return () => {
       alive = false;
     };
   }, [enabled]);
+  // keep the session cache in step with searches and credits changed here
+  useEffect(() => {
+    if (searches && credits !== undefined) cached = { searches, credits };
+  }, [searches, credits]);
 
   const call = useCallback(async (method: "POST" | "PATCH", input: Record<string, unknown>): Promise<Result> => {
     const r = await fetch(API, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) }).catch(() => null);
@@ -67,7 +80,7 @@ export function useBenchmarkSearches(enabled = true) {
   const search = useCallback((input: Record<string, unknown>) => call("POST", input), [call]);
   const setSaved = useCallback((id: string, saved: boolean) => call("PATCH", { id, saved }), [call]);
   const limited = !!credits && !credits.unlimited;
-  return { searches, credits, limited, out: limited && credits.left <= 0, search, setSaved };
+  return { searches, credits: credits ?? null, creditsLoading: credits === undefined, limited, out: limited && credits.left <= 0, search, setSaved };
 }
 
 type Form = { role: string; level: string; ccnl: string; qualification: string; sector: string; pay: string; variable: string; people: string };

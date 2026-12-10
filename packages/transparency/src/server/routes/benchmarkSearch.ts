@@ -50,13 +50,14 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     if (caller instanceof NextResponse) return caller;
     if (!caller.modules.includes("transparency") || !caller.can(caller.person, "transparency.view")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
     try {
-      const { data, error } = await rows(caller, SEARCHES).limit(500);
+      // saved searches and credits read together (the bar of the Benchmarks page waits for both)
+      const [{ data, error }, left] = await Promise.all([rows(caller, SEARCHES).eq("data->>saved", "true").limit(500), credits(caller)]);
       if (error) throw new Error(error.message);
       const searches = (data ?? [])
         .map((r) => r.data as BenchmarkSearch)
         .filter((d) => d.saved)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      return NextResponse.json({ searches, credits: await credits(caller) });
+      return NextResponse.json({ searches, credits: left });
     } catch (e) {
       console.error("benchmark searches", e);
       return NextResponse.json({ error: "config" }, { status: 503 });

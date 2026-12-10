@@ -114,22 +114,24 @@ export function BenchmarkPage({
   const roleHref = (role: string) => (doc ? `${detailHref}?analysis=${encodeURIComponent(doc.id)}&role=${encodeURIComponent(role)}` : "#");
   const pending = loading || (!!missing.length && canManage && !failed);
   // the company's credits (free plan), shown to staff too (their searches don't spend them)
-  const creditsShown = !!searches.credits;
+  // while the credits load the bar is already shown (role search runs with credits), the count waits
+  const creditsShown = !!searches.credits || searches.creditsLoading;
   const ghostCls = "flex items-center gap-1.5 rounded-lg border border-[#dfe3ea] bg-white px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-brand hover:bg-brand-soft";
   // top right: credits left, earn credits, use credits (free plan); a plain search elsewhere
-  const searchButtons = roleSearch && canManage && searches.searches !== null && (
+  const searchButtons = roleSearch && canManage && (
     <div className="ml-auto flex flex-wrap items-center gap-2">
-      {creditsShown && (
+      {searches.creditsLoading && <span className="h-[30px] w-[92px] animate-pulse rounded-full bg-amber-50" />}
+      {searches.credits && (
         <Tooltip
           label={
-            searches.credits!.unlimited
+            searches.credits.unlimited
               ? tr("Crediti dell'azienda. Come staff Spark le tue ricerche non li consumano.")
               : tr("1 credito = 1 benchmark. Guadagni 1 credito per ogni ruolo di cui inserisci i dati.")
           }
         >
           <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold tabular-nums ${searches.out ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
             <Coins className="h-3.5 w-3.5" />
-            {tr("{0} crediti", [searches.credits!.left])}
+            {tr("{0} crediti", [searches.credits.left])}
           </span>
         </Tooltip>
       )}
@@ -229,9 +231,9 @@ export function BenchmarkPage({
               <Upload className="h-3.5 w-3.5" /> {tr("Carica dati")}
             </Link>
           )}
-          {roleSearch && canManage && creditsShown && (
+          {roleSearch && canManage && searches.credits && (
             <button type="button" onClick={() => setSearching("search")} className="text-[12.5px] font-semibold text-brand hover:underline">
-              {tr("Oppure cerca subito un ruolo con i crediti gratuiti ({0})", [searches.credits!.left])}
+              {tr("Oppure cerca subito un ruolo con i crediti gratuiti ({0})", [searches.credits.left])}
             </button>
           )}
         </div>
