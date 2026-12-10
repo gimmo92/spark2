@@ -46,6 +46,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "ai:company-lookup": "Profilo azienda dal sito",
   "ai:skills": "Competenze generate con AI",
   "ai:column-mapping": "Abbinamento colonne con AI",
+  "ai:workflow-assistant": "Assistente workflow con AI",
   "workflow:start": "Workflow avviato",
   "workflow:step": "Passaggio di workflow completato",
 };

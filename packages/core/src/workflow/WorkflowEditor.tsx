@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Eye, Flag, GripVertical, Plus, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, Flag, GripVertical, Plus, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { tr } from "../i18n/i18n";
 import { Modal, PrimaryButton, Popover, Tooltip } from "../ui/ui";
 import { useCollection } from "../data/DataProvider";
@@ -46,6 +47,7 @@ const smallInput = "w-full rounded-lg border border-[#dfe3ea] bg-white px-2.5 py
 /** Workflow → Configura → a workflow: blocks on the left, the flow in the middle, settings on the right. */
 export function WorkflowEditor({ id }: { id: string | null }) {
   const { defs, saveDef, runs, users, nameOf, canManage, hydrated } = useWorkflows();
+  const router = useRouter();
   const stored = defs.find((d) => d.id === id);
   const [draft, setDraft] = useState<WorkflowDef | null>(null);
   const [sel, setSel] = useState<string>("avvio");
@@ -138,6 +140,16 @@ export function WorkflowEditor({ id }: { id: string | null }) {
         {dirty && <span className="text-[11.5px] font-semibold text-amber-700">{tr("Modifiche non salvate")}</span>}
         {running > 0 && def.status === "pubblicato" && <span className="text-[11.5px] text-muted">{tr("{0} in corso: le modifiche valgono per i nuovi avvii", [running])}</span>}
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (dirty) save();
+              router.push(`/workflow/assistente?id=${encodeURIComponent(def.id)}`);
+            }}
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-brand" /> {tr("Assistente")}
+          </button>
           <button type="button" onClick={() => setPreview(true)} className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
             <Eye className="h-3.5 w-3.5" /> {tr("Anteprima")}
           </button>

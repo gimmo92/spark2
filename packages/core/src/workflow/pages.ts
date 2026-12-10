@@ -3,5 +3,6 @@ export const WORKFLOW_PAGES = [
   { slug: "avviati", title: "Workflow avviati" },
   { slug: "configura", title: "Configura workflow" },
   { slug: "modifica", title: "Modifica workflow" },
+  { slug: "assistente", title: "Assistente workflow" },
   { slug: "dettaglio", title: "Workflow" },
 ];

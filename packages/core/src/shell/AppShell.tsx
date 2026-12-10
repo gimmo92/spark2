@@ -98,6 +98,22 @@ function NoTenant() {
   return pathname === "/" || pathname.startsWith("/spark") ? <SparkPanel /> : <TenantPicker path={pathname} />;
 }
 
+/** Pages shown full screen, without the side menu (they carry their own way back). */
+export const FOCUS_PATHS = ["/workflow/assistente"];
+
+/** Hides the side menu on focus pages. Reads the path, so it sits in Suspense with the menu as fallback (no layout shift elsewhere). */
+function NotFocus({ children }: { children: React.ReactNode }) {
+  return FOCUS_PATHS.includes(usePathname()) ? null : <>{children}</>;
+}
+
+function WithoutFocus({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={children}>
+      <NotFocus>{children}</NotFocus>
+    </Suspense>
+  );
+}
+
 /** Authenticated app frame: sidebar, data banner, toasts. Rendered by each app's (app)/layout via a client wrapper. */
 export function AppShell({ config, children }: { config: SparkConfig; children: React.ReactNode }) {
   const [drawer, setDrawer] = useState(false);
@@ -106,13 +122,15 @@ export function AppShell({ config, children }: { config: SparkConfig; children: 
     <SparkProvider config={config}>
       <div className="flex min-h-screen">
         {/* desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 p-3 pr-0 lg:block print:hidden">
-          <div className="card h-full overflow-hidden !rounded-2xl">
-            <Suspense fallback={null}>
-              <Sidebar />
-            </Suspense>
-          </div>
-        </aside>
+        <WithoutFocus>
+          <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 p-3 pr-0 lg:block print:hidden">
+            <div className="card h-full overflow-hidden !rounded-2xl">
+              <Suspense fallback={null}>
+                <Sidebar />
+              </Suspense>
+            </div>
+          </aside>
+        </WithoutFocus>
 
         {/* mobile drawer */}
         {drawer && (
@@ -135,18 +153,20 @@ export function AppShell({ config, children }: { config: SparkConfig; children: 
         )}
 
         <div className="min-w-0 flex-1">
-          <header className="flex items-center gap-3 px-4 pt-4 lg:hidden print:hidden">
-            <button
-              type="button"
-              aria-label={tr("Apri menu")}
-              onClick={() => setDrawer(true)}
-              className="card grid h-10 w-10 place-items-center"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <SparkLogo className="h-6 w-5" />
-            <span className="font-semibold">{config.appName}</span>
-          </header>
+          <WithoutFocus>
+            <header className="flex items-center gap-3 px-4 pt-4 lg:hidden print:hidden">
+              <button
+                type="button"
+                aria-label={tr("Apri menu")}
+                onClick={() => setDrawer(true)}
+                className="card grid h-10 w-10 place-items-center"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <SparkLogo className="h-6 w-5" />
+              <span className="font-semibold">{config.appName}</span>
+            </header>
+          </WithoutFocus>
           <main className="px-4 py-5 lg:px-6 lg:py-4 print:p-0">
             <ImpersonationBar />
             <DataBanner />

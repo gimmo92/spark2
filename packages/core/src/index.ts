@@ -22,6 +22,7 @@ export * from "./workflow/ui";
 export * from "./workflow/WorkflowEditor";
 export * from "./workflow/WorkflowPages";
 export * from "./workflow/pages";
+export * from "./workflow/WorkflowAssistant";
 export * from "./people/MyProfile";
 export * from "./people/invites";
 export * from "./people/tenants";

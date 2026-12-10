@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, Check, ChevronRight, CopyPlus, Download, Loader2, Pencil, Play, Plus, Search, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, Check, ChevronRight, CopyPlus, Download, Loader2, Pencil, Play, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { tr } from "../i18n/i18n";
 import { FilterMenu, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
 import { MultiSelect } from "../ui/MultiSelect";
@@ -33,6 +33,7 @@ import { WF_TEMPLATES } from "./templates";
 import { useWorkflows } from "./store";
 import { DefStatusPill, KindIcon, RunStatusPill, fmtDate } from "./ui";
 import { WorkflowEditor } from "./WorkflowEditor";
+import { WorkflowAssistant } from "./WorkflowAssistant";
 
 export function WorkflowArea({ slug = "" }: { slug?: string }) {
   return (
@@ -49,6 +50,7 @@ function Area({ slug }: { slug: string }) {
   if (slug === "avviati") return <RunsList />;
   if (slug === "configura") return <DefinitionsList />;
   if (slug === "modifica") return <WorkflowEditor id={id} />;
+  if (slug === "assistente") return <WorkflowAssistant id={id} />;
   if (slug === "dettaglio") return <RunPage id={id} />;
   return <div className="card px-5 py-10 text-center text-[12.5px] text-muted">{tr("Pagina non trovata.")}</div>;
 }
@@ -323,10 +325,10 @@ function DefinitionsList() {
   if (!hydrated) return null;
   if (!canManage) return <div className="card px-5 py-10 text-center text-[12.5px] text-muted">{tr("Non hai il permesso di configurare i workflow.")}</div>;
 
-  const create = (base: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps">) => {
+  const create = (base: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps">, assistant?: boolean) => {
     const d: WorkflowDef = { ...base, id: wfId("wf"), status: "bozza", createdAt: new Date().toISOString() };
     saveDef(d);
-    router.push(`/workflow/modifica?id=${encodeURIComponent(d.id)}`);
+    router.push(`/workflow/${assistant ? "assistente" : "modifica"}?id=${encodeURIComponent(d.id)}`);
   };
   const sorted = [...defs].sort((a, b) => Number(a.status === "archiviato") - Number(b.status === "archiviato") || a.name.localeCompare(b.name));
 
@@ -383,6 +385,9 @@ function DefinitionsList() {
                         <IconAction label="Modifica" href={`/workflow/modifica?id=${encodeURIComponent(d.id)}`}>
                           <Pencil className="h-3.5 w-3.5" />
                         </IconAction>
+                        <IconAction label="Modifica con l'assistente" href={`/workflow/assistente?id=${encodeURIComponent(d.id)}`}>
+                          <Sparkles className="h-3.5 w-3.5" />
+                        </IconAction>
                         <IconAction label="Duplica" onClick={() => create({ ...d, name: `${d.name} (copia)` })}>
                           <CopyPlus className="h-3.5 w-3.5" />
                         </IconAction>
@@ -437,9 +442,22 @@ function IconAction({ label, onClick, href, danger, children }: { label: string;
   );
 }
 
-function TemplatePicker({ onPick }: { onPick: (d: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps">) => void }) {
+function TemplatePicker({ onPick }: { onPick: (d: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps">, assistant?: boolean) => void }) {
   return (
     <div className="grid grid-cols-2 gap-2.5">
+      <button
+        type="button"
+        onClick={() => onPick({ name: tr("Nuovo workflow"), aboutPerson: true, starters: ["hr"], steps: [] }, true)}
+        className="flex items-start gap-2.5 rounded-xl border border-brand/40 bg-brand-soft/40 px-3.5 py-3 text-left hover:border-brand"
+      >
+        <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand text-white">
+          <Sparkles className="h-4 w-4" />
+        </span>
+        <span>
+          <span className="block text-[13px] font-semibold">{tr("Descrivilo all'assistente")}</span>
+          <span className="block text-[12px] text-muted">{tr("Spiega il processo o allega una procedura")}</span>
+        </span>
+      </button>
       <button
         type="button"
         onClick={() => onPick({ name: tr("Nuovo workflow"), aboutPerson: true, starters: ["hr"], steps: [] })}
