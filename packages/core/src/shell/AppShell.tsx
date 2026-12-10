@@ -99,7 +99,7 @@ function NoTenant() {
 }
 
 /** Pages shown full screen, without the side menu (they carry their own way back). */
-export const FOCUS_PATHS = ["/workflow/assistente"];
+export const FOCUS_PATHS = ["/workflow/modifica", "/workflow/assistente"];
 
 /** Hides the side menu on focus pages. Reads the path, so it sits in Suspense with the menu as fallback (no layout shift elsewhere). */
 function NotFocus({ children }: { children: React.ReactNode }) {

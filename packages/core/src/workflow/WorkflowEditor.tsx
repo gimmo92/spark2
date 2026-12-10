@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Eye, Flag, GripVertical, Plus, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, Flag, GripVertical, Plus, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { tr } from "../i18n/i18n";
 import { Modal, PrimaryButton, Popover, Tooltip } from "../ui/ui";
 import { useCollection } from "../data/DataProvider";
@@ -39,15 +38,24 @@ import {
 } from "./model";
 import { useWorkflows } from "./store";
 import { DefStatusPill, KindIcon, stepSubtitle } from "./ui";
+import { AssistantPanel } from "./WorkflowAssistant";
+import { changes, type WfContent } from "./assistant";
+import { useCore } from "../shell/SparkProvider";
 
 type Drag = { kind: StepKind } | { move: string } | null;
 const labelCls = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted";
 const smallInput = "w-full rounded-lg border border-[#dfe3ea] bg-white px-2.5 py-1.5 text-[12.5px] outline-none focus:border-brand";
 
-/** Workflow → Configura → a workflow: blocks on the left, the flow in the middle, settings on the right. */
+/**
+ * Workflow → Configura → a workflow, full screen: the assistant chat on the left (closable), then the
+ * blocks, the flow and the settings of the selected block.
+ */
 export function WorkflowEditor({ id }: { id: string | null }) {
   const { defs, saveDef, runs, users, nameOf, canManage, hydrated } = useWorkflows();
-  const router = useRouter();
+  const { notify } = useCore();
+  const [chatOpen, setChatOpen] = useState(true);
+  /** The draft comes from an assistant proposal: its new / changed blocks are marked until saved. */
+  const [fromAi, setFromAi] = useState(false);
   const stored = defs.find((d) => d.id === id);
   const [draft, setDraft] = useState<WorkflowDef | null>(null);
   const [sel, setSel] = useState<string>("avvio");
@@ -87,6 +95,7 @@ export function WorkflowEditor({ id }: { id: string | null }) {
     const now = new Date().toISOString();
     saveDef({ ...def, status, updatedAt: now, ...(status === "pubblicato" && { publishedAt: now }) });
     setDraft(null);
+    setFromAi(false);
   };
   const publish = () => {
     if (issues.length) return setShowIssues(true);
@@ -124,32 +133,34 @@ export function WorkflowEditor({ id }: { id: string | null }) {
   const fieldLabel = (fid?: string) => allFields(def.steps).find((f) => f.id === fid)?.label ?? "—";
   const selected = sel === "avvio" ? undefined : findStep(def.steps, sel);
 
-  const ctx: FlowCtx = { drag, setDrag, drop, add, sel, setSel, bad: showIssues ? bad : new Set(), fieldLabel, nameOf };
+  const marks = fromAi && stored ? changes(stored, def).marks : new Map<string, "nuovo" | "modificato">();
+  const ctx: FlowCtx = { drag, setDrag, drop, add, sel, setSel, bad: showIssues ? bad : new Set(), fieldLabel, nameOf, marks };
+  const applyProposal = (p: WfContent) => {
+    setDraft({ ...def, ...p });
+    setFromAi(true);
+    setSel("avvio");
+    setShowIssues(false);
+    notify(tr("Proposta caricata nell'editor: salva o pubblica per renderla effettiva."));
+  };
 
   return (
-    <div className="space-y-3">
+    <div className="flex h-[calc(100vh-40px)] min-h-[600px] flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[13px] text-muted">
-          <Link href="/workflow/configura" className="hover:text-ink">
-            {tr("Workflow")}
+        <Tooltip label="Torna ai workflow">
+          <Link href="/workflow/configura" aria-label={tr("Torna ai workflow")} className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-white text-muted hover:border-brand hover:text-brand">
+            <ArrowLeft className="h-4 w-4" />
           </Link>
-          <span className="mx-1.5">/</span>
-          <span className="font-semibold text-ink">{def.name || tr("Senza nome")}</span>
-        </p>
+        </Tooltip>
+        <p className="text-[13px] font-semibold">{def.name || tr("Senza nome")}</p>
         <DefStatusPill status={def.status} />
         {dirty && <span className="text-[11.5px] font-semibold text-amber-700">{tr("Modifiche non salvate")}</span>}
         {running > 0 && def.status === "pubblicato" && <span className="text-[11.5px] text-muted">{tr("{0} in corso: le modifiche valgono per i nuovi avvii", [running])}</span>}
         <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (dirty) save();
-              router.push(`/workflow/assistente?id=${encodeURIComponent(def.id)}`);
-            }}
-            className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-brand" /> {tr("Assistente")}
-          </button>
+          {!chatOpen && (
+            <button type="button" onClick={() => setChatOpen(true)} className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
+              <Sparkles className="h-3.5 w-3.5 text-brand" /> {tr("Assistente")}
+            </button>
+          )}
           <button type="button" onClick={() => setPreview(true)} className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
             <Eye className="h-3.5 w-3.5" /> {tr("Anteprima")}
           </button>
@@ -183,9 +194,15 @@ export function WorkflowEditor({ id }: { id: string | null }) {
         </div>
       )}
 
-      <div className="card grid min-h-[620px] grid-cols-[180px_1fr_300px] overflow-hidden">
+      <div className="flex min-h-0 flex-1 gap-3">
+      {chatOpen && (
+        <div className="flex w-[340px] shrink-0 flex-col">
+          <AssistantPanel workflowId={def.id} base={stored ?? def} current={def} onApply={applyProposal} onClose={() => setChatOpen(false)} />
+        </div>
+      )}
+      <div className="card grid min-h-0 min-w-0 flex-1 grid-cols-[170px_1fr_290px] overflow-hidden">
         {/* blocks */}
-        <aside className="border-r border-line p-3">
+        <aside className="overflow-y-auto border-r border-line p-3">
           <p className={labelCls}>{tr("Blocchi")}</p>
           <div className="space-y-1.5">
             {STEP_KINDS.map((k) => (
@@ -248,6 +265,7 @@ export function WorkflowEditor({ id }: { id: string | null }) {
           )}
         </aside>
       </div>
+      </div>
 
       {preview && <Preview def={def} fieldLabel={fieldLabel} nameOf={nameOf} onClose={() => setPreview(false)} />}
     </div>
@@ -264,9 +282,10 @@ type FlowCtx = {
   bad: Set<string | undefined>;
   fieldLabel: (id?: string) => string;
   nameOf: (id?: string) => string;
+  marks: Map<string, "nuovo" | "modificato">;
 };
 
-function NodeCard({ active, onClick, icon, title, subtitle, error, drag }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; subtitle: string; error?: boolean; drag?: { onStart: (e: React.DragEvent) => void; onEnd: () => void } }) {
+function NodeCard({ active, onClick, icon, title, subtitle, error, drag, mark }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; subtitle: string; error?: boolean; drag?: { onStart: (e: React.DragEvent) => void; onEnd: () => void }; mark?: "nuovo" | "modificato" }) {
   return (
     <button
       type="button"
@@ -274,7 +293,7 @@ function NodeCard({ active, onClick, icon, title, subtitle, error, drag }: { act
       draggable={!!drag}
       onDragStart={drag?.onStart}
       onDragEnd={drag?.onEnd}
-      className={`flex w-[250px] items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-left shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition-colors ${
+      className={`relative flex w-[250px] items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-left shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition-colors ${
         error ? "border-red-400" : active ? "border-brand ring-3 ring-brand/15" : "border-line hover:border-brand/50"
       } ${drag ? "cursor-grab active:cursor-grabbing" : ""}`}
     >
@@ -283,6 +302,7 @@ function NodeCard({ active, onClick, icon, title, subtitle, error, drag }: { act
         <span className="block truncate text-[12.5px] font-semibold">{title}</span>
         <span className="block truncate text-[11.5px] text-muted">{subtitle}</span>
       </span>
+      {mark && <span className="absolute -right-2 -top-2 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">{mark === "nuovo" ? tr("Nuovo") : tr("Modificato")}</span>}
     </button>
   );
 }
@@ -312,6 +332,7 @@ function StepNode({ step, ctx }: { step: WfStep; ctx: FlowCtx }) {
       title={step.title || tr(kindInfo(step.kind).label)}
       subtitle={stepSubtitle(step, ctx.fieldLabel, ctx.nameOf)}
       error={ctx.bad.has(step.id)}
+      mark={ctx.marks.get(step.id)}
       drag={{
         onStart: (e) => {
           e.dataTransfer.setData("text/plain", step.id);
