@@ -157,10 +157,10 @@ export function MappingStep({
       if (!r.ok || !data.mapping) {
         const error =
           data.error === "ai_config"
-            ? tr("Servizio AI non configurato: abbina le colonne a mano.")
+            ? tr("Abbinamento automatico non disponibile: abbina le colonne a mano.")
             : data.error === "rate"
               ? tr("Troppe richieste: riprova tra qualche minuto.")
-              : tr("Abbinamento con AI non riuscito: abbina le colonne a mano.");
+              : tr("Abbinamento automatico non riuscito: abbina le colonne a mano.");
         setAi({ busy: false, notes: [], error });
         return;
       }
@@ -168,9 +168,9 @@ export function MappingStep({
       setAiRoles((s) => [...s, ...added]);
       setAi({ busy: false, notes: data.notes ?? [] });
       onMapping(next);
-      notify(added.length ? tr("{0} colonne abbinate con AI: controllale prima di procedere", [added.length]) : tr("Nessun altro abbinamento trovato"));
+      notify(added.length ? tr("{0} colonne abbinate automaticamente: controllale prima di procedere", [added.length]) : tr("Nessun altro abbinamento trovato"));
     } catch {
-      if (!c.signal.aborted) setAi({ busy: false, notes: [], error: tr("Abbinamento con AI non riuscito: abbina le colonne a mano.") });
+      if (!c.signal.aborted) setAi({ busy: false, notes: [], error: tr("Abbinamento automatico non riuscito: abbina le colonne a mano.") });
     }
   };
   useEffect(() => {
@@ -194,7 +194,7 @@ export function MappingStep({
         </div>
         {!ai.busy && freeCols > 0 && fields.some((f) => mapping[f.role] == null) && (
           <GhostButton onClick={() => void runAi()} className="flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5" /> {tr("Abbina con AI")}
+            <Sparkles className="h-3.5 w-3.5" /> {tr("Abbina automaticamente")}
           </GhostButton>
         )}
         <GhostButton onClick={onBack} className="flex items-center gap-1.5">
@@ -206,7 +206,7 @@ export function MappingStep({
       {ai.busy ? (
         <div className="card flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
           <Loader2 className="h-7 w-7 animate-spin text-brand" />
-          <p className="text-[13px] font-semibold">{tr("L'AI sta abbinando le colonne…")}</p>
+          <p className="text-[13px] font-semibold">{tr("Caricamento tracciato in corso…")}</p>
         </div>
       ) : (
         <>
@@ -248,9 +248,9 @@ export function MappingStep({
                         {f.badge === "required" && <span className="ml-2 text-[11px] font-semibold text-amber-700">{tr("raccomandato")}</span>}
                         {f.badge === "recommended" && <span className="ml-2 text-[11px] font-semibold text-amber-700">{tr("consigliato")}</span>}
                         {aiRoles.includes(f.role) && mapping[f.role] != null && (
-                          <Tooltip label={tr("Abbinato dall'AI: controlla che sia corretto")}>
+                          <Tooltip label={tr("Abbinato automaticamente: controlla che sia corretto")}>
                             <span className="ml-2 inline-flex items-center gap-0.5 rounded bg-brand-soft px-1 py-px align-middle text-[10.5px] font-bold text-brand">
-                              <Sparkles className="h-2.5 w-2.5" /> AI
+                              <Sparkles className="h-2.5 w-2.5" /> {tr("Auto")}
                             </span>
                           </Tooltip>
                         )}
