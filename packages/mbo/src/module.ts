@@ -3,6 +3,7 @@ import { mboLetters } from "./lib/letters";
 import { mboWorkflow } from "./lib/workflowPlugin";
 import type { MboOptions } from "./lib/mbo";
 import { EN } from "./i18n/en";
+import { mboAsk } from "./lib/ask";
 
 const G = "MBO";
 
@@ -74,6 +75,7 @@ const baseModule: SparkModule = {
   collections: ["schede", "objectives", "presets", "workflows"],
   permissions: MBO_PERMISSIONS,
   messages: { en: EN },
+  ask: mboAsk,
   // enforced by /api/data on the server
   access: {
     schede: {

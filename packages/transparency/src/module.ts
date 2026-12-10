@@ -1,5 +1,6 @@
 import type { Doc, PermissionDef, SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
+import { transparencyAsk } from "./lib/ask";
 
 const G = "Trasparenza retributiva";
 
@@ -62,6 +63,7 @@ export const transparencyModule: SparkModule = {
   collections: [PAY_ANALYSES, ROLE_WEIGHTS, BENCHMARKS, ROLE_PROFILES, CCNL_TABLES, SR_CYCLES, SR_SHEETS, SR_HISTORY],
   permissions: TRANSPARENCY_PERMISSIONS,
   messages: { en: EN },
+  ask: transparencyAsk,
   // pay data: readable and writable only with the module's permissions (enforced by /api/data)
   // benchmark scope chosen by the company (Benchmarks page)
   settingsAccess: { benchmark: ["transparency.manage"], jobGrading: ["transparency.manage"], salaryBands: ["transparency.manage"] },

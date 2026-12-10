@@ -16,6 +16,7 @@ import { EN } from "./i18n/en";
 export default defineConfig({
   appName: "Spark",
   home: "/azienda/utenti",
+  askMyData: true,
   // English copy of this app (core and modules bring their own); users switch IT / EN from the menu
   messages: { en: EN },
   org: {

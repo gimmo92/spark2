@@ -4,6 +4,7 @@ import type { CollectionAccess, SettingsAccess } from "./access/rules";
 import type { LetterSource } from "./letters/data";
 import type { Locale, Messages } from "./i18n/i18n";
 import type { WorkflowPlugin } from "./workflow/plugin";
+import type { AskSource } from "./ask/model";
 
 /** Every stored record has a string id. */
 export type Doc = { id: string };
@@ -53,6 +54,8 @@ export interface SparkModule {
   messages?: Messages;
   /** Ready-made workflows and actions the module adds to the workflow engine. */
   workflow?: WorkflowPlugin;
+  /** Tables the module offers to Ask my data (dashboard). */
+  ask?: AskSource;
 }
 
 export interface OrgConfig {
@@ -134,6 +137,8 @@ export interface SparkConfig {
    * contracts), used to tailor AI analyses and benchmarks (default false; on in `apps/free`).
    */
   onboarding?: boolean;
+  /** Ask my data at the top of the dashboard (default false); needs the app route `/api/ask`. */
+  askMyData?: boolean;
   /** Tooltip of the `locked` menu entries (default "Non incluso nel tuo piano"). Italian, translated with tr(). */
   lockedHint?: string;
   /** localStorage key prefix for the browser-only fallback. */
