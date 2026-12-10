@@ -31,6 +31,7 @@ export const EN: Record<string, string> = {
   "Apri un'analisi dallo storico": "Open an analysis from the history",
   "Nessuna analisi disponibile.": "No analysis available.",
   "Carica il tracciato retributivo": "Upload the payroll file",
+  "Carica il tuo tracciato retributivo": "Upload your payroll file",
   "File .xlsx o .csv, una riga per dipendente. Trascinalo qui o sceglilo dal computer.": ".xlsx or .csv file, one row per employee. Drop it here or pick it from your computer.",
   "Lettura file…": "Reading file…",
   "Scegli file": "Choose file",

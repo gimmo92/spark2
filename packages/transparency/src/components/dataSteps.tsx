@@ -74,7 +74,7 @@ export function UploadStep({ canManage, onLoaded }: { canManage: boolean; onLoad
           <FileSpreadsheet className="h-6 w-6" />
         </div>
         <div>
-          <p className="text-[14px] font-semibold">{tr("Carica il tracciato retributivo")}</p>
+          <p className="text-[14px] font-semibold">{tr("Carica il tuo tracciato retributivo")}</p>
           <p className="mt-1 text-[12.5px] text-muted">{tr("File .xlsx o .csv, una riga per dipendente. Trascinalo qui o sceglilo dal computer.")}</p>
         </div>
         <input ref={input} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => void load(e.target.files?.[0])} />
