@@ -35,7 +35,7 @@ export function createSparkRoute(config: AppConfig) {
       const stored = await readModules(!!config.multiTenant);
       const body: SparkPanelDTO = {
         modules: config.modules.map((m) => ({ id: m.id, label: m.label ?? m.id })),
-        installation: (stored.installation.enabled ?? ids).filter((id) => ids.includes(id)),
+        installation: (stored.installation.enabled ?? ids.filter((id) => !config.modulesOff?.includes(id))).filter((id) => ids.includes(id)),
         multiTenant: !!config.multiTenant,
         tenantModules: Object.fromEntries([...stored.tenants].filter(([, t]) => t.enabled).map(([id, t]) => [id, t.enabled!])),
         tenantDefault: config.tenantModules,

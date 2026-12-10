@@ -20,6 +20,8 @@ interface DataCtx {
   reset: () => void;
   /** Spark panel: the modules just saved apply to this page without a reload (the server already enforces them). */
   setViewerModules: (modules: string[], hidden?: string[]) => void;
+  /** Records a server route already saved (e.g. /api/workflow): shown here and never sent back. */
+  applyServer: (collection: string, docs: Doc[]) => void;
 }
 
 const Ctx = createContext<DataCtx | null>(null);
@@ -197,12 +199,22 @@ export function DataProvider({ collections, seed, migrate, storagePrefix, onSave
     });
   }, []);
 
+  const applyServer = useCallback((c: string, docs: Doc[]) => {
+    const merge = (list: Doc[] = []) => {
+      const byId = new Map(docs.map((d) => [d.id, d]));
+      return [...list.map((d) => byId.get(d.id) ?? d), ...docs.filter((d) => !list.some((x) => x.id === d.id))];
+    };
+    // the saved snapshot gets the same objects, so the diff sees nothing to send
+    if (synced.current) synced.current = { ...synced.current, [c]: merge(synced.current[c]) };
+    setData((d) => ({ ...d, [c]: merge(d[c]) }));
+  }, []);
+
   const reset = useCallback(() => setData(fill(collections, seed?.())), [collections, seed]);
   const setViewerModules = useCallback((modules: string[], hidden?: string[]) => setViewer((v) => (v ? { ...v, modules, ...(hidden && { hiddenFeatures: hidden }) } : v)), []);
 
   const value = useMemo(
-    () => ({ data, setCollection, hydrated, dataSource, dataMessage, viewer, reset, setViewerModules }),
-    [data, setCollection, hydrated, dataSource, dataMessage, viewer, reset, setViewerModules],
+    () => ({ data, setCollection, hydrated, dataSource, dataMessage, viewer, reset, setViewerModules, applyServer }),
+    [data, setCollection, hydrated, dataSource, dataMessage, viewer, reset, setViewerModules, applyServer],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

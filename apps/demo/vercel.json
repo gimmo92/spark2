@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/appraisal",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/workflow",
+      "schedule": "30 6 * * *"
     }
   ]
 }

@@ -11,7 +11,7 @@ import { adminConfigured } from "../supabase/admin";
 import { authConfigured } from "../supabase/env";
 import { readModules } from "./modules";
 
-export type CallerConfig = Pick<SparkConfig, "modules" | "permissions" | "multiTenant" | "tenantModules"> & { org?: SparkConfig["org"] };
+export type CallerConfig = Pick<SparkConfig, "modules" | "permissions" | "multiTenant" | "tenantModules" | "modulesOff"> & { org?: SparkConfig["org"] };
 
 /**
  * The caller with permissions; `tenant` is set only in multi-tenant apps (every query is scoped to it).

@@ -18,6 +18,7 @@ import {
   type LetterVariable,
 } from "./data";
 import { pdfUrl, renderLetter } from "./pdf";
+import { WF_DEFINITIONS, allFields, fieldKey, type WorkflowDef } from "../workflow/model";
 import { tr } from "../i18n/i18n";
 import { RichBody, type RichBodyHandle } from "./RichBody";
 
@@ -42,7 +43,20 @@ export function useLetterVariables() {
   const { data } = useData();
   const [users] = useCollection<User>("users");
   const sources = useMemo(() => [...config.modules.flatMap((m) => (m.letters ? [m.letters] : [])), ...(config.letters ? [config.letters] : [])], [config]);
-  const variables = useMemo<LetterVariable[]>(() => [...CORE_LETTER_VARIABLES, ...sources.flatMap((s) => s.variables)], [sources]);
+  // fields of the workflows' forms: filled when a letter is generated from a workflow step
+  const wfDefs = data[WF_DEFINITIONS] as WorkflowDef[] | undefined;
+  const variables = useMemo<LetterVariable[]>(() => {
+    const seen = new Set<string>();
+    const wf = (wfDefs ?? []).flatMap((d) =>
+      allFields(d.steps).flatMap((f) => {
+        const key = fieldKey(f.label);
+        if (!key || seen.has(key)) return [];
+        seen.add(key);
+        return [{ key, label: f.label, group: "Workflow" }];
+      }),
+    );
+    return [...CORE_LETTER_VARIABLES, ...sources.flatMap((s) => s.variables), ...wf];
+  }, [sources, wfDefs]);
   const valuesFor = (user: User): Record<string, LetterValue> => {
     const ctx = { user, users, data, orgName: config.org.name };
     return Object.assign(coreLetterValues(ctx), ...sources.map((s) => s.values(ctx)));

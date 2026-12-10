@@ -119,6 +119,11 @@ export interface SparkConfig {
    * panel (default: every module on in the installation).
    */
   tenantModules?: string[];
+  /**
+   * Modules built into the app but off until Spark staff switch them on in the Spark panel (used while
+   * the installation has no saved choice; e.g. the core workflow module outside the demo).
+   */
+  modulesOff?: string[];
   /** Multi-tenant apps: the "Stai lavorando su X · Cambia azienda" bar shown to staff above every page (default true). */
   tenantBar?: boolean;
   /**
@@ -137,9 +142,9 @@ export interface SparkConfig {
  * panel; undefined = all of `config.modules`). `tenant` (multi-tenant apps): modules of the caller's
  * company (undefined = `config.tenantModules`, else the installation's).
  */
-export function enabledModules(config: Pick<SparkConfig, "modules" | "multiTenant" | "tenantModules">, installation?: string[], tenant?: string[]) {
+export function enabledModules(config: Pick<SparkConfig, "modules" | "multiTenant" | "tenantModules" | "modulesOff">, installation?: string[], tenant?: string[]) {
   const all = config.modules.map((m) => m.id);
-  const inst = installation ?? all;
+  const inst = installation ?? all.filter((id) => !config.modulesOff?.includes(id));
   const own = config.multiTenant ? (tenant ?? config.tenantModules ?? inst) : inst;
   return all.filter((id) => inst.includes(id) && own.includes(id));
 }

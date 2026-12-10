@@ -1,5 +1,5 @@
-import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, Settings, Star, Target } from "lucide-react";
-import { companyNav, defineConfig, type Doc } from "@spark/core";
+import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, Settings, Star, Target, Workflow as WorkflowIcon } from "lucide-react";
+import { companyNav, defineConfig, workflowModule, type Doc } from "@spark/core";
 import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
 import { appraisalModule } from "@spark/appraisal";
@@ -25,7 +25,7 @@ export default defineConfig({
     businessUnits: BUSINESS_UNITS,
     teams: TEAMS,
   },
-  modules: [mboModule, transparencyModule, appraisalModule, skillsModule, trainingModule],
+  modules: [mboModule, transparencyModule, appraisalModule, skillsModule, trainingModule, workflowModule],
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
@@ -102,6 +102,17 @@ export default defineConfig({
         { label: "Corsi", href: "/formazione/corsi" },
         { label: "Attestati", href: "/formazione/attestati", permission: "training.view" },
         { label: "Piani di formazione", href: "/formazione/piani", permission: "training.manage" },
+      ],
+    },
+    {
+      id: "workflow",
+      label: "Workflow",
+      icon: WorkflowIcon,
+      module: "workflow",
+      children: [
+        { label: "Le mie attività", href: "/workflow" },
+        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
+        { label: "Configura", href: "/workflow/configura", permission: "workflow.manage" },
       ],
     },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },

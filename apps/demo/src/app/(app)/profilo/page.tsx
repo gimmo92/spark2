@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { MyProfile } from "@spark/core";
+import { MyProfile, MyWorkflowInbox } from "@spark/core";
 import { MyWorkflowTasks } from "@spark/mbo";
 import { MyAppraisalTasks } from "@spark/appraisal";
 
@@ -10,6 +10,7 @@ export default function ProfiloPage() {
     <MyProfile>
       <MyWorkflowTasks />
       <MyAppraisalTasks />
+      <MyWorkflowInbox />
     </MyProfile>
   );
 }

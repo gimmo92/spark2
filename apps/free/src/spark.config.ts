@@ -1,5 +1,5 @@
-import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, Settings, Star, Target } from "lucide-react";
-import { companyNav, defineConfig } from "@spark/core";
+import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, Settings, Star, Target, Workflow as WorkflowIcon } from "lucide-react";
+import { companyNav, defineConfig, workflowModule } from "@spark/core";
 import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
 import { EN } from "./i18n/en";
@@ -23,7 +23,9 @@ export default defineConfig({
   lockedHint: "Non incluso nel piano Free: scrivici per attivarlo",
   // per-tenant: the company name comes from the settings document "org" written when the tenant is created
   org: { name: "Spark", emailDomains: [], companies: [], teams: [] },
-  modules: [transparencyModule, mboModule],
+  modules: [transparencyModule, mboModule, workflowModule],
+  // core workflow engine: built in, off until Spark staff switch it on (Pannello Spark)
+  modulesOff: ["workflow"],
   // what a new company gets (the rest is shown locked until staff switch it on in the Spark panel)
   tenantModules: ["transparency"],
   nav: [
@@ -96,6 +98,17 @@ export default defineConfig({
         { label: "Corsi", href: "/formazione/corsi", locked: true },
         { label: "Attestati", href: "/formazione/attestati", locked: true },
         { label: "Piani di formazione", href: "/formazione/piani", locked: true },
+      ],
+    },
+    {
+      id: "workflow",
+      label: "Workflow",
+      icon: WorkflowIcon,
+      module: "workflow",
+      children: [
+        { label: "Le mie attività", href: "/workflow" },
+        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
+        { label: "Configura", href: "/workflow/configura", permission: "workflow.manage" },
       ],
     },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },

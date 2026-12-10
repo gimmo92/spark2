@@ -46,6 +46,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "ai:company-lookup": "Profilo azienda dal sito",
   "ai:skills": "Competenze generate con AI",
   "ai:column-mapping": "Abbinamento colonne con AI",
+  "workflow:start": "Workflow avviato",
+  "workflow:step": "Passaggio di workflow completato",
 };
 
 /** Collections saved through /api/data, by the name shown in the panel. */
@@ -69,4 +71,6 @@ export const COLLECTION_LABELS: Record<string, string> = {
   appraisalForms: "Schede di valutazione",
   appraisalCalibrations: "Calibrazioni",
   skills: "Competenze",
+  wfDefinitions: "Workflow",
+  wfRuns: "Workflow avviati",
 };
