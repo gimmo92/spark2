@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { WF_TEMPLATES } from "./templates";
-import { canStart, completeStep, fillText, reportsOf, startRun, stepAfter, tick, validate, type EngineCtx, type WfStep, type WorkflowDef } from "./model";
+import { WF_TEMPLATES, exampleWorkflows } from "./templates";
+import type { LetterTemplate } from "../letters/data";
+import { canStart, completeStep, fillText, reportsOf, startRun, stepAfter, tick, validate, wfId, type EngineCtx, type WfField, type WfStep, type WorkflowDef } from "./model";
 
 const users = [
   { id: "hr", firstName: "Giulia", lastName: "Neri", status: "attivo" as const },
@@ -12,9 +13,17 @@ const ctx = (now = "2027-01-10T09:00:00.000Z"): EngineCtx => ({ users, hr: ["hr"
 
 const def = (steps: WfStep[], aboutPerson = true): WorkflowDef => ({ id: "wf1", name: "Salary review", status: "pubblicato", aboutPerson, starters: ["hr", "responsabile"], steps, createdAt: "2027-01-01" });
 
+/** Fixed fixture (the templates evolve): form (Aumento %, Decorrenza, Motivazione), approval over 5%, payroll, letter, notice. */
 const salaryReview = () => {
-  const t = WF_TEMPLATES.find((x) => x.id === "salary-review")!.build();
-  return { ...def(t.steps), ...t };
+  const pct: WfField = { id: wfId("f"), label: "Aumento %", type: "percentuale", required: true };
+  const steps: WfStep[] = [
+    { id: wfId(), kind: "modulo", title: "Proposta di aumento", role: "responsabile", dueDays: 14, fields: [pct, { id: wfId("f"), label: "Decorrenza", type: "data", required: true }, { id: wfId("f"), label: "Motivazione", type: "testo_lungo", required: true }] },
+    { id: wfId(), kind: "condizione", title: "Aumento oltre il 5%?", field: pct.id, op: "gt", value: "5", yes: [{ id: wfId(), kind: "approvazione", title: "Approvazione", role: "hr", onReject: "indietro", dueDays: 7 }], no: [] },
+    { id: wfId(), kind: "gestionale", title: "Aggiorna gestionale paghe", role: "hr" },
+    { id: wfId(), kind: "lettera", title: "Lettera al dipendente", role: "hr" },
+    { id: wfId(), kind: "notifica", title: "Comunica l'esito", to: ["responsabile"], subject: "{workflow}: completato", text: "L'aumento del {aumento %} per {persona} è stato registrato." },
+  ];
+  return { ...def(steps), description: "Ciclo degli aumenti" };
 };
 
 describe("workflow engine", () => {
@@ -23,6 +32,15 @@ describe("workflow engine", () => {
       const issues = validate(t.build()).filter((i) => !i.message.includes("modello di lettera"));
       expect(issues, t.id).toEqual([]);
     }
+  });
+
+  it("loads every template as a published example, linking letters by name", () => {
+    const names = ["Lettera di aumento", "Lettera di cambio mansione", "Lettera di proroga del contratto", "Lettera informativa sulla retribuzione"];
+    const examples = names.map((name, i) => ({ id: `lt-${i}`, name }) as LetterTemplate);
+    const { defs, addLetters } = exampleWorkflows(WF_TEMPLATES, [{ id: "own", name: "lettera di aumento" }], examples, "2027-01-01T00:00:00.000Z");
+    expect(defs.map((d) => [d.template, d.status])).toEqual(WF_TEMPLATES.map((t) => [t.id, "pubblicato"]));
+    expect(addLetters.map((l) => l.id)).toEqual(["lt-1", "lt-2", "lt-3"]);
+    expect(exampleWorkflows(WF_TEMPLATES, []).defs.find((d) => d.template === "salary-review")?.status).toBe("bozza");
   });
 
   it("starts at the manager's form and skips the approval under the threshold", () => {

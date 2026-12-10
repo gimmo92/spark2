@@ -694,4 +694,7 @@ export const EN: Record<string, string> = {
   "Stessi assegnatari dell'originale": "Same assignees as the original",
   "Una scheda per ogni utente": "One sheet per user",
   "Utenti": "Users",
+  // workflow engine action
+  "Crea le schede MBO in bozza": "Create draft MBO scorecards",
+  "Una scheda in bozza per ogni persona delle tabelle del workflow (obiettivo, peso, target); senza tabelle, una scheda vuota per la persona interessata. Chi ha già una scheda del ciclo viene saltato.": "One draft scorecard per person in the workflow's tables (objective, weight, target); without tables, an empty scorecard for the person concerned. People who already have a scorecard for the cycle are skipped.",
 };

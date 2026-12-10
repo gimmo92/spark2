@@ -2,35 +2,40 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
-import { Archive, ArchiveRestore, Check, ChevronRight, CopyPlus, Download, Loader2, Pencil, Play, Plus, Search, Trash2, X } from "lucide-react";
+import { Fragment, Suspense, useEffect, useMemo, useState } from "react";
+import { Archive, ArchiveRestore, ArrowRightLeft, BarChart3, Check, ChevronDown, ChevronRight, CopyPlus, Download, List, Loader2, Pencil, Play, Plus, Search, Trash2, Users, X } from "lucide-react";
 import { tr } from "../i18n/i18n";
 import { FilterMenu, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
 import { MultiSelect } from "../ui/MultiSelect";
 import { useCollection, useData } from "../data/DataProvider";
-import { useSparkConfig } from "../shell/SparkProvider";
+import { useCore, useOrg, useSparkConfig } from "../shell/SparkProvider";
 import { fullName } from "../people/data";
 import { coreLetterValues, type LetterTemplate } from "../letters/data";
 import { pdfUrl, renderLetter } from "../letters/pdf";
 import {
-  NUMERIC,
   RUN_STATUSES,
   allFields,
   canStart,
+  computeFields,
+  filterPeople,
   findStep,
+  formFields,
+  isFile,
   isTask,
   runLetterValues,
+  runStats,
   valueText,
   wfId,
   type FieldValue,
+  type PeopleFilter,
   type RunEvent,
-  type WfField,
   type WfStep,
   type WorkflowDef,
   type WorkflowRun,
 } from "./model";
-import { WF_TEMPLATES } from "./templates";
-import { useWorkflows } from "./store";
+import { WF_TEMPLATES, exampleWorkflows, type WfTemplate } from "./templates";
+import { usePrivateValues, useWorkflows } from "./store";
+import { FieldInput, FileLink, TableView, formEmpty, fromFormValue, toFormValue, type FormValue } from "./fields";
 import { DefStatusPill, KindIcon, RunStatusPill, fmtDate } from "./ui";
 import { WorkflowEditor } from "./WorkflowEditor";
 
@@ -134,6 +139,7 @@ function StartModal({ onClose, workflowId }: { onClose: () => void; workflowId?:
   const [defId, setDefId] = useState(workflowId ?? startable[0]?.id ?? "");
   const [people, setPeople] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [bulk, setBulk] = useState(false);
   const def = startable.find((d) => d.id === defId);
   const options = useMemo(() => {
     if (!def?.aboutPerson) return [];
@@ -192,7 +198,15 @@ function StartModal({ onClose, workflowId }: { onClose: () => void; workflowId?:
         </div>
         {def?.aboutPerson && (
           <div>
-            <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Per chi")}</p>
+            <div className="mb-1 flex items-center gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Per chi")}</p>
+              {isHr && options.length > 1 && (
+                <button type="button" onClick={() => setBulk((b) => !b)} className="ml-auto flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
+                  <Users className="h-3.5 w-3.5" /> {tr("Seleziona per gruppo")}
+                </button>
+              )}
+            </div>
+            {bulk && <BulkPicker eligible={new Set(options.map((o) => o.value))} onAdd={(ids) => setPeople((p) => [...new Set([...p, ...ids])])} />}
             <MultiSelect options={options} value={people} onChange={setPeople} placeholder="Scegli le persone" />
           </div>
         )}
@@ -201,10 +215,39 @@ function StartModal({ onClose, workflowId }: { onClose: () => void; workflowId?:
   );
 }
 
+/** HR: adds everyone of some companies / teams / roles (or only the managers) to a bulk start. */
+function BulkPicker({ eligible, onAdd }: { eligible: Set<string>; onAdd: (ids: string[]) => void }) {
+  const { users } = useWorkflows();
+  const { companies, teams } = useOrg();
+  const [f, setF] = useState<PeopleFilter>({});
+  const roles = useMemo(() => [...new Set(users.map((u) => u.role).filter(Boolean))].sort(), [users]);
+  const match = filterPeople(users, f).filter((u) => eligible.has(u.id));
+  const opts = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
+  return (
+    <div className="mb-2 space-y-2 rounded-xl border border-line bg-canvas/60 p-2.5">
+      <div className="grid grid-cols-3 gap-2">
+        <MultiSelect options={opts(companies)} value={f.companies ?? []} onChange={(companies) => setF((p) => ({ ...p, companies }))} placeholder="Società" />
+        <MultiSelect options={opts([...new Set(teams.map((t) => t.name))])} value={f.teams ?? []} onChange={(teams) => setF((p) => ({ ...p, teams }))} placeholder="Team" />
+        <MultiSelect options={opts(roles)} value={f.roles ?? []} onChange={(roles) => setF((p) => ({ ...p, roles }))} placeholder="Ruoli" />
+      </div>
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-1.5 text-[12.5px]">
+          <input type="checkbox" checked={!!f.managersOnly} onChange={(e) => setF((p) => ({ ...p, managersOnly: e.target.checked }))} className="accent-brand" />
+          {tr("Solo chi ha dei collaboratori")}
+        </label>
+        <button type="button" disabled={!match.length} onClick={() => onAdd(match.map((u) => u.id))} className="ml-auto rounded-lg border border-line bg-white px-3 py-1 text-[12px] font-semibold hover:border-brand hover:text-brand disabled:opacity-40">
+          {tr("Aggiungi {0} persone", [match.length])}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ----- HR: every run -----
 
 function RunsList() {
   const { runs, defs, nameOf, hydrated } = useWorkflows();
+  const [view, setView] = useState<"elenco" | "report">("elenco");
   const [wf, setWf] = useState("");
   const [status, setStatus] = useState("in_corso");
   const [q, setQ] = useState("");
@@ -221,13 +264,102 @@ function RunsList() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-2 text-[14px] font-semibold">{tr("Workflow avviati")}</h1>
+        <div className="flex rounded-lg bg-[#eef0f4] p-0.5 text-[12px] font-semibold">
+          {(
+            [
+              ["elenco", "Elenco", List],
+              ["report", "Report", BarChart3],
+            ] as const
+          ).map(([v, l, Icon]) => (
+            <button key={v} type="button" onClick={() => setView(v)} className={`flex items-center gap-1 rounded-md px-2.5 py-1 ${view === v ? "bg-white text-ink shadow-sm" : "text-muted"}`}>
+              <Icon className="h-3.5 w-3.5" /> {tr(l)}
+            </button>
+          ))}
+        </div>
         <FilterMenu icon={<Play className="h-3.5 w-3.5" />} label="Workflow" options={defs.map((d) => ({ value: d.id, label: d.name }))} value={wf} onChange={setWf} />
-        <FilterMenu icon={<Check className="h-3.5 w-3.5" />} label="Stato" options={RUN_STATUSES} value={status} onChange={setStatus} />
-        <label className="ml-auto flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5">
-          <Search className="h-3.5 w-3.5 text-faint" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Cerca")} className="w-44 bg-transparent text-[12.5px] outline-none" />
-        </label>
+        {view === "elenco" && <FilterMenu icon={<Check className="h-3.5 w-3.5" />} label="Stato" options={RUN_STATUSES} value={status} onChange={setStatus} />}
+        {view === "elenco" && (
+          <label className="ml-auto flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5">
+            <Search className="h-3.5 w-3.5 text-faint" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Cerca")} className="w-44 bg-transparent text-[12.5px] outline-none" />
+          </label>
+        )}
       </div>
+      {view === "report" ? <RunsReport runs={wf ? runs.filter((r) => r.workflowId === wf) : runs} /> : <RunsTable list={list} lateCount={lateCount} nameOf={nameOf} />}
+    </div>
+  );
+}
+
+const fmtDays = (d?: number) => (d === undefined ? "—" : d < 1 ? tr("{0} ore", [Math.max(1, Math.round(d * 24))]) : tr("{0} gg", [d.toLocaleString("it-IT", { maximumFractionDigits: 1 })]));
+
+/** Report: per workflow runs by status, average duration and time spent on each task (where it stalls). */
+function RunsReport({ runs }: { runs: WorkflowRun[] }) {
+  const stats = useMemo(() => runStats(runs, new Date().toISOString()).sort((a, b) => b.total - a.total), [runs]);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!stats.length) return <div className="card px-5 py-10 text-center text-[12.5px] text-muted">{tr("Nessun workflow avviato")}</div>;
+  return (
+    <div className="card overflow-hidden">
+      <table className="w-full text-[12.5px]">
+        <thead className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
+          <tr>
+            <th className="px-4 py-2">{tr("Workflow")}</th>
+            {["Avviati", "In corso", "Completati", "Respinti", "Annullati", "In ritardo", "Durata media"].map((h) => (
+              <th key={h} className="px-3 py-2 text-right">
+                {tr(h)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {stats.map((s) => {
+            const max = Math.max(...s.steps.map((x) => x.avgDays ?? 0), 0.01);
+            return (
+              <Fragment key={s.workflowId}>
+                <tr onClick={() => setOpen(open === s.workflowId ? null : s.workflowId)} className="cursor-pointer border-b border-line hover:bg-canvas">
+                  <td className="px-4 py-2 font-semibold">
+                    <span className="flex items-center gap-1.5">
+                      {open === s.workflowId ? <ChevronDown className="h-3.5 w-3.5 text-muted" /> : <ChevronRight className="h-3.5 w-3.5 text-muted" />}
+                      {s.name}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{s.total}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{s.open}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{s.completed}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{s.rejected}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{s.cancelled}</td>
+                  <td className={`px-3 py-2 text-right tabular-nums ${s.late ? "font-semibold text-red-600" : ""}`}>{s.late}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtDays(s.avgDays)}</td>
+                </tr>
+                {open === s.workflowId && (
+                  <tr className="border-b border-line bg-canvas/50">
+                    <td colSpan={8} className="px-4 py-2.5">
+                      <div className="space-y-1.5">
+                        {s.steps.map((st) => (
+                          <div key={st.stepId} className="grid grid-cols-[220px_1fr_90px_90px] items-center gap-3 text-[12px]">
+                            <span className="truncate font-medium">{st.title}</span>
+                            <span className="h-2 overflow-hidden rounded-full bg-[#e7eaf0]">
+                              <span className="block h-full rounded-full bg-brand" style={{ width: `${((st.avgDays ?? 0) / max) * 100}%` }} />
+                            </span>
+                            <span className="text-right tabular-nums text-muted">{fmtDays(st.avgDays)}</span>
+                            <span className={`text-right tabular-nums ${st.open ? "font-semibold" : "text-muted"}`}>{tr("{0} aperti", [st.open])}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function RunsTable({ list, lateCount, nameOf }: { list: WorkflowRun[]; lateCount: number; nameOf: (id?: string) => string }) {
+  return (
+    <div className="space-y-3">
       <div className="grid grid-cols-3 gap-3">
         {[
           [tr("Workflow"), list.length],
@@ -309,7 +441,12 @@ function Pipeline({ steps }: { steps: WfStep[] }) {
 function DefinitionsList() {
   const router = useRouter();
   const { defs, runs, saveDef, removeDef, canManage, hydrated } = useWorkflows();
+  const config = useSparkConfig();
+  const { notify } = useCore();
+  const [letters, setLetters] = useCollection<LetterTemplate>("letters");
   const [creating, setCreating] = useState(false);
+  const templates = useMemo(() => allTemplates(config.modules), [config.modules]);
+  const missing = templates.filter((t) => !defs.some((d) => d.template === t.id));
   const [starting, setStarting] = useState<string | null>(null);
   const counts = useMemo(() => {
     const m = new Map<string, { open: number; all: number }>();
@@ -324,7 +461,14 @@ function DefinitionsList() {
   if (!hydrated) return null;
   if (!canManage) return <div className="card px-5 py-10 text-center text-[12.5px] text-muted">{tr("Non hai il permesso di configurare i workflow.")}</div>;
 
-  const create = (base: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps">) => {
+  const loadExamples = () => {
+    const { defs: made, addLetters } = exampleWorkflows(missing, letters, (config.seed?.().letters ?? []) as LetterTemplate[]);
+    if (addLetters.length) setLetters((prev) => [...prev, ...addLetters.filter((l) => !prev.some((p) => p.id === l.id))]);
+    made.forEach(saveDef);
+    const drafts = made.filter((d) => d.status === "bozza").length;
+    notify(drafts ? tr("{0} workflow di esempio caricati, {1} in bozza da completare", [made.length, drafts]) : tr("{0} workflow di esempio caricati", [made.length]));
+  };
+  const create = (base: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps"> & Partial<Pick<WorkflowDef, "triggers" | "template" | "module">>) => {
     const d: WorkflowDef = { ...base, id: wfId("wf"), status: "bozza", createdAt: new Date().toISOString() };
     saveDef(d);
     router.push(`/workflow/modifica?id=${encodeURIComponent(d.id)}`);
@@ -335,7 +479,12 @@ function DefinitionsList() {
     <div className="space-y-3">
       <div className="flex items-center gap-3">
         <h1 className="text-[14px] font-semibold">{tr("Configura workflow")}</h1>
-        <PrimaryButton onClick={() => setCreating(true)} className="ml-auto flex items-center gap-1.5">
+        {missing.length > 0 && (
+          <GhostButton onClick={loadExamples} className="ml-auto flex items-center gap-1.5">
+            <Download className="h-3.5 w-3.5" /> {tr("Carica i workflow di esempio")}
+          </GhostButton>
+        )}
+        <PrimaryButton onClick={() => setCreating(true)} className={`${missing.length ? "" : "ml-auto "}flex items-center gap-1.5`}>
           <Plus className="h-3.5 w-3.5" /> {tr("Nuovo workflow")}
         </PrimaryButton>
       </div>
@@ -438,7 +587,14 @@ function IconAction({ label, onClick, href, danger, children }: { label: string;
   );
 }
 
-function TemplatePicker({ onPick }: { onPick: (d: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps">) => void }) {
+/** Core templates + those of the app's modules (with the module id). */
+function allTemplates(modules: { id: string; workflow?: { templates?: WfTemplate[] } }[]): (WfTemplate & { module?: string })[] {
+  return [...WF_TEMPLATES, ...modules.flatMap((m) => (m.workflow?.templates ?? []).map((t) => ({ ...t, module: m.id })))];
+}
+
+function TemplatePicker({ onPick }: { onPick: (d: ReturnType<WfTemplate["build"]> & Pick<WorkflowDef, "template" | "module">) => void }) {
+  const { modules } = useSparkConfig();
+  const templates = allTemplates(modules);
   return (
     <div className="grid grid-cols-2 gap-2.5">
 
@@ -455,8 +611,8 @@ function TemplatePicker({ onPick }: { onPick: (d: Pick<WorkflowDef, "name" | "de
           <span className="block text-[12px] text-muted">{tr("Componi i blocchi o descrivi il processo all'assistente")}</span>
         </span>
       </button>
-      {WF_TEMPLATES.map((t) => (
-        <button key={t.id} type="button" onClick={() => onPick(t.build())} className="flex items-start gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3 text-left hover:border-brand">
+      {templates.map((t) => (
+        <button key={t.id} type="button" onClick={() => onPick({ ...t.build(), template: t.id, module: t.module })} className="flex items-start gap-2.5 rounded-xl border border-line bg-white px-3.5 py-3 text-left hover:border-brand">
           <KindIcon kind="avvio" />
           <span>
             <span className="block text-[13px] font-semibold">{tr(t.name)}</span>
@@ -471,9 +627,12 @@ function TemplatePicker({ onPick }: { onPick: (d: Pick<WorkflowDef, "name" | "de
 // ----- one run -----
 
 function RunPage({ id }: { id: string | null }) {
-  const { runs, nameOf, me, canManage, cancel, hydrated, userById } = useWorkflows();
-  const run = runs.find((r) => r.id === id);
+  const { runs, nameOf, me, canManage, isHr, cancel, reassign, hydrated, userById } = useWorkflows();
+  const stored = runs.find((r) => r.id === id);
+  const reserved = usePrivateValues(stored);
+  const run = stored && Object.keys(reserved).length ? { ...stored, values: { ...stored.values, ...reserved } } : stored;
   const [cancelling, setCancelling] = useState(false);
+  const [moving, setMoving] = useState(false);
   if (!hydrated) return null;
   if (!run)
     return (
@@ -485,7 +644,9 @@ function RunPage({ id }: { id: string | null }) {
       </div>
     );
   const step = run.current ? findStep(run.steps, run.current.stepId) : undefined;
-  const myTurn = !!me && run.status === "in_corso" && !!run.current?.assignees.includes(me.id) && !!step && isTask(step);
+  const done = run.current?.done ?? [];
+  const myTurn = !!me && run.status === "in_corso" && !!run.current?.assignees.includes(me.id) && !done.includes(me.id) && !!step && isTask(step);
+  const canMove = run.status === "in_corso" && !!run.current && !run.current.until && (myTurn || canManage || isHr);
   const canCancel = run.status === "in_corso" && (canManage || (run.startedBy === me?.id && run.history.every((h) => !h.by || h.by === me?.id)));
   const fields = allFields(run.steps).filter((f) => run.values[f.id] !== undefined && run.values[f.id] !== "");
   const subject = run.subjectId ? userById.get(run.subjectId) : undefined;
@@ -502,8 +663,13 @@ function RunPage({ id }: { id: string | null }) {
           {subject && <span> · {fullName(subject)}</span>}
         </p>
         <RunStatusPill status={run.status} />
+        {canMove && (
+          <button type="button" onClick={() => setMoving(true)} className="ml-auto flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-muted hover:border-brand hover:text-brand">
+            <ArrowRightLeft className="h-3.5 w-3.5" /> {myTurn ? tr("Delega") : tr("Riassegna")}
+          </button>
+        )}
         {canCancel && (
-          <button type="button" onClick={() => setCancelling(true)} className="ml-auto flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-muted hover:border-red-300 hover:text-red-600">
+          <button type="button" onClick={() => setCancelling(true)} className={`${canMove ? "" : "ml-auto "}flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-muted hover:border-red-300 hover:text-red-600`}>
             <X className="h-3.5 w-3.5" /> {tr("Annulla workflow")}
           </button>
         )}
@@ -521,7 +687,8 @@ function RunPage({ id }: { id: string | null }) {
                 <p className="text-[12px] text-muted">
                   {run.current.until
                     ? tr("Riprende da solo il {0}", [fmtDate(run.current.until)])
-                    : tr("In attesa di: {0}", [run.current.assignees.map(nameOf).join(", ")])}
+                    : tr("In attesa di: {0}", [run.current.assignees.filter((a) => !done.includes(a)).map(nameOf).join(", ")])}
+                  {done.length > 0 && <span> · {tr("Hanno già approvato: {0}", [done.map(nameOf).join(", ")])}</span>}
                   {run.current.due && <span className={late(run.current.due) ? "font-semibold text-red-600" : ""}> · {tr("Scadenza {0}", [fmtDate(run.current.due)])}</span>}
                 </p>
               </div>
@@ -535,7 +702,15 @@ function RunPage({ id }: { id: string | null }) {
                 {fields.map((f) => (
                   <div key={f.id} className="contents">
                     <dt className="border-b border-line px-4 py-2 text-muted last:border-0">{f.label}</dt>
-                    <dd className="whitespace-pre-wrap border-b border-line px-3 py-2 font-medium">{valueText(f, run.values[f.id])}</dd>
+                    <dd className="whitespace-pre-wrap border-b border-line px-3 py-2 font-medium">
+                      {Array.isArray(run.values[f.id]) ? (
+                        <TableView f={f} rows={run.values[f.id] as never} nameOf={nameOf} />
+                      ) : isFile(run.values[f.id]) ? (
+                        <FileLink runId={run.id} file={run.values[f.id] as never} />
+                      ) : (
+                        valueText(f, run.values[f.id], (uid) => nameOf(uid))
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -567,6 +742,7 @@ function RunPage({ id }: { id: string | null }) {
       </div>
 
       {cancelling && <CancelModal onClose={() => setCancelling(false)} onConfirm={(note) => cancel(run.id, note).then(() => setCancelling(false))} />}
+      {moving && <ReassignModal delegate={myTurn} exclude={run.current?.assignees ?? []} onClose={() => setMoving(false)} onConfirm={(to, note) => reassign(run.id, to, note).then(() => setMoving(false))} />}
     </div>
   );
 }
@@ -582,9 +758,13 @@ function HistoryItem({ e, nameOf }: { e: RunEvent; nameOf: (id?: string) => stri
           ? e.branch === "si"
             ? tr("Sì")
             : tr("No")
-          : e.sentTo
-            ? tr("Email a {0}", [e.sentTo.map(nameOf).join(", ") || "—"])
-            : "";
+          : e.kind === "riassegnato"
+            ? tr("Assegnato a {0}", [e.sentTo?.map(nameOf).join(", ") || "—"])
+            : e.kind === "escalation"
+              ? tr("Passato anche a {0}", [e.sentTo?.map(nameOf).join(", ") || "—"])
+              : e.sentTo
+                ? tr("Email a {0}", [e.sentTo.map(nameOf).join(", ") || "—"])
+                : "";
   return (
     <li className="flex gap-2.5">
       {e.kind === "annullato" ? (
@@ -595,7 +775,7 @@ function HistoryItem({ e, nameOf }: { e: RunEvent; nameOf: (id?: string) => stri
         <KindIcon kind={e.kind} size="sm" />
       )}
       <div className="min-w-0 text-[12.5px]">
-        <p className="font-semibold">{e.kind === "avvio" || e.kind === "annullato" ? tr(e.title) : e.title}</p>
+        <p className="font-semibold">{e.kind === "avvio" || e.kind === "annullato" || (!e.by && (e.kind === "webhook" || e.kind === "azione") && e.stepId === e.kind) ? tr(e.title) : e.title}</p>
         <p className="text-muted">
           {[e.by ? nameOf(e.by) : "", fmtDate(e.at)].filter(Boolean).join(" · ")}
           {what && <span className={`font-semibold ${tone}`}> · {what}</span>}
@@ -626,35 +806,60 @@ function CancelModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: (
   );
 }
 
-const toInput = (f: WfField, v: FieldValue | undefined) => (v === undefined ? "" : f.type === "data" && typeof v === "string" ? v.slice(0, 10) : String(v));
-const parseNum = (s: string) => {
-  const t = s.trim().replace(/\s|€|%/g, "");
-  const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
-  return Number.isNaN(n) ? s : n;
-};
+/** Delegate my task, or (HR) reassign the current task to someone else. */
+function ReassignModal({ delegate, exclude, onClose, onConfirm }: { delegate: boolean; exclude: string[]; onClose: () => void; onConfirm: (to: string, note: string) => void }) {
+  const { users } = useWorkflows();
+  const [to, setTo] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const options = users
+    .filter((u) => u.status !== "disattivato" && !exclude.includes(u.id))
+    .sort((a, b) => fullName(a).localeCompare(fullName(b)))
+    .map((u) => ({ value: u.id, label: fullName(u), hint: [u.role, u.team].filter(Boolean).join(" · ") }));
+  return (
+    <Modal
+      title={delegate ? "Delega l'attività" : "Riassegna l'attività"}
+      onClose={onClose}
+      footer={
+        <>
+          <GhostButton onClick={onClose}>{tr("Annulla")}</GhostButton>
+          <PrimaryButton disabled={!to.length} onClick={() => onConfirm(to[0], note)}>
+            {delegate ? tr("Delega") : tr("Riassegna")}
+          </PrimaryButton>
+        </>
+      }
+    >
+      <div className="space-y-2.5">
+        <MultiSelect options={options} value={to} onChange={(v) => setTo(v.slice(-1))} multiple={false} placeholder="Scegli la persona" />
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={tr("Nota (facoltativa)")} className={inputCls} />
+      </div>
+    </Modal>
+  );
+}
 
 /** The current task of the logged-in user: a form, an approval, a letter or a payroll update. */
 function TaskPanel({ run, step }: { run: WorkflowRun; step: Extract<WfStep, { role: string }> }) {
   const { complete } = useWorkflows();
-  const [values, setValues] = useState<Record<string, string | boolean>>(() =>
-    step.kind === "modulo" ? Object.fromEntries(step.fields.filter((f) => run.values[f.id] !== undefined).map((f) => [f.id, f.type === "si_no" ? !!run.values[f.id] : toInput(f, run.values[f.id])])) : {},
-  );
+  const fields = formFields(run, step);
+  const [values, setValues] = useState<Record<string, FormValue>>(() => Object.fromEntries(fields.filter((f) => run.values[f.id] !== undefined).map((f) => [f.id, toFormValue(f, run.values[f.id])])));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
 
-  const missing = step.kind === "modulo" ? step.fields.filter((f) => f.required && f.type !== "si_no" && !String(values[f.id] ?? "").trim()) : [];
+  const out = useMemo(() => {
+    const o: Record<string, FieldValue> = {};
+    for (const f of fields) {
+      if (f.type === "calcolato" || !(f.id in values)) continue;
+      const v = fromFormValue(f, values[f.id]);
+      o[f.id] = v === undefined ? "" : v;
+    }
+    return o;
+  }, [fields, values]);
+  const computed = useMemo(() => computeFields(run.steps, { ...run.values, ...out }), [run, out]);
+  const missing = fields.filter((f) => f.required && f.type !== "si_no" && f.type !== "calcolato" && formEmpty(f, values[f.id] ?? toFormValue(f, run.values[f.id])));
   const send = async (decision?: "approvato" | "respinto") => {
     setTried(true);
     if (missing.length) return;
     setBusy(true);
-    const out: Record<string, FieldValue> = {};
-    if (step.kind === "modulo")
-      for (const f of step.fields) {
-        const v = values[f.id];
-        if (v === undefined || v === "") continue;
-        out[f.id] = typeof v === "boolean" ? v : NUMERIC.includes(f.type) ? parseNum(v) : v;
-      }
     await complete(run.id, { values: out, decision, note });
     setBusy(false);
   };
@@ -672,8 +877,8 @@ function TaskPanel({ run, step }: { run: WorkflowRun; step: Extract<WfStep, { ro
 
       {step.kind === "modulo" && (
         <div className="grid gap-3 sm:grid-cols-2">
-          {step.fields.map((f) => (
-            <FieldInput key={f.id} f={f} value={values[f.id]} error={tried && missing.includes(f)} onChange={(v) => setValues((p) => ({ ...p, [f.id]: v }))} />
+          {fields.map((f) => (
+            <FieldInput key={f.id} f={f} runId={run.id} value={values[f.id]} computed={computed[f.id]} error={tried && missing.includes(f)} onChange={(v) => setValues((p) => ({ ...p, [f.id]: v }))} />
           ))}
         </div>
       )}
@@ -705,50 +910,6 @@ function TaskPanel({ run, step }: { run: WorkflowRun; step: Extract<WfStep, { ro
   );
 }
 
-function FieldInput({ f, value, error, onChange }: { f: WfField; value: string | boolean | undefined; error: boolean; onChange: (v: string | boolean) => void }) {
-  const label = (
-    <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted">
-      {f.label}
-      {f.required && f.type !== "si_no" && <span className="text-red-500"> *</span>}
-    </span>
-  );
-  const cls = `${inputCls} ${error ? "border-red-400" : ""}`;
-  const v = typeof value === "string" ? value : "";
-  return (
-    <label className={`block ${f.type === "testo_lungo" ? "sm:col-span-2" : ""}`}>
-      {label}
-      {f.type === "testo_lungo" ? (
-        <textarea value={v} onChange={(e) => onChange(e.target.value)} rows={3} className={cls} />
-      ) : f.type === "si_no" ? (
-        <div className="flex rounded-lg bg-canvas p-0.5 text-[12.5px] font-semibold">
-          {[
-            [true, "Sì"],
-            [false, "No"],
-          ].map(([b, l]) => (
-            <button key={String(b)} type="button" onClick={() => onChange(b as boolean)} className={`flex-1 rounded-md px-2 py-1.5 ${value === b ? "bg-white text-ink shadow-sm" : "text-muted"}`}>
-              {tr(l as string)}
-            </button>
-          ))}
-        </div>
-      ) : f.type === "scelta" ? (
-        <select value={v} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">—</option>
-          {(f.options ?? []).map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <div className="relative">
-          <input type={f.type === "data" ? "date" : "text"} inputMode={NUMERIC.includes(f.type) ? "decimal" : undefined} value={v} onChange={(e) => onChange(e.target.value)} className={cls} />
-          {(f.type === "importo" || f.type === "percentuale") && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted">{f.type === "importo" ? "€" : "%"}</span>}
-        </div>
-      )}
-    </label>
-  );
-}
-
 /** Letter step: the PDF from the chosen template, with the person's and the workflow's variables. */
 function LetterAction({ run, template }: { run: WorkflowRun; template?: string }) {
   const config = useSparkConfig();
@@ -768,7 +929,7 @@ function LetterAction({ run, template }: { run: WorkflowRun; template?: string }
     try {
       const ctx = { user: person, users, data, orgName: config.org.name };
       const sources = [...config.modules.flatMap((m) => (m.letters ? [m.letters] : [])), ...(config.letters ? [config.letters] : [])];
-      const values = Object.assign(coreLetterValues(ctx), ...sources.map((s) => s.values(ctx)), runLetterValues(run));
+      const values = Object.assign(coreLetterValues(ctx), ...sources.map((s) => s.values(ctx)), runLetterValues(run, (id) => fullName(userById.get(id) ?? { firstName: id, lastName: "" })));
       setUrl(pdfUrl(await renderLetter(t, values)));
     } catch (e) {
       setError(tr(e instanceof Error ? e.message : "Impossibile generare la lettera"));

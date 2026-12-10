@@ -1,5 +1,6 @@
 import { OTHERS_SCOPES, SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { mboLetters } from "./lib/letters";
+import { mboWorkflow } from "./lib/workflowPlugin";
 import type { MboOptions } from "./lib/mbo";
 import { EN } from "./i18n/en";
 
@@ -86,6 +87,7 @@ const baseModule: SparkModule = {
   },
   settingsAccess: { mbo: ["mbo.settings.manage"] },
   letters: mboLetters,
+  workflow: mboWorkflow,
 };
 
 /** The MBO module with client-specific switches (see `MboOptions`). */

@@ -8,7 +8,8 @@ import { getSupabaseAdmin } from "../../supabase/admin";
 import { AI_MODEL, Anthropic, aiConfigured, claude, throttled } from "../ai";
 import { logActivity } from "../activity";
 import type { LetterTemplate } from "../../letters/data";
-import { FIELD_TYPES, OPS, ROLES, STARTERS, STEP_KINDS, allSteps, validate, wfId } from "../../workflow/model";
+import type { SparkConfig } from "../../config";
+import { FIELD_TYPES, OPS, PERSON_ATTRS, ROLES, STARTERS, STEP_KINDS, allSteps, validate, wfId } from "../../workflow/model";
 import {
   CHAT_FILE_MAX,
   CHAT_FILES_PER_CHAT,
@@ -61,6 +62,12 @@ const Field = z.object({
   tipo: z.enum(FIELD_VALUES),
   obbligatorio: z.boolean(),
   opzioni: z.array(z.string()),
+  opzioni_da: z.enum(["team", "societa"]).nullable(),
+  precompila: z.string().nullable(),
+  formula: z.string().nullable(),
+  colonne: z.array(z.object({ etichetta: z.string(), tipo: z.enum(["testo", "numero", "importo", "percentuale", "data", "scelta"]), opzioni: z.array(z.string()) })),
+  righe_da_riporti: z.boolean(),
+  riservato: z.boolean(),
 });
 
 const Block = z.object({
@@ -73,10 +80,18 @@ const Block = z.object({
   giorni_per_completare: z.number().nullable(),
   descrizione: z.string().nullable(),
   campi: z.array(Field),
-  se_respinto: z.enum(["fine", "indietro"]).nullable(),
+  ruoli_aggiuntivi: z.array(z.enum(ROLE_VALUES)),
+  consenso: z.enum(["uno", "tutti"]).nullable(),
+  escalation_giorni: z.number().nullable(),
+  escalation_verso: z.enum(["responsabile", "hr", "approva"]).nullable(),
+  se_respinto: z.enum(["fine", "indietro", "passo"]).nullable(),
+  torna_a: z.string().nullable(),
+  campi_da_modificare: z.array(z.string()),
   condizione_campo: z.string().nullable(),
   condizione_operatore: z.enum(OP_VALUES).nullable(),
   condizione_valore: z.string().nullable(),
+  condizioni_extra: z.array(z.object({ campo: z.string(), operatore: z.enum(OP_VALUES), valore: z.string() })),
+  corrispondenza: z.enum(["tutte", "una"]).nullable(),
   attesa_modo: z.enum(["giorni", "data"]).nullable(),
   attesa_giorni: z.number().nullable(),
   attesa_campo: z.string().nullable(),
@@ -84,6 +99,8 @@ const Block = z.object({
   oggetto: z.string().nullable(),
   testo: z.string().nullable(),
   modello_lettera: z.string().nullable(),
+  url: z.string().nullable(),
+  azione: z.string().nullable(),
 });
 
 const Answer = z.object({
@@ -94,6 +111,7 @@ const Answer = z.object({
       descrizione: z.string(),
       riguarda_persona: z.boolean(),
       chi_avvia: z.array(z.enum(STARTER_VALUES)),
+      avvii_automatici: z.array(z.object({ tipo: z.enum(["nuovo_utente", "annuale", "data"]), mese: z.number().nullable(), giorno: z.number().nullable(), data: z.string().nullable() })),
       blocchi: z.array(Block),
     })
     .nullable(),
@@ -104,16 +122,19 @@ const list = <T extends { label: string }>(items: T[], key: (x: T) => string) =>
 const SYSTEM = `Sei l'assistente di Spark, software HR italiano, per costruire e modificare i workflow HR dell'azienda. L'utente è una persona HR: parla in italiano, in modo semplice e breve, senza termini tecnici (niente JSON, id o nomi di campi tecnici).
 
 Un workflow è una sequenza verticale di blocchi. Tipi di blocco:
-- modulo: una persona compila dei campi (tipi: ${list(FIELD_TYPES, (x) => x.value)}; "scelta" ha delle opzioni).
-- approvazione: una persona approva o respinge; se_respinto = "fine" (il workflow termina) o "indietro" (torna all'ultimo modulo, con i valori già inseriti).
-- condizione: confronta un campo di un modulo PRECEDENTE (condizione_campo = id del campo) con un valore (operatori: ${list(OPS, (x) => x.value)}; "si"/"no" per i campi sì/no, senza valore). I blocchi del ramo Sì e del ramo No hanno dentro = id della condizione e ramo = "si" / "no"; dopo i rami il flusso continua con i blocchi successivi.
+- modulo: una persona compila dei campi (tipi: ${list(FIELD_TYPES, (x) => x.value)}). "scelta" ha delle opzioni, oppure opzioni_da = "team" / "societa" (elenco dell'azienda). precompila = dato della persona con cui il campo parte già compilato (${list(PERSON_ATTRS, (x) => x.value)}, oppure "extra:<chiave>" per i campi aggiuntivi dell'utente). "calcolato": formula aritmetica (+ - * / parentesi) sugli altri campi indicati con la loro etichetta tra graffe, es. "{RAL} * (1 + {Aumento %} / 100)". "tabella": colonne (tipi testo, numero, importo, percentuale, data, scelta); righe_da_riporti = true crea una riga per ogni riporto diretto della persona (es. obiettivi assegnati a cascata dal responsabile ai suoi collaboratori). "persona": scelta di un collega. "allegato": un file. riservato = true nasconde il valore alla persona interessata e a chi avvia (es. l'importo di un aumento prima della lettera). campi_da_modificare = id di campi di moduli precedenti mostrati di nuovo e modificabili in questo modulo.
+- approvazione: una persona approva o respinge; se_respinto = "fine" (il workflow termina), "indietro" (torna all'ultimo modulo, con i valori già inseriti) o "passo" (torna al blocco torna_a = id di un blocco svolto da una persona, precedente).
+- Più persone sullo stesso compito: ruoli_aggiuntivi (oltre a ruolo); per le approvazioni consenso = "uno" (basta una) o "tutti" (devono approvare tutti). Escalation: escalation_giorni = dopo quanti giorni il compito ancora aperto passa anche al responsabile di chi lo deve fare ("responsabile"), a HR ("hr") o viene approvato in automatico ("approva", solo approvazioni).
+- condizione: confronta un campo di un modulo PRECEDENTE (condizione_campo = id del campo) oppure un dato della persona interessata (condizione_campo = "p:<dato>", dati: ${list(PERSON_ATTRS, (x) => x.value)}, o "p:extra:<chiave>") con un valore (operatori: ${list(OPS, (x) => x.value)}; "si"/"no" per i campi sì/no, senza valore). condizioni_extra aggiunge altri confronti, combinati con corrispondenza = "tutte" (E) o "una" (O). I blocchi del ramo Sì e del ramo No hanno dentro = id della condizione e ramo = "si" / "no"; dopo i rami il flusso continua con i blocchi successivi. Per più di due strade metti una condizione nel ramo No di un'altra.
 - scadenza: attesa di N giorni (attesa_modo "giorni") o fino alla data di un campo data di un modulo precedente (attesa_modo "data", attesa_campo); poi il flusso va avanti da solo.
 - notifica: email automatica ai destinatari; nell'oggetto e nel testo puoi usare {persona} {richiedente} {workflow} {azienda} e {Etichetta del campo}.
 - lettera: una persona genera una lettera da un modello di Gestione Lettere (modello_lettera = id del modello).
 - gestionale: un compito HR "aggiorna il gestionale paghe" (le integrazioni con i gestionali si configurano per ogni cliente); descrizione = cosa aggiornare.
+- webhook: invia automaticamente i dati del workflow a un sistema dell'azienda (url = indirizzo https indicato dall'utente; non inventarlo, chiedilo).
+- azione: un'azione automatica di un modulo di Spark (azione = "<modulo>:<azione>", solo tra quelle disponibili elencate nella richiesta).
 
 Ruoli di chi svolge un blocco (modulo, approvazione, lettera, gestionale) e destinatari delle notifiche: ${list(ROLES, (x) => x.value)}. "persona" vale solo se il workflow riguarda una persona (riguarda_persona = true). Non usare "utente" (una persona specifica scelta a mano) a meno che il blocco lo avesse già. giorni_per_completare = giorni per completare il compito (facoltativo).
-Chi può avviare il workflow (chi_avvia): ${list(STARTERS, (x) => x.value)}.
+Chi può avviare il workflow (chi_avvia): ${list(STARTERS, (x) => x.value)}. avvii_automatici: "nuovo_utente" (parte per ogni persona aggiunta in Spark, es. onboarding), "annuale" (ogni anno il giorno/mese indicato, per tutti), "data" (una volta, alla data AAAA-MM-GG); i filtri su società / team / ruolo si impostano nell'editor.
 
 Come lavorare:
 - Ricevi il workflow attuale e la richiesta, eventualmente con documenti (procedure, policy, moduli): usali per costruire o correggere il workflow.
@@ -168,7 +189,7 @@ const assistantText = (m: ChatMessage) =>
  * POST `{ message: { workflowId, text, files?, current } }` → `{ chat }` with the answer;
  * POST `{ outcome: { workflowId, messageId, outcome } }` / `{ clear: { workflowId } }`.
  */
-export function createWorkflowAssistantRoute(config: CallerConfig) {
+export function createWorkflowAssistantRoute(config: CallerConfig & Pick<SparkConfig, "userFields">) {
   async function guard() {
     const caller = await requireCaller(config);
     if (caller instanceof NextResponse) return caller;
@@ -272,6 +293,10 @@ export function createWorkflowAssistantRoute(config: CallerConfig) {
         const b = last.content[last.content.length - 1] as BetaContentBlockParam & { cache_control?: { type: "ephemeral" } };
         b.cache_control = { type: "ephemeral" };
       }
+      const actions = config.modules
+        .filter((m) => caller.modules.includes(m.id))
+        .flatMap((m) => (m.workflow?.actions ?? []).map((a) => ({ key: `${m.id}:${a.id}`, label: a.label, description: a.description })));
+      const userFields = config.userFields ?? [];
       const titles = new Map(allSteps(current.steps).map((s) => [s.id, s.title]));
       const issues = validate(current).map((i) => i.message.replace("{0}", titles.get(i.stepId ?? "") ?? ""));
       messages.push({
@@ -283,6 +308,8 @@ export function createWorkflowAssistantRoute(config: CallerConfig) {
             text: [
               `Workflow attuale:\n${JSON.stringify(toFlat(current))}`,
               `Modelli di lettera disponibili: ${letters.length ? letters.map((l) => `${l.id} = "${l.name}"`).join("; ") : "nessuno"}`,
+              `Azioni dei moduli disponibili: ${actions.length ? actions.map((a) => `${a.key} = "${a.label}" (${a.description})`).join("; ") : "nessuna"}`,
+              userFields.length ? `Campi aggiuntivi degli utenti (precompila / condizioni con extra:<chiave>): ${userFields.map((f) => `${f.key} = "${f.label}"`).join("; ")}` : "",
               issues.length ? `Problemi che oggi impediscono la pubblicazione: ${issues.join("; ")}` : "",
               `Richiesta dell'utente: ${text || "(vedi i documenti allegati)"}`,
             ]
@@ -306,7 +333,7 @@ export function createWorkflowAssistantRoute(config: CallerConfig) {
         .finalMessage();
       if (message.stop_reason === "refusal" || !message.parsed_output) throw new Error(`no_output:${message.stop_reason}`);
       const out = message.parsed_output;
-      const proposal = out.workflow ? fromFlat(out.workflow, current, new Set(letters.map((l) => l.id))) : undefined;
+      const proposal = out.workflow ? fromFlat(out.workflow, current, new Set(letters.map((l) => l.id)), new Set(actions.map((a) => a.key))) : undefined;
       const reply: ChatMessage = {
         id: wfId("m"),
         role: "assistant",

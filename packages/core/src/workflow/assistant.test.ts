@@ -88,4 +88,39 @@ describe("workflow assistant: flat shape", () => {
     expect(c.marks.get("nuovo")).toBe("nuovo");
     expect(c.removed).toBeGreaterThan(0);
   });
+
+  it("round-trips the advanced options: person data, tables, consensus, escalation, rules, actions, triggers", () => {
+    const w = {
+      name: "Avanzato",
+      aboutPerson: true,
+      starters: ["hr" as const],
+      triggers: [{ id: "t1", kind: "annuale" as const, month: 3, day: 1, filter: { teams: ["Vendite"] } }],
+      steps: [
+        {
+          id: "m",
+          kind: "modulo" as const,
+          title: "Dati",
+          role: "persona" as const,
+          fields: [
+            { id: "ral", label: "RAL", type: "importo" as const, prefill: "extra:ral" as const, private: true },
+            { id: "pct", label: "Aumento %", type: "percentuale" as const },
+            { id: "new", label: "Nuova RAL", type: "calcolato" as const, formula: "{RAL} * (1 + {Aumento %} / 100)" },
+            { id: "tab", label: "Obiettivi", type: "tabella" as const, rowsFrom: "riporti" as const, columns: [{ id: "c1", label: "Obiettivo", type: "testo" as const }] },
+          ],
+        },
+        { id: "a", kind: "approvazione" as const, title: "Ok", role: "responsabile" as const, also: ["hr" as const], consensus: "tutti" as const, escalateDays: 5, escalateTo: "approva" as const, onReject: "passo" as const, backTo: "m" },
+        { id: "c", kind: "condizione" as const, title: "Se", field: "p:team", op: "eq" as const, value: "Vendite", rules: [{ field: "pct", op: "gt" as const, value: "5" }], match: "una" as const, yes: [{ id: "w", kind: "webhook" as const, title: "Paghe", url: "https://example.com/hook" }], no: [] },
+        { id: "z", kind: "azione" as const, title: "Schede", module: "mbo", action: "schede-da-tabella", params: { ciclo: "2027" } },
+      ],
+    };
+    expect(validate({ ...w, id: "x", status: "bozza", createdAt: "" })).toEqual([]);
+    const back = fromFlat(toFlat(w), w, undefined, new Set(["mbo:schede-da-tabella"]));
+    const c = changes(w, back);
+    expect([c.marks.size, c.removed]).toEqual([0, 0]);
+    expect(back.triggers).toEqual(w.triggers);
+    expect(allSteps(back.steps).map((s) => s.kind)).toEqual(["modulo", "approvazione", "condizione", "webhook", "azione"]);
+    expect(back.steps[1]).toMatchObject({ also: ["hr"], consensus: "tutti", escalateDays: 5, escalateTo: "approva", onReject: "passo", backTo: "m" });
+    expect(back.steps[2]).toMatchObject({ field: "p:team", rules: [{ field: "pct", op: "gt", value: "5" }], match: "una" });
+    expect(back.steps[3]).toMatchObject({ params: { ciclo: "2027" } });
+  });
 });

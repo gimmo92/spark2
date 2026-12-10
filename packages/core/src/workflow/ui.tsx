@@ -1,10 +1,11 @@
 "use client";
 
-import { Bell, Clock, Database, FileSignature, FileText, Play, Split, UserCheck, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Bell, Clock, Database, FileSignature, FileText, Play, Send, Split, TrendingUp, UserCheck, Zap, type LucideIcon } from "lucide-react";
 import { localeTag, tr } from "../i18n/i18n";
 import { RUN_STATUSES, kindInfo, roleLabel, type RunStatus, type StepKind, type WfStatus, type WfStep } from "./model";
 
-export const KIND_ICON: Record<StepKind | "avvio", LucideIcon> = {
+export type IconKind = StepKind | "avvio" | "riassegnato" | "escalation";
+export const KIND_ICON: Record<IconKind, LucideIcon> = {
   avvio: Play,
   modulo: FileText,
   approvazione: UserCheck,
@@ -13,11 +14,15 @@ export const KIND_ICON: Record<StepKind | "avvio", LucideIcon> = {
   notifica: Bell,
   lettera: FileSignature,
   gestionale: Database,
+  webhook: Send,
+  azione: Zap,
+  riassegnato: ArrowRightLeft,
+  escalation: TrendingUp,
 };
 
-export function KindIcon({ kind, size = "md" }: { kind: StepKind | "avvio"; size?: "sm" | "md" }) {
+export function KindIcon({ kind, size = "md" }: { kind: IconKind; size?: "sm" | "md" }) {
   const Icon = KIND_ICON[kind];
-  const color = kind === "avvio" ? "#10b981" : kindInfo(kind).color;
+  const color = kind === "avvio" ? "#10b981" : kind === "riassegnato" || kind === "escalation" ? "#64748b" : kindInfo(kind).color;
   const box = size === "sm" ? "h-6 w-6" : "h-7 w-7";
   return (
     <span className={`grid ${box} shrink-0 place-items-center rounded-lg`} style={{ background: `${color}1f`, color }}>
@@ -49,22 +54,29 @@ export function RunStatusPill({ status }: { status: RunStatus }) {
 export const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(localeTag(), { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
 /** One line under a block's title: who does it, or what it does. */
-export function stepSubtitle(s: WfStep, fieldLabel: (id?: string) => string, personName: (id?: string) => string): string {
-  const who = (role: Parameters<typeof roleLabel>[0], userId?: string) => (role === "utente" ? personName(userId) : tr(roleLabel(role)));
+export function stepSubtitle(s: WfStep, fieldLabel: (id?: string) => string, personName: (id?: string) => string, actionLabel: (module: string, action: string) => string = (_m, a) => a): string {
+  const who = (role: Parameters<typeof roleLabel>[0], userId?: string, also?: Parameters<typeof roleLabel>[0][]) =>
+    [role, ...(also ?? [])].map((r) => (r === "utente" ? personName(userId) : tr(roleLabel(r)))).join(" + ");
   const due = (d?: number) => (d ? ` · ${tr("entro {0} giorni", [d])}` : "");
   switch (s.kind) {
     case "modulo":
-      return `${tr("Lo compila")}: ${who(s.role, s.userId)}${due(s.dueDays)}`;
+      return `${tr("Lo compila")}: ${who(s.role, s.userId, s.also)}${due(s.dueDays)}`;
     case "approvazione":
-      return `${who(s.role, s.userId)}${due(s.dueDays)}`;
-    case "condizione":
-      return s.field ? `${fieldLabel(s.field)}` : tr("Scegli il campo");
+      return `${who(s.role, s.userId, s.also)}${s.consensus === "tutti" && s.also?.length ? ` · ${tr("approvano tutti")}` : ""}${due(s.dueDays)}`;
+    case "condizione": {
+      const n = 1 + (s.rules?.length ?? 0);
+      return s.field ? `${fieldLabel(s.field)}${n > 1 ? ` ${tr(s.match === "una" ? "o altre {0}" : "e altre {0}", [n - 1])}` : ""}` : tr("Scegli il campo");
+    }
     case "scadenza":
       return s.mode === "data" ? tr("Fino a: {0}", [fieldLabel(s.field)]) : tr("{0} giorni", [s.days ?? 0]);
     case "notifica":
       return `${tr("Email a")}: ${s.to.map((r) => who(r, s.userId)).join(", ") || "—"}`;
     case "lettera":
     case "gestionale":
-      return `${who(s.role, s.userId)}${due(s.dueDays)}`;
+      return `${who(s.role, s.userId, s.also)}${due(s.dueDays)}`;
+    case "webhook":
+      return s.url.replace(/^https:\/\//, "") || tr("Indica l'indirizzo");
+    case "azione":
+      return s.action ? actionLabel(s.module, s.action) : tr("Scegli l'azione");
   }
 }

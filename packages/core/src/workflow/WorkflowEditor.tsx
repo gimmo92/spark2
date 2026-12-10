@@ -2,20 +2,28 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Eye, Flag, GripVertical, Plus, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, ClipboardPaste, Copy, Eye, Flag, FlaskConical, GripVertical, History, Minus, Plus, Redo2, Sparkles, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import { tr } from "../i18n/i18n";
 import { Modal, PrimaryButton, Popover, Tooltip } from "../ui/ui";
 import { useCollection } from "../data/DataProvider";
+import { MultiSelect } from "../ui/MultiSelect";
+import { useOrg, useSparkConfig } from "../shell/SparkProvider";
 import type { LetterTemplate } from "../letters/data";
 import { fullName } from "../people/data";
 import {
+  COLUMN_TYPES,
   FIELD_TYPES,
   NUMERIC,
   OPS,
+  PERSON_ATTRS,
   ROLES,
   STARTERS,
   STEP_KINDS,
+  VERSIONS_KEPT,
   allFields,
+  allSteps,
+  cloneStep,
+  rulesOf,
   fieldKey,
   fieldsBefore,
   findStep,
@@ -29,13 +37,17 @@ import {
   validate,
   wfId,
   type Assignment,
+  type CondRule,
+  type PeopleFilter,
   type Slot,
   type StepKind,
   type WfField,
   type WfRole,
   type WfStep,
+  type WfTrigger,
   type WorkflowDef,
 } from "./model";
+import { WorkflowSimulator } from "./WorkflowSimulator";
 import { useWorkflows } from "./store";
 import { DefStatusPill, KindIcon, stepSubtitle } from "./ui";
 import { AssistantPanel } from "./WorkflowAssistant";
@@ -51,19 +63,66 @@ const smallInput = "w-full rounded-lg border border-[#dfe3ea] bg-white px-2.5 py
  * blocks, the flow and the settings of the selected block.
  */
 export function WorkflowEditor({ id }: { id: string | null }) {
-  const { defs, saveDef, runs, users, nameOf, canManage, hydrated } = useWorkflows();
+  const { defs, canManage, hydrated } = useWorkflows();
+  const stored = defs.find((d) => d.id === id);
+  if (!hydrated) return null;
+  if (!stored || !canManage)
+    return (
+      <div className="card p-6 text-center text-[13px] text-muted">
+        {tr("Workflow non trovato")} ·{" "}
+        <Link href="/workflow/configura" className="font-semibold text-brand">
+          {tr("Torna ai workflow")}
+        </Link>
+      </div>
+    );
+  return <Editor key={stored.id} stored={stored} />;
+}
+
+/** Milliseconds now (kept out of render: undo groups the edits of one burst of typing). */
+const clock = () => Date.now();
+
+function Editor({ stored }: { stored: WorkflowDef }) {
+  const { saveDef, runs, users, nameOf, me } = useWorkflows();
   const { notify } = useCore();
+  const config = useSparkConfig();
   const [chatOpen, setChatOpen] = useState(true);
   /** The draft comes from an assistant proposal: its new / changed blocks are marked until saved. */
   const [fromAi, setFromAi] = useState(false);
-  const stored = defs.find((d) => d.id === id);
   const [draft, setDraft] = useState<WorkflowDef | null>(null);
   const [sel, setSel] = useState<string>("avvio");
   const [drag, setDrag] = useState<Drag>(null);
   const [showIssues, setShowIssues] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [simulate, setSimulate] = useState(false);
+  const [versions, setVersions] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  /** Undo / redo: earlier and later states of the draft (null = the saved workflow). */
+  const [past, setPast] = useState<(WorkflowDef | null)[]>([]);
+  const [future, setFuture] = useState<(WorkflowDef | null)[]>([]);
+  const lastPush = useRef(0);
+  const [clip, setClip] = useState<WfStep | null>(null);
   const def = draft ?? stored;
   const dirty = !!draft;
+  const keys = useRef<{ undo: () => void; redo: () => void; copy: () => void; paste: () => void }>(null);
+
+  // keyboard: undo / redo / copy / paste blocks (not while typing in a field)
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!(e.ctrlKey || e.metaKey) || t?.closest("input, textarea, select, [contenteditable=true]")) return;
+      const k = e.key.toLowerCase();
+      const a = keys.current;
+      if (!a) return;
+      if (k === "z" && !e.shiftKey) a.undo();
+      else if (k === "y" || (k === "z" && e.shiftKey)) a.redo();
+      else if (k === "c") a.copy();
+      else if (k === "v") a.paste();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
 
   // don't lose unsaved changes when the tab closes
   useEffect(() => {
@@ -73,19 +132,48 @@ export function WorkflowEditor({ id }: { id: string | null }) {
     return () => window.removeEventListener("beforeunload", h);
   }, [dirty]);
 
-  if (!hydrated) return null;
-  if (!def || !canManage)
-    return (
-      <div className="card p-6 text-center text-[13px] text-muted">
-        {tr("Workflow non trovato")} ·{" "}
-        <Link href="/workflow/configura" className="font-semibold text-brand">
-          {tr("Torna ai workflow")}
-        </Link>
-      </div>
-    );
-
-  const edit = (fn: (d: WorkflowDef) => WorkflowDef) => setDraft((prev) => fn(prev ?? def));
+  const edit = (fn: (d: WorkflowDef) => WorkflowDef) => {
+    // typing in a field makes one step of undo, not one per key
+    const now = clock();
+    if (now - lastPush.current > 700) {
+      setPast((p) => [...p.slice(-60), draft]);
+      setFuture([]);
+    }
+    lastPush.current = now;
+    setDraft((prev) => fn(prev ?? def));
+  };
   const setSteps = (fn: (s: WfStep[]) => WfStep[]) => edit((d) => ({ ...d, steps: fn(d.steps) }));
+  const undo = () => {
+    if (!past.length) return;
+    setFuture((f) => [draft, ...f]);
+    setDraft(past[past.length - 1]);
+    setPast((p) => p.slice(0, -1));
+    lastPush.current = 0;
+  };
+  const redo = () => {
+    if (!future.length) return;
+    setPast((p) => [...p, draft]);
+    setDraft(future[0]);
+    setFuture((f) => f.slice(1));
+    lastPush.current = 0;
+  };
+  const selStep = findStep(def.steps, sel);
+  const copy = () => {
+    if (!selStep) return;
+    setClip(selStep);
+    notify(tr("Blocco copiato: incollalo con Ctrl+V"));
+  };
+  const paste = () => {
+    if (!clip) return;
+    const step = cloneStep(clip);
+    const at = selStep ? slotOf(def.steps, selStep.id) : undefined;
+    lastPush.current = 0;
+    setSteps((s) => insertStep(s, step, at ? { ...at, index: at.index + 1 } : { index: s.length }));
+    setSel(step.id);
+  };
+  useEffect(() => {
+    keys.current = { undo, redo, copy, paste };
+  });
   const patchStep = (stepId: string, patch: Partial<WfStep>) => setSteps((s) => mapSteps(s, (x) => (x.id === stepId ? ({ ...x, ...patch } as WfStep) : x)));
   const issues = validate(def);
   const bad = new Set(issues.map((i) => i.stepId).filter(Boolean));
@@ -93,9 +181,12 @@ export function WorkflowEditor({ id }: { id: string | null }) {
 
   const save = (status = def.status) => {
     const now = new Date().toISOString();
-    saveDef({ ...def, status, updatedAt: now, ...(status === "pubblicato" && { publishedAt: now }) });
+    const version = { at: now, ...(me && { by: me.id }), name: def.name, ...(def.description && { description: def.description }), aboutPerson: def.aboutPerson, starters: def.starters, steps: def.steps };
+    saveDef({ ...def, status, updatedAt: now, ...(status === "pubblicato" && { publishedAt: now, versions: [version, ...(def.versions ?? [])].slice(0, VERSIONS_KEPT) }) });
     setDraft(null);
     setFromAi(false);
+    setPast([]);
+    setFuture([]);
   };
   const publish = () => {
     if (issues.length) return setShowIssues(true);
@@ -130,11 +221,12 @@ export function WorkflowEditor({ id }: { id: string | null }) {
     setSel(step.id);
   };
 
-  const fieldLabel = (fid?: string) => allFields(def.steps).find((f) => f.id === fid)?.label ?? "—";
+  const fieldLabel = (fid?: string) => (fid?.startsWith("p:") ? personAttrLabel(fid.slice(2), config.userFields) : allFields(def.steps).find((f) => f.id === fid)?.label ?? "—");
+  const actionLabel = (module: string, action: string) => tr(config.modules.find((m) => m.id === module)?.workflow?.actions?.find((a) => a.id === action)?.label ?? action);
   const selected = sel === "avvio" ? undefined : findStep(def.steps, sel);
 
   const marks = fromAi && stored ? changes(stored, def).marks : new Map<string, "nuovo" | "modificato">();
-  const ctx: FlowCtx = { drag, setDrag, drop, add, sel, setSel, bad: showIssues ? bad : new Set(), fieldLabel, nameOf, marks };
+  const ctx: FlowCtx = { drag, setDrag, drop, add, sel, setSel, bad: showIssues ? bad : new Set(), fieldLabel, nameOf, marks, actionLabel };
   const applyProposal = (p: WfContent) => {
     setDraft({ ...def, ...p });
     setFromAi(true);
@@ -156,6 +248,25 @@ export function WorkflowEditor({ id }: { id: string | null }) {
         {dirty && <span className="text-[11.5px] font-semibold text-amber-700">{tr("Modifiche non salvate")}</span>}
         {running > 0 && def.status === "pubblicato" && <span className="text-[11.5px] text-muted">{tr("{0} in corso: le modifiche valgono per i nuovi avvii", [running])}</span>}
         <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center rounded-lg border border-line bg-white">
+            <IconBtn label="Annulla (Ctrl+Z)" onClick={undo} disabled={!past.length}>
+              <Undo2 className="h-3.5 w-3.5" />
+            </IconBtn>
+            <IconBtn label="Ripristina (Ctrl+Y)" onClick={redo} disabled={!future.length}>
+              <Redo2 className="h-3.5 w-3.5" />
+            </IconBtn>
+            <IconBtn label="Copia il blocco (Ctrl+C)" onClick={copy} disabled={!selStep}>
+              <Copy className="h-3.5 w-3.5" />
+            </IconBtn>
+            <IconBtn label="Incolla il blocco (Ctrl+V)" onClick={paste} disabled={!clip}>
+              <ClipboardPaste className="h-3.5 w-3.5" />
+            </IconBtn>
+            {!!def.versions?.length && (
+              <IconBtn label="Versioni pubblicate" onClick={() => setVersions(true)}>
+                <History className="h-3.5 w-3.5" />
+              </IconBtn>
+            )}
+          </div>
           {!chatOpen && (
             <button type="button" onClick={() => setChatOpen(true)} className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
               <Sparkles className="h-3.5 w-3.5 text-brand" /> {tr("Assistente")}
@@ -163,6 +274,9 @@ export function WorkflowEditor({ id }: { id: string | null }) {
           )}
           <button type="button" onClick={() => setPreview(true)} className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
             <Eye className="h-3.5 w-3.5" /> {tr("Anteprima")}
+          </button>
+          <button type="button" onClick={() => setSimulate(true)} className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
+            <FlaskConical className="h-3.5 w-3.5" /> {tr("Prova")}
           </button>
           {dirty && (
             <button type="button" onClick={() => save()} className="rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
@@ -227,14 +341,28 @@ export function WorkflowEditor({ id }: { id: string | null }) {
         </aside>
 
         {/* flow */}
-        <div className="overflow-auto bg-[radial-gradient(#dfe3ea_1px,transparent_1px)] [background-size:16px_16px] px-6 py-6">
-          <div className="mx-auto flex w-max min-w-full flex-col items-center">
+        <div className="relative min-h-0 overflow-hidden">
+        <div className="absolute bottom-3 right-3 z-10 flex items-center rounded-lg border border-line bg-white shadow-sm">
+          <IconBtn label="Riduci" onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))} disabled={zoom <= 0.5}>
+            <Minus className="h-3.5 w-3.5" />
+          </IconBtn>
+          <button type="button" onClick={() => setZoom(1)} className="w-11 text-center text-[11.5px] font-semibold tabular-nums text-muted hover:text-ink">
+            {Math.round(zoom * 100)}%
+          </button>
+          <IconBtn label="Ingrandisci" onClick={() => setZoom((z) => Math.min(1.3, Math.round((z + 0.1) * 10) / 10))} disabled={zoom >= 1.3}>
+            <Plus className="h-3.5 w-3.5" />
+          </IconBtn>
+        </div>
+        <div className="h-full overflow-auto bg-[radial-gradient(#dfe3ea_1px,transparent_1px)] [background-size:16px_16px] px-6 py-6">
+          <div className="mx-auto flex w-max min-w-full flex-col items-center" style={{ zoom }}>
             <NodeCard
               active={sel === "avvio"}
               onClick={() => setSel("avvio")}
               icon={<KindIcon kind="avvio" />}
               title={tr("Avvio")}
-              subtitle={def.starters.map((s) => tr(STARTERS.find((x) => x.value === s)?.label ?? s)).join(" · ") || tr("Scegli chi può avviarlo")}
+              subtitle={
+                [...def.starters.map((s) => tr(STARTERS.find((x) => x.value === s)?.label ?? s)), ...(def.triggers?.length ? [tr("{0} avvii automatici", [def.triggers.length])] : [])].join(" · ") || tr("Scegli chi può avviarlo")
+              }
               error={showIssues && issues.some((i) => !i.stepId)}
             />
             <Flow steps={def.steps} ctx={ctx} />
@@ -242,6 +370,7 @@ export function WorkflowEditor({ id }: { id: string | null }) {
               <Flag className="h-3 w-3" /> {tr("Fine")}
             </div>
           </div>
+        </div>
         </div>
 
         {/* settings */}
@@ -268,6 +397,21 @@ export function WorkflowEditor({ id }: { id: string | null }) {
       </div>
 
       {preview && <Preview def={def} fieldLabel={fieldLabel} nameOf={nameOf} onClose={() => setPreview(false)} />}
+      {simulate && <WorkflowSimulator def={def} onClose={() => setSimulate(false)} />}
+      {versions && (
+        <VersionsModal
+          def={def}
+          nameOf={nameOf}
+          onClose={() => setVersions(false)}
+          onRestore={(v) => {
+            lastPush.current = 0;
+            edit((d) => ({ ...d, name: v.name, description: v.description, aboutPerson: v.aboutPerson, starters: v.starters, steps: v.steps }));
+            setSel("avvio");
+            setVersions(false);
+            notify(tr("Versione caricata nell'editor: salva o pubblica per renderla effettiva."));
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -283,7 +427,50 @@ type FlowCtx = {
   fieldLabel: (id?: string) => string;
   nameOf: (id?: string) => string;
   marks: Map<string, "nuovo" | "modificato">;
+  actionLabel: (module: string, action: string) => string;
 };
+
+function IconBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <Tooltip label={label}>
+      <button type="button" onClick={onClick} disabled={disabled} aria-label={tr(label)} className="grid h-8 w-8 place-items-center text-muted hover:text-brand disabled:opacity-30 disabled:hover:text-muted">
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Name of a person data ("p:<attr>" in conditions, prefilled fields). */
+export function personAttrLabel(attr: string, userFields?: { key: string; label: string }[]) {
+  if (attr.startsWith("extra:")) return userFields?.find((f) => f.key === attr.slice(6))?.label ?? attr.slice(6);
+  return tr(PERSON_ATTRS.find((a) => a.value === attr)?.label ?? attr);
+}
+
+function VersionsModal({ def, nameOf, onClose, onRestore }: { def: WorkflowDef; nameOf: (id?: string) => string; onClose: () => void; onRestore: (v: NonNullable<WorkflowDef["versions"]>[number]) => void }) {
+  const fmt = (d: string) => new Date(d).toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return (
+    <Modal title="Versioni pubblicate" onClose={onClose}>
+      <ul className="divide-y divide-line">
+        {(def.versions ?? []).map((v, i) => (
+          <li key={v.at} className="flex items-center gap-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold">
+                {fmt(v.at)}
+                {i === 0 && <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-bold text-emerald-700">{tr("Attiva")}</span>}
+              </p>
+              <p className="text-[12px] text-muted">
+                {[v.by ? nameOf(v.by) : "", v.name, tr("{0} blocchi", [allSteps(v.steps).length])].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <button type="button" onClick={() => onRestore(v)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-[12px] font-semibold hover:border-brand hover:text-brand">
+              {tr("Ripristina nell'editor")}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}
 
 function NodeCard({ active, onClick, icon, title, subtitle, error, drag, mark }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; subtitle: string; error?: boolean; drag?: { onStart: (e: React.DragEvent) => void; onEnd: () => void }; mark?: "nuovo" | "modificato" }) {
   return (
@@ -330,7 +517,7 @@ function StepNode({ step, ctx }: { step: WfStep; ctx: FlowCtx }) {
       onClick={() => ctx.setSel(step.id)}
       icon={<KindIcon kind={step.kind} />}
       title={step.title || tr(kindInfo(step.kind).label)}
-      subtitle={stepSubtitle(step, ctx.fieldLabel, ctx.nameOf)}
+      subtitle={stepSubtitle(step, ctx.fieldLabel, ctx.nameOf, ctx.actionLabel)}
       error={ctx.bad.has(step.id)}
       mark={ctx.marks.get(step.id)}
       drag={{
@@ -501,13 +688,98 @@ function StartSettings({ def, edit }: { def: WorkflowDef; edit: (fn: (d: Workflo
           ))}
         </div>
       </div>
+      <TriggersEditor triggers={def.triggers ?? []} aboutPerson={def.aboutPerson} onChange={(triggers) => edit((d) => ({ ...d, triggers }))} />
+    </div>
+  );
+}
+
+const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+
+/** Automatic starts: a new user, every year on a day, once on a date; each for some people only. */
+function TriggersEditor({ triggers, aboutPerson, onChange }: { triggers: WfTrigger[]; aboutPerson: boolean; onChange: (t: WfTrigger[]) => void }) {
+  const set = (i: number, t: WfTrigger) => onChange(triggers.map((x, n) => (n === i ? t : x)));
+  const kinds: [WfTrigger["kind"], string][] = [
+    ["nuovo_utente", "Quando si aggiunge una persona"],
+    ["annuale", "Ogni anno"],
+    ["data", "Una volta, in una data"],
+  ];
+  return (
+    <div>
+      <label className={labelCls}>{tr("Avvio automatico")}</label>
+      <div className="space-y-2">
+        {triggers.map((t, i) => (
+          <div key={t.id} className="space-y-1.5 rounded-lg border border-line bg-[#fafbfc] p-2">
+            <div className="flex items-center gap-1">
+              <select
+                value={t.kind}
+                onChange={(e) => {
+                  const kind = e.target.value as WfTrigger["kind"];
+                  const base = { id: t.id, ...(t.filter && { filter: t.filter }) };
+                  set(i, kind === "annuale" ? { ...base, kind, month: 1, day: 1 } : kind === "data" ? { ...base, kind, date: "" } : { ...base, kind });
+                }}
+                className={`${smallInput} flex-1`}
+              >
+                {kinds.map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {tr(l)}
+                  </option>
+                ))}
+              </select>
+              <Tooltip label="Togli l'avvio automatico">
+                <button type="button" onClick={() => onChange(triggers.filter((_, n) => n !== i))} aria-label={tr("Togli l'avvio automatico")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-red-600">
+                  <X className="h-3 w-3" />
+                </button>
+              </Tooltip>
+            </div>
+            {t.kind === "annuale" && (
+              <div className="flex gap-1.5">
+                <input type="number" min={1} max={31} value={t.day} onChange={(e) => set(i, { ...t, day: Number(e.target.value) || 1 })} className={`${smallInput} w-16`} />
+                <select value={t.month} onChange={(e) => set(i, { ...t, month: Number(e.target.value) })} className={`${smallInput} flex-1`}>
+                  {MONTHS.map((m, n) => (
+                    <option key={m} value={n + 1}>
+                      {tr(m)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {t.kind === "data" && <input type="date" value={t.date} onChange={(e) => set(i, { ...t, date: e.target.value })} className={smallInput} />}
+            <PeopleFilterFields value={t.filter ?? {}} onChange={(filter) => set(i, { ...t, filter })} />
+          </div>
+        ))}
+      </div>
+      <button type="button" onClick={() => onChange([...triggers, { id: wfId("t"), kind: aboutPerson ? "nuovo_utente" : "annuale", ...(aboutPerson ? {} : { month: 1, day: 1 }) } as WfTrigger])} className="mt-2 flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
+        <Plus className="h-3.5 w-3.5" /> {tr("Aggiungi avvio automatico")}
+      </button>
+    </div>
+  );
+}
+
+function PeopleFilterFields({ value, onChange }: { value: PeopleFilter; onChange: (f: PeopleFilter) => void }) {
+  const { companies, teams } = useOrg();
+  const { users } = useWorkflows();
+  const roles = [...new Set(users.map((u) => u.role).filter(Boolean))].sort();
+  const opts = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
+  return (
+    <div className="space-y-1.5">
+      <MultiSelect options={opts(companies)} value={value.companies ?? []} onChange={(companies) => onChange({ ...value, companies })} placeholder="Tutte le società" />
+      <MultiSelect options={opts([...new Set(teams.map((t) => t.name))])} value={value.teams ?? []} onChange={(teams) => onChange({ ...value, teams })} placeholder="Tutti i team" />
+      <MultiSelect options={opts(roles)} value={value.roles ?? []} onChange={(roles) => onChange({ ...value, roles })} placeholder="Tutti i ruoli" />
+      <label className="flex items-center gap-1.5 text-[12px] text-muted">
+        <input type="checkbox" checked={!!value.managersOnly} onChange={(e) => onChange({ ...value, managersOnly: e.target.checked })} className="accent-brand" />
+        {tr("Solo chi ha dei collaboratori")}
+      </label>
     </div>
   );
 }
 
 function StepSettings({ step, def, users, patch, remove }: { step: WfStep; def: WorkflowDef; users: { id: string; firstName: string; lastName: string; status: string }[]; patch: (p: Partial<WfStep>) => void; remove: () => void }) {
+  const config = useSparkConfig();
   const active = users.filter((u) => u.status !== "disattivato").sort((a, b) => fullName(a).localeCompare(fullName(b)));
   const before = fieldsBefore(def.steps, step.id);
+  const order = allSteps(def.steps);
+  const tasksBefore = order.slice(0, order.findIndex((s) => s.id === step.id)).filter(isTask);
+  const actions = config.modules.flatMap((m) => (m.workflow?.actions ?? []).map((a) => ({ key: `${m.id}:${a.id}`, module: m.id, action: a })));
   return (
     <div className="space-y-3.5">
       <div className="flex items-center gap-2">
@@ -524,7 +796,7 @@ function StepSettings({ step, def, users, patch, remove }: { step: WfStep; def: 
         <input value={step.title} onChange={(e) => patch({ title: e.target.value })} className={smallInput} />
       </div>
 
-      {isTask(step) && <AssignmentFields value={step} people={active} aboutPerson={def.aboutPerson} onChange={patch} />}
+      {isTask(step) && <AssignmentFields value={step} approval={step.kind === "approvazione"} people={active} aboutPerson={def.aboutPerson} onChange={patch} />}
 
       {(step.kind === "modulo" || step.kind === "approvazione" || step.kind === "gestionale") && (
         <div>
@@ -533,15 +805,33 @@ function StepSettings({ step, def, users, patch, remove }: { step: WfStep; def: 
         </div>
       )}
 
-      {step.kind === "modulo" && <FieldsEditor fields={step.fields} onChange={(fields) => patch({ fields })} />}
+      {step.kind === "modulo" && before.length > 0 && (
+        <div>
+          <label className={labelCls}>{tr("Campi precedenti da rivedere")}</label>
+          <MultiSelect options={before.map((f) => ({ value: f.id, label: f.label || "—" }))} value={step.editFields ?? []} onChange={(editFields) => patch({ editFields })} placeholder="Nessuno" />
+        </div>
+      )}
+
+      {step.kind === "modulo" && <FieldsEditor fields={step.fields} all={allFields(def.steps)} onChange={(fields) => patch({ fields })} />}
 
       {step.kind === "approvazione" && (
         <div>
           <label className={labelCls}>{tr("Se respinto")}</label>
-          <select value={step.onReject} onChange={(e) => patch({ onReject: e.target.value as "fine" | "indietro" })} className={smallInput}>
+          <select value={step.onReject} onChange={(e) => patch({ onReject: e.target.value as "fine" | "indietro" | "passo" })} className={smallInput}>
             <option value="fine">{tr("Il workflow si chiude")}</option>
             <option value="indietro">{tr("Torna al modulo precedente")}</option>
+            <option value="passo">{tr("Torna a un passo a scelta")}</option>
           </select>
+          {step.onReject === "passo" && (
+            <select value={step.backTo ?? ""} onChange={(e) => patch({ backTo: e.target.value })} className={`${smallInput} mt-1.5`}>
+              <option value="">{tasksBefore.length ? "—" : tr("Nessun passo precedente")}</option>
+              {tasksBefore.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       )}
 
@@ -582,6 +872,52 @@ function StepSettings({ step, def, users, patch, remove }: { step: WfStep; def: 
       {step.kind === "notifica" && <NotifyFields step={step} people={active} aboutPerson={def.aboutPerson} fields={before} patch={patch} />}
 
       {step.kind === "lettera" && <LetterFields step={step} fields={before} patch={patch} />}
+
+      {step.kind === "webhook" && (
+        <div>
+          <label className={labelCls}>{tr("Indirizzo del sistema (https)")}</label>
+          <input value={step.url} onChange={(e) => patch({ url: e.target.value })} placeholder="https://" className={smallInput} />
+          <p className="mt-1 text-[11.5px] text-muted">{tr("Riceve in POST il workflow, la persona e i valori dei moduli.")}</p>
+        </div>
+      )}
+
+      {step.kind === "azione" && (
+        <>
+          <div>
+            <label className={labelCls}>{tr("Azione")}</label>
+            <select
+              value={step.module && step.action ? `${step.module}:${step.action}` : ""}
+              onChange={(e) => {
+                const [module = "", action = ""] = e.target.value.split(":");
+                patch({ module, action, params: {} });
+              }}
+              className={smallInput}
+            >
+              <option value="">{actions.length ? "—" : tr("Nessuna azione dai moduli attivi")}</option>
+              {actions.map((a) => (
+                <option key={a.key} value={a.key}>
+                  {tr(a.action.label)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {(() => {
+            const a = actions.find((x) => x.module === step.module && x.action.id === step.action)?.action;
+            if (!a) return null;
+            return (
+              <>
+                <p className="text-[12px] text-muted">{tr(a.description)}</p>
+                {(a.params ?? []).map((p) => (
+                  <div key={p.key}>
+                    <label className={labelCls}>{tr(p.label)}</label>
+                    <input value={step.params?.[p.key] ?? ""} onChange={(e) => patch({ params: { ...step.params, [p.key]: e.target.value } })} placeholder={p.placeholder} className={smallInput} />
+                  </div>
+                ))}
+              </>
+            );
+          })()}
+        </>
+      )}
     </div>
   );
 }
@@ -599,33 +935,68 @@ function PersonSelect({ value, people, onChange }: { value?: string; people: { i
   );
 }
 
-function AssignmentFields({ value, people, aboutPerson, onChange }: { value: Assignment; people: { id: string; firstName: string; lastName: string }[]; aboutPerson: boolean; onChange: (p: Partial<Assignment>) => void }) {
+function AssignmentFields({ value, approval, people, aboutPerson, onChange }: { value: Assignment; approval: boolean; people: { id: string; firstName: string; lastName: string }[]; aboutPerson: boolean; onChange: (p: Partial<Assignment>) => void }) {
+  const roles = ROLES.filter((r) => aboutPerson || r.value !== "persona");
+  const also = value.also ?? [];
   return (
     <>
       <div>
         <label className={labelCls}>{tr("Chi lo svolge")}</label>
-        <select value={value.role} onChange={(e) => onChange({ role: e.target.value as WfRole })} className={smallInput}>
-          {ROLES.filter((r) => aboutPerson || r.value !== "persona").map((r) => (
+        <select value={value.role} onChange={(e) => onChange({ role: e.target.value as WfRole, also: also.filter((r) => r !== e.target.value) })} className={smallInput}>
+          {roles.map((r) => (
             <option key={r.value} value={r.value}>
               {tr(r.label)}
             </option>
           ))}
         </select>
-        {value.role === "utente" && (
+        {(value.role === "utente" || also.includes("utente")) && (
           <div className="mt-1.5">
             <PersonSelect value={value.userId} people={people} onChange={(userId) => onChange({ userId })} />
           </div>
         )}
       </div>
       <div>
-        <label className={labelCls}>{tr("Giorni per completarlo")}</label>
-        <input type="number" min={0} value={value.dueDays ?? ""} onChange={(e) => onChange({ dueDays: Number(e.target.value) || undefined })} placeholder={tr("Senza scadenza")} className={smallInput} />
+        <label className={labelCls}>{tr("Insieme a")}</label>
+        <MultiSelect
+          options={roles.filter((r) => r.value !== value.role).map((r) => ({ value: r.value, label: tr(r.label) }))}
+          value={also}
+          onChange={(v) => onChange({ also: v as WfRole[] })}
+          placeholder="Nessun altro"
+        />
+        {approval && also.length > 0 && (
+          <select value={value.consensus ?? "uno"} onChange={(e) => onChange({ consensus: e.target.value as "uno" | "tutti" })} className={`${smallInput} mt-1.5`}>
+            <option value="uno">{tr("Basta l'approvazione di uno")}</option>
+            <option value="tutti">{tr("Devono approvare tutti")}</option>
+          </select>
+        )}
       </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className={labelCls}>{tr("Giorni per completarlo")}</label>
+          <input type="number" min={0} value={value.dueDays ?? ""} onChange={(e) => onChange({ dueDays: Number(e.target.value) || undefined })} placeholder={tr("Senza scadenza")} className={smallInput} />
+        </div>
+        <div>
+          <label className={labelCls}>{tr("Escalation dopo")}</label>
+          <input type="number" min={0} value={value.escalateDays ?? ""} onChange={(e) => onChange({ escalateDays: Number(e.target.value) || undefined, escalateTo: value.escalateTo ?? "responsabile" })} placeholder={tr("giorni")} className={smallInput} />
+        </div>
+      </div>
+      {!!value.escalateDays && (
+        <div>
+          <label className={labelCls}>{tr("Poi")}</label>
+          <select value={value.escalateTo ?? "responsabile"} onChange={(e) => onChange({ escalateTo: e.target.value as Assignment["escalateTo"] })} className={smallInput}>
+            <option value="responsabile">{tr("Passa anche al suo responsabile")}</option>
+            <option value="hr">{tr("Passa anche a HR")}</option>
+            {approval && <option value="approva">{tr("Si approva da sola")}</option>}
+          </select>
+        </div>
+      )}
     </>
   );
 }
 
-function FieldsEditor({ fields, onChange }: { fields: WfField[]; onChange: (f: WfField[]) => void }) {
+function FieldsEditor({ fields, all, onChange }: { fields: WfField[]; all: WfField[]; onChange: (f: WfField[]) => void }) {
+  const config = useSparkConfig();
+  const [open, setOpen] = useState<string | null>(null);
   const set = (i: number, p: Partial<WfField>) => onChange(fields.map((f, n) => (n === i ? { ...f, ...p } : f)));
   const move = (i: number, d: number) => {
     const next = [...fields];
@@ -633,54 +1004,109 @@ function FieldsEditor({ fields, onChange }: { fields: WfField[]; onChange: (f: W
     next.splice(i + d, 0, f);
     onChange(next);
   };
+  const prefills = [...PERSON_ATTRS.map((a) => ({ value: a.value as string, label: tr(a.label) })), ...(config.userFields ?? []).map((f) => ({ value: `extra:${f.key}`, label: f.label }))];
+  const numericLabels = all.filter((f) => NUMERIC.includes(f.type) && f.label.trim()).map((f) => f.label.trim());
   return (
     <div>
       <label className={labelCls}>{tr("Campi")}</label>
       <div className="space-y-2">
-        {fields.map((f, i) => (
-          <div key={f.id} className="rounded-lg border border-line bg-[#fafbfc] p-2">
-            <div className="flex items-center gap-1">
-              <input value={f.label} onChange={(e) => set(i, { label: e.target.value })} placeholder={tr("Nome del campo")} className={`${smallInput} flex-1`} />
-              <Tooltip label="Sposta su">
-                <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={tr("Sposta su")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-ink disabled:opacity-30">
-                  <ArrowUp className="h-3 w-3" />
-                </button>
-              </Tooltip>
-              <Tooltip label="Sposta giù">
-                <button type="button" disabled={i === fields.length - 1} onClick={() => move(i, 1)} aria-label={tr("Sposta giù")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-ink disabled:opacity-30">
-                  <ArrowDown className="h-3 w-3" />
-                </button>
-              </Tooltip>
-              <Tooltip label="Togli il campo">
-                <button type="button" onClick={() => onChange(fields.filter((_, n) => n !== i))} aria-label={tr("Togli il campo")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-red-600">
-                  <X className="h-3 w-3" />
-                </button>
-              </Tooltip>
+        {fields.map((f, i) => {
+          const more = open === f.id;
+          return (
+            <div key={f.id} className="rounded-lg border border-line bg-[#fafbfc] p-2">
+              <div className="flex items-center gap-1">
+                <input value={f.label} onChange={(e) => set(i, { label: e.target.value })} placeholder={tr("Nome del campo")} className={`${smallInput} flex-1`} />
+                <Tooltip label="Sposta su">
+                  <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={tr("Sposta su")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-ink disabled:opacity-30">
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                </Tooltip>
+                <Tooltip label="Sposta giù">
+                  <button type="button" disabled={i === fields.length - 1} onClick={() => move(i, 1)} aria-label={tr("Sposta giù")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-ink disabled:opacity-30">
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
+                </Tooltip>
+                <Tooltip label="Togli il campo">
+                  <button type="button" onClick={() => onChange(fields.filter((_, n) => n !== i))} aria-label={tr("Togli il campo")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-red-600">
+                    <X className="h-3 w-3" />
+                  </button>
+                </Tooltip>
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <select value={f.type} onChange={(e) => set(i, { type: e.target.value as WfField["type"] })} className={`${smallInput} flex-1`}>
+                  {FIELD_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {tr(t.label)}
+                    </option>
+                  ))}
+                </select>
+                {f.type !== "calcolato" && (
+                  <label className="flex items-center gap-1 whitespace-nowrap text-[11.5px] text-muted">
+                    <input type="checkbox" checked={!!f.required} onChange={(e) => set(i, { required: e.target.checked })} className="accent-brand" />
+                    {tr("Richiesto")}
+                  </label>
+                )}
+              </div>
+              {f.type === "scelta" && (
+                <>
+                  <select value={f.optionsFrom ?? ""} onChange={(e) => set(i, { optionsFrom: (e.target.value || undefined) as WfField["optionsFrom"] })} className={`${smallInput} mt-1.5`}>
+                    <option value="">{tr("Opzioni scritte qui")}</option>
+                    <option value="team">{tr("I team dell'azienda")}</option>
+                    <option value="societa">{tr("Le società del gruppo")}</option>
+                  </select>
+                  {!f.optionsFrom && (
+                    <input
+                      value={(f.options ?? []).join(", ")}
+                      onChange={(e) => set(i, { options: e.target.value.split(",").map((o) => o.trimStart()) })}
+                      onBlur={(e) => set(i, { options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean) })}
+                      placeholder={tr("Opzioni separate da virgola")}
+                      className={`${smallInput} mt-1.5`}
+                    />
+                  )}
+                </>
+              )}
+              {f.type === "calcolato" && (
+                <div className="mt-1.5">
+                  <input value={f.formula ?? ""} onChange={(e) => set(i, { formula: e.target.value })} placeholder="{RAL} * (1 + {Aumento %} / 100)" className={`${smallInput} font-mono`} />
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {numericLabels
+                      .filter((l) => l !== f.label.trim())
+                      .map((l) => (
+                        <button key={l} type="button" onClick={() => set(i, { formula: `${f.formula ?? ""}{${l}}` })} className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand hover:bg-brand hover:text-white">
+                          {`{${l}}`}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+              {f.type === "tabella" && <ColumnsEditor field={f} onChange={(p) => set(i, p)} />}
+              <button type="button" onClick={() => setOpen(more ? null : f.id)} className="mt-1.5 text-[11.5px] font-semibold text-muted hover:text-brand">
+                {more ? tr("Meno opzioni") : tr("Altre opzioni")}
+                {!more && (f.prefill || f.private) ? " ·" : ""}
+                {!more && f.prefill ? ` ${tr("precompilato")}` : ""}
+                {!more && f.private ? ` ${tr("riservato")}` : ""}
+              </button>
+              {more && (
+                <div className="mt-1.5 space-y-1.5">
+                  {!["tabella", "allegato", "calcolato"].includes(f.type) && (
+                    <select value={f.prefill ?? ""} onChange={(e) => set(i, { prefill: (e.target.value || undefined) as WfField["prefill"] })} className={smallInput}>
+                      <option value="">{tr("Non precompilato")}</option>
+                      {prefills.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {tr("Precompila con: {0}", [p.label])}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <label className="flex items-center gap-1.5 text-[12px]">
+                    <input type="checkbox" checked={!!f.private} onChange={(e) => set(i, { private: e.target.checked || undefined })} className="accent-brand" />
+                    {tr("Riservato: non visibile alla persona interessata")}
+                  </label>
+                </div>
+              )}
             </div>
-            <div className="mt-1.5 flex items-center gap-2">
-              <select value={f.type} onChange={(e) => set(i, { type: e.target.value as WfField["type"] })} className={`${smallInput} flex-1`}>
-                {FIELD_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {tr(t.label)}
-                  </option>
-                ))}
-              </select>
-              <label className="flex items-center gap-1 whitespace-nowrap text-[11.5px] text-muted">
-                <input type="checkbox" checked={!!f.required} onChange={(e) => set(i, { required: e.target.checked })} className="accent-brand" />
-                {tr("Richiesto")}
-              </label>
-            </div>
-            {f.type === "scelta" && (
-              <input
-                value={(f.options ?? []).join(", ")}
-                onChange={(e) => set(i, { options: e.target.value.split(",").map((o) => o.trimStart()) })}
-                onBlur={(e) => set(i, { options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean) })}
-                placeholder={tr("Opzioni separate da virgola")}
-                className={`${smallInput} mt-1.5`}
-              />
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
       <button type="button" onClick={() => onChange([...fields, { id: wfId("f"), label: "", type: "testo" }])} className="mt-2 flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
         <Plus className="h-3.5 w-3.5" /> {tr("Aggiungi campo")}
@@ -689,53 +1115,147 @@ function FieldsEditor({ fields, onChange }: { fields: WfField[]; onChange: (f: W
   );
 }
 
-function ConditionFields({ step, fields, patch }: { step: Extract<WfStep, { kind: "condizione" }>; fields: WfField[]; patch: (p: Partial<WfStep>) => void }) {
-  const field = fields.find((f) => f.id === step.field);
-  const kind = !field ? "any" : NUMERIC.includes(field.type) ? "num" : field.type === "si_no" ? "bool" : "text";
-  const ops = OPS.filter((o) => o.types === "any" || o.types === kind || (kind === "any" && o.types !== "bool"));
+function ColumnsEditor({ field, onChange }: { field: WfField; onChange: (p: Partial<WfField>) => void }) {
+  const cols = field.columns ?? [];
+  const set = (i: number, p: Partial<NonNullable<WfField["columns"]>[number]>) => onChange({ columns: cols.map((c, n) => (n === i ? { ...c, ...p } : c)) });
   return (
-    <>
-      <div>
-        <label className={labelCls}>{tr("Se il campo")}</label>
-        <select
-          value={step.field}
-          onChange={(e) => {
-            const f = fields.find((x) => x.id === e.target.value);
-            patch({ field: e.target.value, ...(f?.type === "si_no" ? { op: "si" as const, value: "" } : NUMERIC.includes(f?.type ?? "testo") ? { op: "gt" as const } : { op: "eq" as const }) });
-          }}
-          className={smallInput}
-        >
-          <option value="">{fields.length ? "—" : tr("Nessun campo nei moduli precedenti")}</option>
-          {fields.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.label}
-            </option>
-          ))}
-        </select>
+    <div className="mt-1.5 space-y-1">
+      {cols.map((c, i) => (
+        <div key={c.id} className="flex items-center gap-1">
+          <input value={c.label} onChange={(e) => set(i, { label: e.target.value })} placeholder={tr("Colonna")} className={`${smallInput} flex-1`} />
+          <select value={c.type} onChange={(e) => set(i, { type: e.target.value as typeof c.type })} className={`${smallInput} w-24`}>
+            {COLUMN_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {tr(t.label)}
+              </option>
+            ))}
+          </select>
+          <Tooltip label="Togli la colonna">
+            <button type="button" onClick={() => onChange({ columns: cols.filter((_, n) => n !== i) })} aria-label={tr("Togli la colonna")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-red-600">
+              <X className="h-3 w-3" />
+            </button>
+          </Tooltip>
+        </div>
+      ))}
+      {cols
+        .map((c, i) => [c, i] as const)
+        .filter(([c]) => c.type === "scelta")
+        .map(([c, i]) => (
+          <input key={c.id} value={(c.options ?? []).join(", ")} onChange={(e) => set(i, { options: e.target.value.split(",").map((o) => o.trimStart()) })} placeholder={tr("Opzioni di {0}, separate da virgola", [c.label || "—"])} className={smallInput} />
+        ))}
+      <button type="button" onClick={() => onChange({ columns: [...cols, { id: wfId("c"), label: "", type: "testo" }] })} className="flex items-center gap-1 text-[11.5px] font-semibold text-brand hover:underline">
+        <Plus className="h-3 w-3" /> {tr("Aggiungi colonna")}
+      </button>
+      <label className="flex items-center gap-1.5 text-[12px]">
+        <input type="checkbox" checked={field.rowsFrom === "riporti"} onChange={(e) => onChange({ rowsFrom: e.target.checked ? "riporti" : undefined })} className="accent-brand" />
+        {tr("Una riga per ogni riporto diretto")}
+      </label>
+    </div>
+  );
+}
+
+/** Tests of a condition: fields of earlier forms or data of the person, all (E) or any (O). */
+function ConditionFields({ step, fields, patch }: { step: Extract<WfStep, { kind: "condizione" }>; fields: WfField[]; patch: (p: Partial<WfStep>) => void }) {
+  const config = useSparkConfig();
+  const rules = rulesOf(step);
+  const write = (next: CondRule[]) => {
+    const [first, ...rest] = next.length ? next : [{ field: "", op: "eq" as const, value: "" }];
+    patch({ field: first.field, op: first.op, value: first.value, rules: rest.length ? rest : undefined, match: rest.length ? (step.match ?? "tutte") : undefined });
+  };
+  const attrs = [...PERSON_ATTRS.map((a) => ({ value: `p:${a.value}`, label: tr(a.label) })), ...(config.userFields ?? []).map((f) => ({ value: `p:extra:${f.key}`, label: f.label }))];
+  return (
+    <div>
+      <label className={labelCls}>{tr("Se")}</label>
+      <div className="space-y-2">
+        {rules.map((r, i) => {
+          const field = fields.find((f) => f.id === r.field);
+          const kind = r.field.startsWith("p:") ? "text" : !field ? "any" : NUMERIC.includes(field.type) ? "num" : field.type === "si_no" ? "bool" : "text";
+          const ops = OPS.filter((o) => o.types === "any" || o.types === kind || (kind === "any" && o.types !== "bool"));
+          const setRule = (p: Partial<CondRule>) => write(rules.map((x, n) => (n === i ? { ...x, ...p } : x)));
+          return (
+            <div key={i} className="space-y-1.5 rounded-lg border border-line bg-[#fafbfc] p-2">
+              {i > 0 && <p className="text-[10.5px] font-bold uppercase text-muted">{step.match === "una" ? tr("oppure") : tr("e")}</p>}
+              <div className="flex items-center gap-1">
+                <select
+                  value={r.field}
+                  onChange={(e) => {
+                    const f = fields.find((x) => x.id === e.target.value);
+                    setRule({ field: e.target.value, ...(f?.type === "si_no" ? { op: "si" as const, value: "" } : NUMERIC.includes(f?.type ?? "testo") ? { op: "gt" as const } : { op: "eq" as const }) });
+                  }}
+                  className={`${smallInput} flex-1`}
+                >
+                  <option value="">—</option>
+                  {fields.length > 0 && (
+                    <optgroup label={tr("Campi dei moduli")}>
+                      {fields.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label={tr("Dati della persona")}>
+                    {attrs.map((a) => (
+                      <option key={a.value} value={a.value}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+                {rules.length > 1 && (
+                  <Tooltip label="Togli la condizione">
+                    <button type="button" onClick={() => write(rules.filter((_, n) => n !== i))} aria-label={tr("Togli la condizione")} className="grid h-6 w-6 place-items-center rounded text-muted hover:text-red-600">
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <select value={r.op} onChange={(e) => setRule({ op: e.target.value as CondRule["op"] })} className={`${smallInput} flex-1`}>
+                  {ops.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {tr(o.label)}
+                    </option>
+                  ))}
+                </select>
+                {r.op !== "si" && r.op !== "no" &&
+                  (field?.type === "scelta" && !field.optionsFrom ? (
+                    <select value={r.value} onChange={(e) => setRule({ value: e.target.value })} className={`${smallInput} flex-1`}>
+                      <option value="">—</option>
+                      {(field.options ?? []).map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input value={r.value} onChange={(e) => setRule({ value: e.target.value })} placeholder={tr("Valore")} className={`${smallInput} flex-1`} />
+                  ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <div className="flex gap-2">
-        <select value={step.op} onChange={(e) => patch({ op: e.target.value as typeof step.op })} className={`${smallInput} flex-1`}>
-          {ops.map((o) => (
-            <option key={o.value} value={o.value}>
-              {tr(o.label)}
-            </option>
-          ))}
-        </select>
-        {step.op !== "si" && step.op !== "no" &&
-          (field?.type === "scelta" ? (
-            <select value={step.value} onChange={(e) => patch({ value: e.target.value })} className={`${smallInput} flex-1`}>
-              <option value="">—</option>
-              {(field.options ?? []).map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input value={step.value} onChange={(e) => patch({ value: e.target.value })} placeholder={tr("Valore")} className={`${smallInput} flex-1`} />
-          ))}
+      <div className="mt-2 flex items-center gap-2">
+        <button type="button" onClick={() => write([...rules, { field: "", op: "eq", value: "" }])} className="flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
+          <Plus className="h-3.5 w-3.5" /> {tr("Aggiungi condizione")}
+        </button>
+        {rules.length > 1 && (
+          <div className="ml-auto flex rounded-lg bg-canvas p-0.5 text-[11.5px] font-semibold">
+            {(
+              [
+                ["tutte", "Tutte"],
+                ["una", "Almeno una"],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} type="button" onClick={() => patch({ match: v })} className={`rounded-md px-2 py-0.5 ${(step.match ?? "tutte") === v ? "bg-white text-ink shadow-sm" : "text-muted"}`}>
+                {tr(l)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -838,7 +1358,10 @@ function Preview({ def, fieldLabel, nameOf, onClose }: { def: WorkflowDef; field
     walk(def.steps, 0);
     return out;
   }, [def.steps]);
-  const opLabel = (s: Extract<WfStep, { kind: "condizione" }>) => `${fieldLabel(s.field)} ${tr(OPS.find((o) => o.value === s.op)?.label ?? "")}${s.op === "si" || s.op === "no" ? "" : ` ${s.value}`}`;
+  const opLabel = (s: Extract<WfStep, { kind: "condizione" }>) =>
+    rulesOf(s)
+      .map((r) => `${fieldLabel(r.field)} ${tr(OPS.find((o) => o.value === r.op)?.label ?? "")}${r.op === "si" || r.op === "no" ? "" : ` ${r.value}`}`)
+      .join(s.match === "una" ? ` ${tr("oppure")} ` : ` ${tr("e")} `);
   return (
     <Modal title={def.name || "Anteprima"} onClose={onClose} width="max-w-xl">
       <div className="space-y-1.5 text-[12.5px]">

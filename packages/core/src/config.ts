@@ -3,6 +3,7 @@ import { CORE_PERMISSIONS, type PermissionDef } from "./access/permissions";
 import type { CollectionAccess, SettingsAccess } from "./access/rules";
 import type { LetterSource } from "./letters/data";
 import type { Locale, Messages } from "./i18n/i18n";
+import type { WorkflowPlugin } from "./workflow/plugin";
 
 /** Every stored record has a string id. */
 export type Doc = { id: string };
@@ -50,6 +51,8 @@ export interface SparkModule {
   options?: Record<string, unknown>;
   /** Translations of the module's UI copy (keyed by the Italian text). */
   messages?: Messages;
+  /** Ready-made workflows and actions the module adds to the workflow engine. */
+  workflow?: WorkflowPlugin;
 }
 
 export interface OrgConfig {

@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCollection, useData } from "../data/DataProvider";
 import { useAccess } from "../access/useAccess";
 import { useCore } from "../shell/SparkProvider";
 import { tr } from "../i18n/i18n";
 import type { User } from "../people/data";
 import { ADMIN_LEVEL } from "../access/permissions";
-import { WF_DEFINITIONS, WF_RUNS, canStart, reportsOf, type StepInput, type WorkflowDef, type WorkflowRun } from "./model";
+import { WF_DEFINITIONS, WF_RUNS, canStart, privateFieldIds, reportsOf, type FieldValue, type StepInput, type WorkflowDef, type WorkflowRun } from "./model";
 
 const ERRORS: Record<string, string> = {
   forbidden: "Non puoi svolgere questa azione.",
@@ -16,6 +16,7 @@ const ERRORS: Record<string, string> = {
   state: "Il passaggio è cambiato: ricarica la pagina.",
   input: "Compila i campi obbligatori.",
   not_found: "Workflow non trovato.",
+  file: "Allegato non valido o troppo grande.",
 };
 
 /** Workflows (definitions), runs and the actions that go through /api/workflow. */
@@ -63,6 +64,7 @@ export function useWorkflows() {
   const start = useCallback((workflowId: string, subjectIds?: string[]) => call({ start: { workflowId, subjectIds } }), [call]);
   const complete = useCallback((runId: string, input: StepInput) => call({ complete: { runId, ...input } }), [call]);
   const cancel = useCallback((runId: string, note?: string) => call({ cancel: { runId, note } }), [call]);
+  const reassign = useCallback((runId: string, to: string, note?: string) => call({ reassign: { runId, to, note } }), [call]);
 
   /** Published workflows the user may start (for themselves, their reports, or anyone as HR). */
   const startable = useMemo(
@@ -81,5 +83,25 @@ export function useWorkflows() {
     return u ? `${u.firstName} ${u.lastName}` : "—";
   }, [userById]);
 
-  return { defs, runs, saveDef, removeDef, start, complete, cancel, startable, myTasks, canManage, isHr, reports, me, users: users as User[], userById, nameOf, hydrated };
+  return { defs, runs, saveDef, removeDef, start, complete, cancel, reassign, startable, myTasks, canManage, isHr, reports, me, users: users as User[], userById, nameOf, hydrated };
+}
+
+/** Reserved values of a run the user may see (fetched from the server, never in the data store). */
+export function usePrivateValues(run: Pick<WorkflowRun, "id" | "steps" | "history"> | undefined) {
+  const [values, setValues] = useState<Record<string, FieldValue>>({});
+  const has = !!run && privateFieldIds(run.steps).length > 0;
+  const runId = run?.id;
+  const version = run?.history.length ?? 0;
+  useEffect(() => {
+    if (!has || !runId) return;
+    let live = true;
+    fetch(`/api/workflow?private=${encodeURIComponent(runId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: { values?: Record<string, FieldValue> } | null) => live && setValues(res?.values ?? {}))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [has, runId, version]);
+  return has ? values : {};
 }
