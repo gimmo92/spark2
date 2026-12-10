@@ -133,7 +133,7 @@ export function MappingStep({
   };
 
   // AI matching: automatic for files outside the Spark template, on request otherwise
-  const [ai, setAi] = useState<{ busy: boolean; notes: string[]; error?: string }>({ busy: false, notes: [] });
+  const [ai, setAi] = useState<{ busy: boolean; notes: string[]; error?: string }>({ busy: !schema.tea, notes: [] });
   const [aiRoles, setAiRoles] = useState<ColumnRole[]>([]);
   const latest = useRef(mapping);
   useEffect(() => {
@@ -192,91 +192,91 @@ export function MappingStep({
             {tr("{0} righe · {1} colonne riconosciute su {2}", [file.rows.length, usedCols.size, headers.filter((h) => String(file.headers[h.i] ?? "").trim()).length])}
           </p>
         </div>
-        {(ai.busy || (freeCols > 0 && fields.some((f) => mapping[f.role] == null))) && (
-          <GhostButton disabled={ai.busy} onClick={() => void runAi()} className="flex items-center gap-1.5">
-            {ai.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {ai.busy ? tr("Abbinamento in corso…") : tr("Abbina con AI")}
+        {!ai.busy && freeCols > 0 && fields.some((f) => mapping[f.role] == null) && (
+          <GhostButton onClick={() => void runAi()} className="flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5" /> {tr("Abbina con AI")}
           </GhostButton>
         )}
         <GhostButton onClick={onBack} className="flex items-center gap-1.5">
           <ArrowLeft className="h-3.5 w-3.5" /> {tr("Scegli un altro file")}
         </GhostButton>
-        <PrimaryButton disabled={ai.busy} onClick={onConfirm}>{tr("Esegui analisi")}</PrimaryButton>
+        {!ai.busy && <PrimaryButton onClick={onConfirm}>{tr("Esegui analisi")}</PrimaryButton>}
       </div>
 
-      {ai.busy && (
-        <div className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-[12.5px] text-muted">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" /> {tr("Il file non segue il tracciato di Spark: l'AI sta abbinando le colonne…")}
-        </div>
-      )}
-      {ai.error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700">{ai.error}</div>}
-      {ai.notes.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
-          <p className="font-semibold">{tr("Da verificare")}</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">
-            {ai.notes.map((n, i) => (
-              <li key={i}>{n}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {ai.busy ? null : missing.length > 0 ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
-          <span className="font-semibold">{tr("Colonne raccomandate mancanti")}:</span> {missing.map((r) => tr(getRoleLabel(r))).join(", ")}.{" "}
-          {tr("L'analisi si può fare lo stesso: le voci mancanti contano zero.")}
+      {ai.busy ? (
+        <div className="card flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+          <Loader2 className="h-7 w-7 animate-spin text-brand" />
+          <p className="text-[13px] font-semibold">{tr("L'AI sta abbinando le colonne…")}</p>
         </div>
       ) : (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12.5px] font-semibold text-emerald-900">
-          {tr("Tracciato riconosciuto: tutte le colonne raccomandate sono abbinate.")}
-        </div>
-      )}
+        <>
+          {ai.error && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700">{ai.error}</div>}
+          {ai.notes.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+              <p className="font-semibold">{tr("Da verificare")}</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {ai.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
-      <div className="card overflow-x-auto">
-        <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Abbinamento colonne")}</p>
-          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-[12px] font-semibold text-brand hover:underline">
-            {showAll ? tr("Mostra solo i non abbinati") : tr("Mostra tutti i campi")}
-          </button>
-        </div>
-        {shown.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[12.5px] text-muted">{tr("Tutti i campi sono abbinati a una colonna.")}</p>
-        ) : (
-          <table className="w-full min-w-[520px] border-collapse text-left">
-            <tbody>
-              {shown.map((f) => (
-                <tr key={f.role} className="border-b border-line last:border-0">
-                  <td className="w-1/2 px-4 py-1.5 text-[12.5px]">
-                    {tr(getRoleLabel(f.role))}
-                    {f.badge === "required" && <span className="ml-2 text-[11px] font-semibold text-amber-700">{tr("raccomandato")}</span>}
-                    {f.badge === "recommended" && <span className="ml-2 text-[11px] font-semibold text-amber-700">{tr("consigliato")}</span>}
-                    {aiRoles.includes(f.role) && mapping[f.role] != null && (
-                      <Tooltip label={tr("Abbinato dall'AI: controlla che sia corretto")}>
-                        <span className="ml-2 inline-flex items-center gap-0.5 rounded bg-brand-soft px-1 py-px align-middle text-[10.5px] font-bold text-brand">
-                          <Sparkles className="h-2.5 w-2.5" /> AI
-                        </span>
-                      </Tooltip>
-                    )}
-                  </td>
-                  <td className="px-4 py-1.5">
-                    <select
-                      value={mapping[f.role] ?? ""}
-                      onChange={(e) => set(f.role, e.target.value)}
-                      className="w-full rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand"
-                    >
-                      <option value="">{tr("— Non abbinato —")}</option>
-                      {headers.map((h) => (
-                        <option key={h.i} value={h.i}>
-                          {h.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+          {missing.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+              <span className="font-semibold">{tr("Colonne raccomandate mancanti")}:</span> {missing.map((r) => tr(getRoleLabel(r))).join(", ")}.{" "}
+              {tr("L'analisi si può fare lo stesso: le voci mancanti contano zero.")}
+            </div>
+          )}
+
+          <div className="card overflow-x-auto">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Abbinamento colonne")}</p>
+              <button type="button" onClick={() => setShowAll((v) => !v)} className="text-[12px] font-semibold text-brand hover:underline">
+                {showAll ? tr("Mostra solo i non abbinati") : tr("Mostra tutti i campi")}
+              </button>
+            </div>
+            {shown.length === 0 ? (
+              <p className="px-4 py-6 text-center text-[12.5px] text-muted">{tr("Tutti i campi sono abbinati a una colonna.")}</p>
+            ) : (
+              <table className="w-full min-w-[520px] border-collapse text-left">
+                <tbody>
+                  {shown.map((f) => (
+                    <tr key={f.role} className="border-b border-line last:border-0">
+                      <td className="w-1/2 px-4 py-1.5 text-[12.5px]">
+                        {tr(getRoleLabel(f.role))}
+                        {f.badge === "required" && <span className="ml-2 text-[11px] font-semibold text-amber-700">{tr("raccomandato")}</span>}
+                        {f.badge === "recommended" && <span className="ml-2 text-[11px] font-semibold text-amber-700">{tr("consigliato")}</span>}
+                        {aiRoles.includes(f.role) && mapping[f.role] != null && (
+                          <Tooltip label={tr("Abbinato dall'AI: controlla che sia corretto")}>
+                            <span className="ml-2 inline-flex items-center gap-0.5 rounded bg-brand-soft px-1 py-px align-middle text-[10.5px] font-bold text-brand">
+                              <Sparkles className="h-2.5 w-2.5" /> AI
+                            </span>
+                          </Tooltip>
+                        )}
+                      </td>
+                      <td className="px-4 py-1.5">
+                        <select
+                          value={mapping[f.role] ?? ""}
+                          onChange={(e) => set(f.role, e.target.value)}
+                          className="w-full rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand"
+                        >
+                          <option value="">{tr("— Non abbinato —")}</option>
+                          {headers.map((h) => (
+                            <option key={h.i} value={h.i}>
+                              {h.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
