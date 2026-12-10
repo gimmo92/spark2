@@ -45,6 +45,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "ai:ccnl-extract": "Tabella CCNL da PDF",
   "ai:company-lookup": "Profilo azienda dal sito",
   "ai:skills": "Competenze generate con AI",
+  "ai:column-mapping": "Abbinamento colonne con AI",
 };
 
 /** Collections saved through /api/data, by the name shown in the panel. */

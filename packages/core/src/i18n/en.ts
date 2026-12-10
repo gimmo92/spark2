@@ -597,6 +597,7 @@ export const EN: Record<string, string> = {
   "Tabella CCNL da PDF": "CCNL table from PDF",
   "Profilo azienda dal sito": "Company profile from the website",
   "Competenze generate con AI": "Skills generated with AI",
+  "Abbinamento colonne con AI": "Column matching with AI",
   "Dati retributivi": "Pay data",
   "Job grading": "Job grading",
   "Profili ruolo": "Role profiles",
