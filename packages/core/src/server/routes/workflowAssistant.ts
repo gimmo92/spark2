@@ -292,7 +292,9 @@ export function createWorkflowAssistantRoute(config: CallerConfig) {
         ],
       });
 
-      const message = await claude().beta.messages.parse({
+      // streamed: a whole workflow can be a long answer (non-streamed calls are capped by the SDK)
+      const message = await claude()
+        .beta.messages.stream({
         model: AI_MODEL,
         max_tokens: 32000,
         betas: ["server-side-fallback-2026-07-01"],
@@ -300,7 +302,8 @@ export function createWorkflowAssistantRoute(config: CallerConfig) {
         output_config: { effort: "medium", format: betaZodOutputFormat(Answer) },
         system: SYSTEM,
         messages,
-      });
+        })
+        .finalMessage();
       if (message.stop_reason === "refusal" || !message.parsed_output) throw new Error(`no_output:${message.stop_reason}`);
       const out = message.parsed_output;
       const proposal = out.workflow ? fromFlat(out.workflow, current, new Set(letters.map((l) => l.id))) : undefined;
