@@ -39,7 +39,14 @@ export function createDataRoute(config: AppConfig) {
     return { collections: collectionsOf(scoped), rules: accessRulesOf(scoped) };
   };
 
+  /** Personal records (`CollectionAccess.own`): someone else's are out of reach, for admins too. */
+  function notMine(rules: ReturnType<typeof accessRulesOf>, v: Viewer, c: string, ...docs: (Doc | undefined)[]) {
+    const own = rules.collections[c]?.own;
+    return !!own && docs.some((d) => d && own(d) !== (v.userId ?? v.email));
+  }
+
   function readable(rules: ReturnType<typeof accessRulesOf>, v: Viewer, c: string, doc: Doc) {
+    if (notMine(rules, v, c, doc)) return false;
     if (v.isAdmin) return true;
     if (c === "settings") return true; // configuration (levels, module settings) is needed by every screen
     if (c === "users" && doc.id === v.userId) return true; // everyone sees their own record
@@ -47,6 +54,7 @@ export function createDataRoute(config: AppConfig) {
   }
 
   function writable(rules: ReturnType<typeof accessRulesOf>, v: Viewer, c: string, before: Doc | undefined, after: Doc | undefined) {
+    if (notMine(rules, v, c, before, after)) return false;
     if (v.isAdmin) return true;
     if (c === "settings") {
       const perms = rules.settings[(before ?? after)!.id];
@@ -155,7 +163,7 @@ export function createDataRoute(config: AppConfig) {
       return changes.get(c)!;
     };
     const nameOf = (c: string, d: Doc) => {
-      if (c === "users") return ""; // people's names stay out of the analytics
+      if (c === "users" || c === "askViews") return ""; // people's names stay out of the analytics
       if (c === "settings") return d.id;
       const n = (d as { name?: unknown; title?: unknown }).name ?? (d as { title?: unknown }).title;
       return typeof n === "string" ? n.slice(0, 60) : "";
@@ -166,8 +174,9 @@ export function createDataRoute(config: AppConfig) {
     const toDelete: Array<[string, string[]]> = [];
     try {
       for (const [c, items] of upserts) {
-        const before = v.isAdmin ? new Map<string, Doc>() : await stored(c, items.map((x) => x.id));
-        const had = v.isAdmin ? await existing(c, items.map((x) => x.id)) : new Set(before.keys());
+        const trusted = v.isAdmin && !rules.collections[c]?.own;
+        const before = trusted ? new Map<string, Doc>() : await stored(c, items.map((x) => x.id));
+        const had = trusted ? await existing(c, items.map((x) => x.id)) : new Set(before.keys());
         for (const item of items) {
           if (writable(rules, v, c, before.get(item.id), item)) {
             rows.push({ collection: c, id: item.id, data: item, updated_at: now, updated_by: v.email, ...(tenant !== undefined && { tenant }) });
@@ -182,7 +191,7 @@ export function createDataRoute(config: AppConfig) {
         }
       }
       for (const [c, ids] of deletes) {
-        if (v.isAdmin) {
+        if (v.isAdmin && !rules.collections[c]?.own) {
           if (ids.length) toDelete.push([c, ids]);
           if (ids.length) change(c).deleted += ids.length;
           continue;

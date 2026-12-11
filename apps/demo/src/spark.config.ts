@@ -121,6 +121,7 @@ export default defineConfig({
   ],
   dashboardTabs: [
     { label: "Generale", href: "/dashboard", exact: true, permission: "dashboard.view" },
+    { label: "Ask my data", href: "/dashboard/ask", permission: "dashboard.view" },
     { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
   ],
   settingsTabs: [

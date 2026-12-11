@@ -1019,6 +1019,13 @@ export const EN: Record<string, string> = {
   "Non ho trovato dati per rispondere a questa domanda.": "I found no data to answer this question.",
   "Non sono riuscito a rispondere: prova a riformulare la domanda.": "I couldn't answer: try rephrasing the question.",
   "Cancella la conversazione": "Clear the conversation",
+  "Salva vista": "Save view",
+  "Togli dalle viste salvate": "Remove from saved views",
+  "Viste salvate": "Saved views",
+  "Rinomina vista": "Rename view",
+  "Elimina vista": "Delete view",
+  "Vista non più disponibile.": "View no longer available.",
+  "Ask my data (viste)": "Ask my data (views)",
   "Chiedi qualcosa sui tuoi dati…": "Ask something about your data…",
   "Mostra tutti ({0})": "Show all ({0})",
   // letters: upload of a template

@@ -58,6 +58,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   users: "Utenti",
   settings: "Impostazioni",
   letters: "Lettere",
+  askViews: "Ask my data (viste)",
   payAnalyses: "Dati retributivi",
   roleWeights: "Job grading",
   roleProfiles: "Profili ruolo",

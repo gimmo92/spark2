@@ -137,7 +137,7 @@ export interface SparkConfig {
    * contracts), used to tailor AI analyses and benchmarks (default false; on in `apps/free`).
    */
   onboarding?: boolean;
-  /** Ask my data at the top of the dashboard (default false); needs the app route `/api/ask`. */
+  /** Ask my data (default false); needs the app routes `/api/ask` and `/dashboard/ask` (`AskMyDataPage`) and its dashboard tab. */
   askMyData?: boolean;
   /** "Carica modello" in Gestione Lettere, an uploaded letter read by AI (default false); needs the app route `/api/letters/import`. */
   letterImport?: boolean;
@@ -196,7 +196,7 @@ export function moduleFeatures(config: Pick<SparkConfig, "nav" | "dashboardTabs"
 }
 
 /** Collections owned by the core. */
-export const CORE_COLLECTIONS = ["users", "settings", "letters"] as const;
+export const CORE_COLLECTIONS = ["users", "settings", "letters", "askViews"] as const;
 
 export const collectionsOf = (c: Pick<SparkConfig, "modules">) => [...CORE_COLLECTIONS, ...c.modules.flatMap((m) => m.collections)];
 

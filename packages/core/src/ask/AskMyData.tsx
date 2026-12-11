@@ -1,24 +1,25 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { ArrowUp, Loader2, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, Bookmark, Loader2, Pencil, Sparkles, Trash2, X } from "lucide-react";
 import { useCore, useOrg, useSparkConfig } from "../shell/SparkProvider";
-import { useData } from "../data/DataProvider";
+import { useCollection, useData } from "../data/DataProvider";
 import { fullName } from "../people/data";
 import { localeTag, tr } from "../i18n/i18n";
-import { Tooltip } from "../ui/ui";
-import { checkQuery, maskNames, runQuery, tableShape, unmask, unmaskQuery, type AskFilter, type AskQuery, type AskResult, type AskTable, type AskType, type AskValue } from "./model";
+import { DashboardTabs } from "../shell/PageTabs";
+import { Field, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
+import { checkQuery, maskNames, runQuery, tableShape, unmask, unmaskQuery, type AskFilter, type AskQuery, type AskResult, type AskSource, type AskTable, type AskType, type AskValue, type AskView } from "./model";
 import { askSources, askTables } from "./sources";
 
 interface Turn {
-  id: number;
+  /** Also the id of the view, when saved. */
+  id: string;
   question: string;
   /** As sent to the model (names masked), to continue the conversation. */
   masked: string;
   raw?: AskQuery;
   query?: AskQuery;
-  table?: string;
-  filters?: string[];
+  table?: AskTable;
   result?: AskResult;
   /** What the model says when the data can't answer, or the error. */
   message?: string;
@@ -32,6 +33,8 @@ const ERRORS: Record<string, string> = {
 };
 const HISTORY = 3;
 const ROWS = 12;
+/** Rows of a saved view before "Mostra tutti". */
+const VIEW_ROWS = 6;
 
 const OP_TEXT: Record<AskFilter["op"], string> = {
   uguale: "=",
@@ -61,17 +64,15 @@ function show(v: AskValue, type: AskType): string {
   return v;
 }
 
-/** Ask my data: questions in natural language on the records the user may read (top of the dashboard). */
-export function AskMyData() {
-  const config = useSparkConfig();
-  return config.askMyData ? <Ask /> : null;
-}
-
-function Ask() {
+/** Ask my data (tab of the dashboard): questions in natural language on the records the user may read, and the views saved. */
+export function AskMyDataPage() {
   const config = useSparkConfig();
   const org = useOrg();
   const { users, hydrated } = useCore();
-  const { data } = useData();
+  const { data, viewer } = useData();
+  const [views, setViews] = useCollection<AskView>("askViews");
+  const owner = viewer?.userId ?? viewer?.email ?? "local";
+  const mine = useMemo(() => views.filter((v) => v.owner === owner).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [views, owner]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -86,7 +87,7 @@ function Ask() {
     setBusy(question);
     setText("");
     const started = session.current;
-    const id = new Date().getTime();
+    const id = `av-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const done = (t: Omit<Turn, "id" | "question">) => {
       // cleared while waiting: the answer is dropped
       if (session.current === started) setTurns((prev) => [{ id, question, ...t }, ...prev]);
@@ -113,7 +114,7 @@ function Ask() {
       const table = checkQuery(body.query, tables);
       if (!table) return done({ masked, message: tr("Non sono riuscito a rispondere: prova a riformulare la domanda.") });
       const query = unmaskQuery(body.query, names.current);
-      done({ masked, raw: body.query, query, table: table.label, filters: query.filtri.map((f) => filterText(f, table)), result: runQuery(query, table) });
+      done({ masked, raw: body.query, query, table, result: runQuery(query, table) });
     } catch {
       done({ masked, message: tr("Non sono riuscito a rispondere: riprova.") });
     } finally {
@@ -127,92 +128,217 @@ function Ask() {
     setBusy(null);
   };
 
+  const active = turns.length > 0 || !!busy;
+  const saved = (id: string) => mine.some((v) => v.id === id);
+  const toggle = (t: Turn) =>
+    setViews((prev) =>
+      prev.some((v) => v.id === t.id)
+        ? prev.filter((v) => v.id !== t.id)
+        : [...prev, { id: t.id, owner, name: t.query!.titolo, question: t.question, query: t.query!, createdAt: new Date().toISOString() }],
+    );
+
   return (
-    <section className="card p-4" aria-label="Ask my data">
-      <div className="mb-3 flex h-7 items-center gap-2">
-        <Sparkles className="h-4 w-4 text-brand" />
-        <h2 className="text-[14px] font-bold">Ask my data</h2>
-        {(turns.length > 0 || busy) && (
-          <span className="ml-auto">
-            <Tooltip label="Cancella la conversazione">
-              <button type="button" onClick={clear} aria-label={tr("Cancella la conversazione")} className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-canvas hover:text-ink">
-                <X className="h-3.5 w-3.5" />
+    <div className="space-y-4">
+      <DashboardTabs />
+      <section className={`mx-auto w-full max-w-[760px] ${active ? "pt-2" : mine.length ? "py-12" : "flex min-h-[55vh] flex-col justify-center"}`} aria-label="Ask my data">
+        {!active && (
+          <h2 className="mb-5 flex items-center justify-center gap-2 text-[22px] font-bold">
+            <Sparkles className="h-5 w-5 text-brand" />
+            Ask my data
+          </h2>
+        )}
+        <div className="flex items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask(text);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-[#dfe3ea] bg-white py-2 pl-4 pr-2 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/15"
+          >
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={500}
+              placeholder={tr("Chiedi qualcosa sui tuoi dati…")}
+              aria-label={tr("Chiedi qualcosa sui tuoi dati…")}
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none placeholder:text-faint"
+            />
+            <Tooltip label="Invia">
+              <button type="submit" disabled={!text.trim() || !!busy || !hydrated} aria-label={tr("Invia")} className="btn-gradient grid h-9 w-9 place-items-center rounded-xl text-white disabled:opacity-40">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
               </button>
             </Tooltip>
-          </span>
+          </form>
+          {active && (
+            <IconButton label="Cancella la conversazione" onClick={clear}>
+              <X className="h-4 w-4" />
+            </IconButton>
+          )}
+        </div>
+        {!active && examples.length > 0 && (
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {examples.map((e) => (
+              <button key={e.text} type="button" onClick={() => void ask(tr(e.text))} className="rounded-full border border-line bg-white px-2.5 py-1 text-[12px] text-muted transition-colors hover:border-brand hover:text-brand">
+                {tr(e.text)}
+              </button>
+            ))}
+          </div>
         )}
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(text);
-        }}
-        className="flex items-center gap-2 rounded-xl border border-[#dfe3ea] bg-white py-1 pl-3.5 pr-1.5 transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/15"
-      >
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={500}
-          placeholder={tr("Chiedi qualcosa sui tuoi dati…")}
-          aria-label={tr("Chiedi qualcosa sui tuoi dati…")}
-          className="min-w-0 flex-1 bg-transparent py-1.5 text-[13.5px] outline-none placeholder:text-faint"
-        />
-        <Tooltip label="Invia">
-          <button type="submit" disabled={!text.trim() || !!busy || !hydrated} aria-label={tr("Invia")} className="btn-gradient grid h-8 w-8 place-items-center rounded-lg text-white disabled:opacity-40">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
-          </button>
-        </Tooltip>
-      </form>
-      {!turns.length && !busy && examples.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {examples.map((e) => (
-            <button key={e.text} type="button" onClick={() => void ask(tr(e.text))} className="rounded-full border border-line px-2.5 py-1 text-[12px] text-muted transition-colors hover:border-brand hover:text-brand">
-              {tr(e.text)}
-            </button>
+        <div aria-live="polite">
+          {busy && (
+            <div className="card mt-3 p-4">
+              <p className="text-[12px] text-muted">{busy}</p>
+              <div className="mt-2 h-8 w-1/2 animate-pulse rounded-lg bg-canvas" />
+            </div>
+          )}
+          {turns.map((t) => (
+            <div key={t.id} className="card mt-3 p-4">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] text-muted">{t.question}</p>
+                  {t.message && <p className="mt-1 text-[13px]">{t.message}</p>}
+                  {t.query && t.result && <h3 className="mt-0.5 text-[13.5px] font-semibold">{t.query.titolo}</h3>}
+                </div>
+                {t.query && t.result && (
+                  <IconButton label={saved(t.id) ? "Togli dalle viste salvate" : "Salva vista"} onClick={() => toggle(t)}>
+                    <Bookmark className={`h-4 w-4 ${saved(t.id) ? "fill-brand text-brand" : ""}`} />
+                  </IconButton>
+                )}
+              </div>
+              {t.query && t.result && (
+                <div className="mt-2">
+                  <Result result={t.result} />
+                  <Chips query={t.query} table={t.table!} />
+                </div>
+              )}
+            </div>
           ))}
         </div>
-      )}
-      <div aria-live="polite">
-        {busy && (
-          <div className="mt-3 border-t border-line pt-3">
-            <p className="text-[12px] text-muted">{busy}</p>
-            <div className="mt-2 h-8 w-1/2 animate-pulse rounded-lg bg-canvas" />
-          </div>
-        )}
-        {turns.map((t) => (
-          <div key={t.id} className="mt-3 border-t border-line pt-3">
-            <p className="text-[12px] text-muted">{t.question}</p>
-            {t.message && <p className="mt-1 text-[13px]">{t.message}</p>}
-            {t.query && t.result && (
-              <>
-                <h3 className="mb-2 mt-0.5 text-[13.5px] font-semibold">{t.query.titolo}</h3>
-                <Result result={t.result} />
-                <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-muted">
-                  <span className="rounded bg-canvas px-1.5 py-0.5">{tr(t.table)}</span>
-                  {t.filters?.map((f, i) => (
-                    <span key={i} className="rounded bg-canvas px-1.5 py-0.5">
-                      {f}
-                    </span>
-                  ))}
+      </section>
+      {mine.length > 0 && <SavedViews views={mine} sources={sources} setViews={setViews} />}
+    </div>
+  );
+}
+
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Tooltip label={label}>
+      <button type="button" onClick={onClick} aria-label={tr(label)} className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted hover:bg-canvas hover:text-ink">
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Table and filters a result comes from. */
+function Chips({ query, table }: { query: AskQuery; table: AskTable }) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-muted">
+      <span className="rounded bg-canvas px-1.5 py-0.5">{tr(table.label)}</span>
+      {query.filtri.map((f, i) => (
+        <span key={i} className="rounded bg-canvas px-1.5 py-0.5">
+          {filterText(f, table)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The user's saved views, computed on the current records (no AI call). */
+function SavedViews({ views, sources, setViews }: { views: AskView[]; sources: AskSource[]; setViews: (fn: (prev: AskView[]) => AskView[]) => void }) {
+  const { users, hydrated } = useCore();
+  const { data } = useData();
+  const [tables, setTables] = useState<AskTable[] | null>(null);
+  const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    let live = true;
+    void askTables(sources, { data, users, today: new Date().toISOString().slice(0, 10) }).then((t) => live && setTables(t));
+    return () => {
+      live = false;
+    };
+  }, [sources, data, users, hydrated]);
+
+  const saveName = () => {
+    const name = rename?.name.trim();
+    if (!rename || !name) return;
+    setViews((prev) => prev.map((v) => (v.id === rename.id ? { ...v, name } : v)));
+    setRename(null);
+  };
+
+  return (
+    <section>
+      <h2 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Viste salvate")}</h2>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {views.map((v) => {
+          const table = tables && checkQuery(v.query, tables);
+          return (
+            <article key={v.id} className="card min-w-0 p-4">
+              <div className="mb-2 flex items-start gap-1">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[13.5px] font-semibold">{v.name}</h3>
+                  <p className="truncate text-[12px] text-muted">{v.question}</p>
                 </div>
-              </>
-            )}
-          </div>
-        ))}
+                <IconButton label="Rinomina vista" onClick={() => setRename({ id: v.id, name: v.name })}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </IconButton>
+                <IconButton label="Elimina vista" onClick={() => setViews((prev) => prev.filter((x) => x.id !== v.id))}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </IconButton>
+              </div>
+              {!tables ? (
+                <div className="h-8 w-1/2 animate-pulse rounded-lg bg-canvas" />
+              ) : table ? (
+                <>
+                  <Result result={runQuery(v.query, table)} max={VIEW_ROWS} />
+                  <Chips query={v.query} table={table} />
+                </>
+              ) : (
+                <p className="text-[13px] text-muted">{tr("Vista non più disponibile.")}</p>
+              )}
+            </article>
+          );
+        })}
       </div>
+      {rename && (
+        <Modal
+          title="Rinomina vista"
+          onClose={() => setRename(null)}
+          footer={
+            <>
+              <GhostButton onClick={() => setRename(null)}>{tr("Annulla")}</GhostButton>
+              <PrimaryButton onClick={saveName} disabled={!rename.name.trim()}>
+                {tr("Salva")}
+              </PrimaryButton>
+            </>
+          }
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveName();
+            }}
+          >
+            <Field label="Nome">
+              <input autoFocus value={rename.name} maxLength={120} onChange={(e) => setRename({ ...rename, name: e.target.value })} className={inputCls} />
+            </Field>
+          </form>
+        </Modal>
+      )}
     </section>
   );
 }
 
 const rightAligned = (t: AskType) => t === "numero" || t === "importo" || t === "percentuale";
 
-function Result({ result }: { result: AskResult }) {
+function Result({ result, max: cap = ROWS }: { result: AskResult; max?: number }) {
   const [all, setAll] = useState(false);
   if (result.view === "numero") return <p className="text-[26px] font-extrabold leading-tight tabular-nums">{show(result.rows[0][0], result.columns[0].type)}</p>;
   if (!result.matched) return <p className="text-[13px] text-muted">{tr("Nessun risultato")}</p>;
   if (result.view === "linea") return <LineChart result={result} />;
 
-  const rows = all ? result.rows : result.rows.slice(0, ROWS);
+  const rows = all ? result.rows : result.rows.slice(0, cap);
   const more = result.rows.length > rows.length && (
     <button type="button" onClick={() => setAll(true)} className="mt-2 text-[12px] font-semibold text-brand hover:underline">
       {tr("Mostra tutti ({0})", [result.rows.length])}

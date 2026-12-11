@@ -1,3 +1,4 @@
+import type { AskView } from "../ask/model";
 import type { Doc, SparkConfig } from "../config";
 import { ADMIN_LEVEL, type Can, type LeveledPerson, type ScopedPerson } from "./permissions";
 
@@ -13,6 +14,8 @@ export interface CollectionAccess {
   view?: string;
   /** Any of these allows writing; for owned records it must cover every owner (before and after the change). */
   edit: string[];
+  /** Personal records: only this user (`Viewer.userId`, else their email) reads and writes them, admins included. */
+  own?: (doc: Doc) => string;
   /** Further condition on a write, for who may edit (`has`: permissions of the writer). */
   check?: (before: Doc | undefined, after: Doc | undefined, has: (permission: string) => boolean) => boolean;
 }
@@ -23,6 +26,7 @@ export type SettingsAccess = Record<string, string[]>;
 const CORE_ACCESS: Record<string, CollectionAccess> = {
   users: { owners: (d) => [d.id], view: "people.view", edit: ["people.edit"] },
   letters: { view: "letters.manage", edit: ["letters.manage"] },
+  askViews: { own: (d) => (d as AskView).owner, edit: ["dashboard.view"] },
 };
 // "org" holds companies (companies.manage) and teams / business units (teams.manage): one document, either permission saves it
 const CORE_SETTINGS: SettingsAccess = { access: ["access.manage"], org: ["companies.manage", "teams.manage"] };

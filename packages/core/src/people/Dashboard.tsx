@@ -4,7 +4,6 @@ import { useOrg } from "../shell/SparkProvider";
 import Link from "next/link";
 import { useAccess } from "../access/useAccess";
 import { useCore } from "../shell/SparkProvider";
-import { AskMyData } from "../ask/AskMyData";
 import { DashboardTabs } from "../shell/PageTabs";
 import { localeTag, tr } from "../i18n/i18n";
 
@@ -27,7 +26,6 @@ export function Dashboard() {
   return (
     <div className="space-y-4">
       <DashboardTabs />
-      <AskMyData />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="card p-5">

@@ -78,6 +78,17 @@ export interface AskQuery {
   vista: (typeof ASK_VIEWS)[number];
 }
 
+/** A view saved by a user (collection "askViews"): the query, run again on the current records. */
+export interface AskView extends Doc {
+  /** User id, or email for who has no user record. */
+  owner: string;
+  name: string;
+  question: string;
+  /** People's names in clear (it never goes back to the model). */
+  query: AskQuery;
+  createdAt: string;
+}
+
 export interface AskResult {
   view: (typeof ASK_VIEWS)[number];
   columns: { label: string; type: AskType }[];
