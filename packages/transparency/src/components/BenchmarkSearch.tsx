@@ -8,12 +8,14 @@ import { GhostButton, Modal, PrimaryButton, Tooltip, inputCls, localeTag, tr, us
 import { BenchmarkSource } from "./BenchmarkSource";
 import { AdLegend, AdMarks, AdTooltip, JobAds, jobAdsReady, useJobAds } from "./JobAds";
 import type { JobAd } from "../lib/jobAds";
+import { MIN_ADS, adsRange } from "../lib/adsRange";
 import { DEFAULT_SCOPE, QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { eur, gap, num } from "./format";
 import { EXAMPLES_EVENT } from "./ExampleBenchmarks";
 
 const API = "/api/transparency/benchmark-search";
+const NO_STATS: BenchmarkStats = { min: 0, q1: 0, median: 0, q3: 0, max: 0 };
 const labelCls = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted";
 const selectCls = "w-full rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand";
 const gradientCls = "btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white disabled:opacity-50";
@@ -123,6 +125,8 @@ export function BenchmarkSearchModal({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BenchmarkSearch | null>(null);
   const jobAds = useJobAds(result?.role, undefined, result?.scope ?? DEFAULT_SCOPE, result?.sectorAsked);
+  const resultByAds = jobAds.included.length >= MIN_ADS;
+  const stats = result ? adsRange(result.stats, jobAds.included, result.ccnl, result.level) : NO_STATS;
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const out = !contribute && limited && (credits?.left ?? 0) <= 0;
   const amount = (v: string) => Number(v.replace(/[^\d,.]/g, "").replace(/\./g, "").replace(",", "."));
@@ -179,10 +183,10 @@ export function BenchmarkSearchModal({
       >
         <p className="text-[12px] text-muted">{metaLine(result)}</p>
         <div className="mt-3">
-          <StatTiles stats={result.stats} />
+          <StatTiles stats={stats} />
         </div>
         <div className="mt-2.5">
-          <BenchmarkSource ccnl={result.ccnl} level={result.level} qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}`, median: result.stats.median, ads: jobAdsReady(jobAds) } : undefined} />
+          <BenchmarkSource byAds={resultByAds} ccnl={result.ccnl} level={result.level} qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}`, median: stats.median, ads: jobAdsReady(jobAds) } : undefined} />
         </div>
         <div className="mt-3">
           {jobAds.included.length > 0 && (
@@ -190,10 +194,10 @@ export function BenchmarkSearchModal({
               <AdLegend />
             </div>
           )}
-          <MarketChart stats={result.stats} ads={jobAds.included} />
+          <MarketChart stats={stats} ads={jobAds.included} />
         </div>
         <div className="mt-3">
-          <JobAds data={jobAds} marketMedian={result.stats.median} />
+          <JobAds data={jobAds} marketMedian={resultByAds ? undefined : stats.median} />
         </div>
         {error && <p className="mt-2 text-[12.5px] font-semibold text-red-600">{tr(error)}</p>}
       </Modal>
@@ -462,11 +466,13 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
   const id = useSearchParams().get("id");
   const { searches } = useBenchmarkSearches();
   const { allowed } = useAccess();
-  const s = searches?.find((x) => x.id === id);
+  const saved = searches?.find((x) => x.id === id);
   const [typed, setTyped] = useState("");
   const typedPay = Number(typed.replace(/\./g, "").replace(",", "."));
-  const compare = typedPay >= 8_000 ? typedPay : s?.own?.pay;
-  const jobAds = useJobAds(s?.role, undefined, s?.scope ?? DEFAULT_SCOPE, s?.sectorAsked);
+  const compare = typedPay >= 8_000 ? typedPay : saved?.own?.pay;
+  const jobAds = useJobAds(saved?.role, undefined, saved?.scope ?? DEFAULT_SCOPE, saved?.sectorAsked);
+  const byAds = jobAds.included.length >= MIN_ADS;
+  const s = saved && { ...saved, stats: adsRange(saved.stats, jobAds.included, saved.ccnl, saved.level) };
 
   return (
     <div className="space-y-3.5">
@@ -487,7 +493,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
           </div>
           <div className="card space-y-4 p-4">
             <StatTiles stats={s.stats} />
-            <BenchmarkSource ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}`, median: s.stats.median, ads: jobAdsReady(jobAds) } : undefined} />
+            <BenchmarkSource byAds={byAds} ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}`, median: s.stats.median, ads: jobAdsReady(jobAds) } : undefined} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
@@ -514,7 +520,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
               <input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={s.own ? eur(s.own.pay) : tr("es. 38.000")} className={`${inputCls} w-40`} />
             </label>
             <div className="border-t border-line pt-4">
-              <JobAds data={jobAds} marketMedian={s.stats.median} />
+              <JobAds data={jobAds} marketMedian={byAds ? undefined : s.stats.median} />
             </div>
           </div>
         </>

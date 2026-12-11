@@ -2,6 +2,8 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { Anthropic, aiConfigured, getSupabaseAdmin, logActivity, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
 import { ALL_SECTORS, cleanScope, type BenchmarkCredits, type BenchmarkSearch } from "../../lib/benchmark";
+import { adsRange } from "../../lib/adsRange";
+import { jobAdsKey, type JobAdsResult } from "../../lib/jobAds";
 import { estimateRoles } from "./benchmark";
 import { ensureExampleBenchmarks } from "./exampleBenchmarks";
 
@@ -61,11 +63,18 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     if (!caller.modules.includes("transparency") || !caller.can(caller.person, "transparency.view")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
     try {
       // saved searches and credits read together (the bar of the Benchmarks page waits for both)
-      const [{ data, error }, left] = await Promise.all([rows(caller, SEARCHES).eq("data->>saved", "true").limit(500), credits(caller)]);
+      const [{ data, error }, left, jobAds] = await Promise.all([rows(caller, SEARCHES).eq("data->>saved", "true").limit(500), credits(caller), rows(caller, "_jobAds").limit(1000)]);
       if (error) throw new Error(error.message);
+      // the ads found for each role set the level of its range (without them: the estimate as it is)
+      const ads = new Map((jobAds.data ?? []).map((r) => [(r.data as JobAdsResult).id, r.data as JobAdsResult]));
       const searches = (data ?? [])
         .map((r) => r.data as BenchmarkSearch)
         .filter((d) => d.saved)
+        .map((d) => {
+          const found = ads.get(jobAdsKey(d.role, undefined, d.scope, d.sectorAsked));
+          const used = (found?.ads ?? []).filter((a) => !found?.excluded?.includes(a.url));
+          return { ...d, stats: adsRange(d.stats, used, d.ccnl, d.level) };
+        })
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       return NextResponse.json({ searches, credits: left });
     } catch (e) {

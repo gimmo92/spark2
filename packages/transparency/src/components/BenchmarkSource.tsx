@@ -33,6 +33,7 @@ export function BenchmarkSource({
   section,
   scope,
   door,
+  byAds,
   ccnl,
   level,
 }: {
@@ -40,6 +41,8 @@ export function BenchmarkSource({
   ccnl?: string;
   level?: string;
   qualification?: string;
+  /** The range was brought to the level of the job ads (`adsRange`). */
+  byAds?: boolean;
   isco?: string;
   section?: string;
   scope: BenchmarkScope;
@@ -69,7 +72,7 @@ export function BenchmarkSource({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
       <Tooltip
-        label={tr(
+        label={byAds ? tr("Il livello della mediana viene dagli annunci di lavoro trovati per il ruolo; l'ampiezza del range è stimata dall'AI.") : tr(
           "Minimo, quartili, mediana e massimo sono stimati dall'AI per il ruolo e il perimetro, usando come riferimento le medie ufficiali INPS {0} e la struttura delle retribuzioni Eurostat (distribuzione, dimensione aziendale, settore).",
           [INPS_YEAR],
         )}
