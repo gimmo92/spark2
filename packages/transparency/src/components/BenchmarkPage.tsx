@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Coins, Eye, Gift, Search, Upload } from "lucide-react";
-import { Tooltip, localeTag, tr, useAccess, useOrg } from "@spark/core";
+import { Coins, Eye, Gift, Loader2, Search, Upload } from "lucide-react";
+import { SECTORS, Tooltip, localeTag, tr, useAccess, useOrg } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import { LevelTaxonomy } from "../lib/analysis/LevelTaxonomy";
 import { personPay } from "../lib/analysis/RgaComponents";
@@ -18,6 +18,7 @@ import { CompetitorAds } from "./CompetitorAds";
 import { useBenchmarkRunner } from "./benchmarkRunner";
 import { BenchmarkCategories } from "./BenchmarkCategories";
 import { BenchmarkSearchList, BenchmarkSearchModal, useBenchmarkSearches } from "./BenchmarkSearch";
+import { examplesComing, retryExamples, useExamplesStatus } from "./ExampleBenchmarks";
 import { eur, gap, num, pct } from "./format";
 
 const selectCls = "rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand";
@@ -90,6 +91,7 @@ export function BenchmarkPage({
   const [added, setAdded] = useState<string>();
   const searched = searches.searches ?? [];
   const examples = searched.filter((s) => s.example);
+  const examplesStatus = useExamplesStatus();
   const tabs = TABS.filter((t) => (t.id !== "cercati" || searched.length) && (t.id !== "concorrenti" || competitors));
 
   const people = useMemo(() => (doc ? (CompensationAnalysis.fromSnapshot(doc.snapshot)?.employees ?? []) : []), [doc]);
@@ -239,6 +241,43 @@ export function BenchmarkPage({
             </button>
           )}
         </div>
+        {roleSearch && canManage && !examples.length && searches.searches && examplesStatus !== "idle" && (
+          <div className="card flex flex-wrap items-center gap-3 px-4 py-3 text-[12.5px] font-semibold">
+            {examplesStatus === "preparing" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-brand" /> {tr("Stiamo preparando 5 benchmark di esempio per il tuo settore…")}
+              </>
+            ) : examplesStatus === "nosector" ? (
+              allowed("companies.manage") && (
+                <label className="flex flex-wrap items-center gap-3">
+                  {tr("Scegli il settore per vedere 5 benchmark di esempio")}
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      examplesComing();
+                      org.setSector(e.target.value);
+                    }}
+                    className={selectCls}
+                  >
+                    <option value="">{tr("Scegli il settore")}</option>
+                    {SECTORS.map((s) => (
+                      <option key={s} value={s}>
+                        {tr(s)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )
+            ) : (
+              <>
+                {tr("I benchmark di esempio non sono disponibili al momento.")}
+                <button type="button" onClick={retryExamples} className="text-brand hover:underline">
+                  {tr("Riprova")}
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {examples.length > 0 && (
           <section className="space-y-2">
             <h2 className="text-[13px] font-semibold">{tr("Benchmark di esempio per il tuo settore")}</h2>

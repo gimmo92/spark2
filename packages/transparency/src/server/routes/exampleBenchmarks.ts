@@ -2,7 +2,8 @@ import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { companyContext, type CompanyProfileData } from "@spark/core";
-import { AI_MODEL, aiConfigured, claude, getSupabaseAdmin } from "@spark/core/server";
+import { AI_MODEL, aiConfigured, claude, getSupabaseAdmin, staffEmails } from "@spark/core/server";
+import { isCompanyDomain, lookupCompany } from "@spark/core/routes/companyLookup";
 import { QUALIFICATIONS, profileScope, type BenchmarkInput, type BenchmarkSearch } from "../../lib/benchmark";
 import { estimateRoles } from "./benchmark";
 
@@ -13,18 +14,19 @@ const STATE = "_exampleBenchmarks";
 const STATE_ID = "examples";
 const EXAMPLES = 5;
 /** Generations per company at most (the sector can change, the AI can fail). */
-const MAX_RUNS = 5;
+const MAX_RUNS = 8;
 const PENDING_MS = 5 * 60_000;
 
 interface State {
   id: string;
   sector: string;
-  status: "pending" | "done" | "error";
+  /** "nosector": unknown sector, not found on the company's website either. */
+  status: "pending" | "done" | "error" | "nosector";
   at: string;
   runs: number;
 }
 
-export type ExamplesOutcome = "created" | "ready" | "pending" | "none";
+export type ExamplesOutcome = "created" | "ready" | "pending" | "nosector" | "none";
 
 const Roles = z.object({ ruoli: z.array(z.object({ ruolo: z.string(), qualifica: z.enum(QUALIFICATIONS as [string, ...string[]]) })) });
 
@@ -52,7 +54,8 @@ async function typicalRoles(sector: string, profile: CompanyProfileData | undefi
 /**
  * Example benchmarks of a company (free plan): 5 roles typical of its sector, saved among its searched
  * roles with `example: true`, without spending credits. Generated once per sector: the ones removed by
- * the company don't come back, a new sector replaces them. Needs the sector (settings `org`).
+ * the company don't come back, a new sector replaces them. The sector is the one in settings `org`, else
+ * the one read on the website of the email domain of the company's users (used for the examples only).
  */
 export async function ensureExampleBenchmarks(tenant: string | undefined): Promise<ExamplesOutcome> {
   if (!aiConfigured()) return "none";
@@ -66,16 +69,16 @@ export async function ensureExampleBenchmarks(tenant: string | undefined): Promi
   };
 
   const org = (await read("settings", "org")) as { sector?: string; profile?: CompanyProfileData } | undefined;
-  const sector = org?.sector?.trim().slice(0, 60);
-  if (!org || !sector) return "none";
+  const given = org?.sector?.trim().slice(0, 60) ?? "";
   const prev = (await read(STATE, STATE_ID)) as State | undefined;
   const pending = prev?.status === "pending" && Date.now() - Date.parse(prev.at) < PENDING_MS;
   if (pending) return "pending";
-  if (prev && prev.status === "done" && prev.sector === sector) return "ready";
-  if (prev && prev.runs >= MAX_RUNS) return "ready";
+  if (prev?.status === "done" && (!given || prev.sector === given)) return "ready";
+  if (prev?.status === "nosector" && !given) return "nosector";
+  if (prev && prev.runs >= MAX_RUNS) return "none";
 
   // only one request generates them: the first to write the state
-  const state: State = { id: STATE_ID, sector, status: "pending", at: new Date().toISOString(), runs: (prev?.runs ?? 0) + 1 };
+  const state: State = { id: STATE_ID, sector: given, status: "pending", at: new Date().toISOString(), runs: (prev?.runs ?? 0) + 1 };
   const stamp = { updated_at: state.at, updated_by: "spark" };
   const update = async (next: State, expectedAt: string) => {
     const q = db().update({ data: next, ...stamp }).eq("collection", STATE).eq("id", STATE_ID).eq("data->>at", expectedAt);
@@ -92,8 +95,29 @@ export async function ensureExampleBenchmarks(tenant: string | undefined): Promi
   }
 
   try {
-    const scope = profileScope(org.profile);
-    const inputs = await typicalRoles(sector, org.profile);
+    let sector = given;
+    let profile = org?.profile;
+    if (!sector) {
+      const q = db().select("data").eq("collection", "users").limit(200);
+      const { data, error } = await (tenant === undefined ? q : q.eq("tenant", tenant));
+      if (error) throw new Error(error.message);
+      const domainOf = (email?: string) => email?.split("@")[1]?.trim().toLowerCase() ?? "";
+      const staff = new Set(staffEmails().map(domainOf));
+      const domain = (data as { data: { email?: string; level?: string } }[])
+        .map((r) => r.data)
+        .sort((a, b) => Number(b.level === "ADMIN") - Number(a.level === "ADMIN"))
+        .map((u) => domainOf(u.email))
+        .find((d) => isCompanyDomain(d) && !staff.has(d));
+      const found = domain ? await lookupCompany(domain) : null;
+      if (!found?.sector) {
+        await update({ ...state, status: "nosector" }, state.at);
+        return "nosector";
+      }
+      sector = found.sector;
+      profile = { ...found.profile, ...profile };
+    }
+    const scope = profileScope(profile);
+    const inputs = await typicalRoles(sector, profile);
     const { roles, section } = await estimateRoles(inputs, scope, sector);
     const now = Date.now();
     const docs = roles.flatMap((r): Omit<BenchmarkSearch, "id" | "createdAt">[] =>
@@ -128,7 +152,7 @@ export async function ensureExampleBenchmarks(tenant: string | undefined): Promi
       }),
     );
     if (e2) throw new Error(e2.message);
-    await update({ ...state, status: "done" }, state.at);
+    await update({ ...state, sector, status: "done" }, state.at);
     return "created";
   } catch (e) {
     await update({ ...state, status: "error" }, state.at).catch(() => {});

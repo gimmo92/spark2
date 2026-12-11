@@ -34,6 +34,48 @@ const Answer = z.object({
   citta: z.string().nullable(),
 });
 
+/** Email domain that may lead to a company's website (mailbox providers left out). */
+export const isCompanyDomain = (domain: string) => !FREE_MAIL.has(domain) && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain);
+
+/** What the website of a company says about it (web fetch / search); null when nothing is found. */
+export async function lookupCompany(domain: string): Promise<{ name: string; sector: string; profile: CompanyProfileData } | null> {
+  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: "user", content: `Dominio: ${domain}` }];
+  let parsed: z.infer<typeof Answer> | null = null;
+  // a long server-tool turn may pause: send it back (a few times at most)
+  for (let i = 0; i < 4 && !parsed; i++) {
+    const message = await claude().beta.messages.parse({
+      model: AI_MODEL,
+      max_tokens: 8000,
+      output_config: { effort: "low", format: betaZodOutputFormat(Answer) },
+      system: SYSTEM,
+      tools: [
+        { type: "web_fetch_20260209", name: "web_fetch", max_uses: 4, allowed_domains: [domain, `www.${domain}`], max_content_tokens: 20000 },
+        { type: "web_search_20260209", name: "web_search", max_uses: 2 },
+      ],
+      messages,
+    });
+    if (message.stop_reason === "pause_turn") {
+      messages.push({ role: "assistant", content: message.content });
+      continue;
+    }
+    if (message.stop_reason === "refusal" || !message.parsed_output) throw new Error(`no_output:${message.stop_reason}`);
+    parsed = message.parsed_output;
+  }
+  if (!parsed?.trovato) return null;
+
+  const found = parsed;
+  const employees = found.dipendenti != null && found.dipendenti >= 1 && found.dipendenti < 1_000_000 ? Math.round(found.dipendenti) : undefined;
+  const region = REGIONS.find((r) => r.toLowerCase() === found.regione?.trim().toLowerCase());
+  const sector = SECTORS.find((s) => s.toLowerCase() === found.settore.trim().toLowerCase()) ?? found.settore.trim().slice(0, 60);
+  const profile: CompanyProfileData = {
+    ...(found.attivita.trim() && { activity: found.attivita.trim().slice(0, 400) }),
+    ...(employees && { employees, size: sizeOf(employees) }),
+    ...(region && { region }),
+    ...(region && found.citta?.trim() && { city: found.citta.trim().slice(0, 40) }),
+  };
+  return { name: found.nome.trim().slice(0, 120), sector, profile };
+}
+
 /**
  * POST /api/company-lookup: what the company's website says about it (sector, activity, size,
  * headquarters), from the caller's own email domain, to prefill the welcome wizard. The domain is
@@ -45,46 +87,15 @@ export function createCompanyLookupRoute(config: CallerConfig) {
     if (caller instanceof NextResponse) return caller;
     if (!caller.can(caller.person, "companies.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
     const domain = caller.email.split("@")[1]?.toLowerCase() ?? "";
-    if (!domain || FREE_MAIL.has(domain) || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) return NextResponse.json({ found: false });
+    if (!isCompanyDomain(domain)) return NextResponse.json({ found: false });
     if (!aiConfigured()) return NextResponse.json({ error: "ai_config" }, { status: 503 });
     if (throttled(`lookup:${caller.tenant ?? ""}`, 5)) return NextResponse.json({ error: "rate" }, { status: 429 });
 
     try {
-      const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: "user", content: `Dominio: ${domain}` }];
-      let parsed: z.infer<typeof Answer> | null = null;
-      // a long server-tool turn may pause: send it back (a few times at most)
-      for (let i = 0; i < 4 && !parsed; i++) {
-        const message = await claude().beta.messages.parse({
-          model: AI_MODEL,
-          max_tokens: 8000,
-          output_config: { effort: "low", format: betaZodOutputFormat(Answer) },
-          system: SYSTEM,
-          tools: [
-            { type: "web_fetch_20260209", name: "web_fetch", max_uses: 4, allowed_domains: [domain, `www.${domain}`], max_content_tokens: 20000 },
-            { type: "web_search_20260209", name: "web_search", max_uses: 2 },
-          ],
-          messages,
-        });
-        if (message.stop_reason === "pause_turn") {
-          messages.push({ role: "assistant", content: message.content });
-          continue;
-        }
-        if (message.stop_reason === "refusal" || !message.parsed_output) throw new Error(`no_output:${message.stop_reason}`);
-        parsed = message.parsed_output;
-      }
-      if (!parsed?.trovato) return NextResponse.json({ found: false, domain });
-
-      const employees = parsed.dipendenti != null && parsed.dipendenti >= 1 && parsed.dipendenti < 1_000_000 ? Math.round(parsed.dipendenti) : undefined;
-      const region = REGIONS.find((r) => r.toLowerCase() === parsed!.regione?.trim().toLowerCase());
-      const sector = SECTORS.find((s) => s.toLowerCase() === parsed!.settore.trim().toLowerCase()) ?? parsed.settore.trim().slice(0, 60);
-      const profile: CompanyProfileData = {
-        ...(parsed.attivita.trim() && { activity: parsed.attivita.trim().slice(0, 400) }),
-        ...(employees && { employees, size: sizeOf(employees) }),
-        ...(region && { region }),
-        ...(region && parsed.citta?.trim() && { city: parsed.citta.trim().slice(0, 40) }),
-      };
+      const found = await lookupCompany(domain);
+      if (!found) return NextResponse.json({ found: false, domain });
       logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:company-lookup", detail: domain });
-      return NextResponse.json({ found: true, domain, name: parsed.nome.trim().slice(0, 120), sector, profile });
+      return NextResponse.json({ found: true, domain, ...found });
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });
       console.error("company lookup failed", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);

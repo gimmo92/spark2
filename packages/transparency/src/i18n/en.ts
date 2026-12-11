@@ -878,4 +878,7 @@ export const EN: Record<string, string> = {
   "Altro": "Other",
   "Benchmark di esempio": "Example benchmark",
   "Benchmark di esempio per il tuo settore": "Example benchmarks for your sector",
+  "Stiamo preparando 5 benchmark di esempio per il tuo settore…": "We are preparing 5 example benchmarks for your sector…",
+  "Scegli il settore per vedere 5 benchmark di esempio": "Choose the sector to see 5 example benchmarks",
+  "I benchmark di esempio non sono disponibili al momento.": "The example benchmarks are not available right now.",
 };

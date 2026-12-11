@@ -1,7 +1,7 @@
 import { createTenantsRoute } from "@spark/core/routes/tenants";
 import { ensureExampleBenchmarks } from "@spark/transparency/routes/exampleBenchmarks";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
-// a company created with its sector gets its example benchmarks at once
+// a new company gets its example benchmarks at once (sector given, or read on its website)
 export const { GET, PATCH, POST, PUT } = createTenantsRoute({ onCreated: ensureExampleBenchmarks });
