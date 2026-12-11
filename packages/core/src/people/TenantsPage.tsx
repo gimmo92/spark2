@@ -128,9 +128,7 @@ export function TenantsPage({
       <div className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="text-[14px] font-semibold">{tr("Aziende")}</h1>
-          <p className="mt-0.5 text-[12.5px] text-muted">
-            {tenants ? tr("{0} aziende · scegli quella su cui lavorare", [tenants.length]) : tr("Caricamento…")}
-          </p>
+          {!tenants && <p className="mt-0.5 text-[12.5px] text-muted">{tr("Caricamento…")}</p>}
         </div>
         <button
           type="button"

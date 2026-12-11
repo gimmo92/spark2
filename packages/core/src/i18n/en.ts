@@ -206,7 +206,6 @@ export const EN: Record<string, string> = {
 
   // tenants (multi-tenant apps, Spark staff)
   Aziende: "Companies",
-  "{0} aziende · scegli quella su cui lavorare": "{0} companies · choose the one to work on",
   "Nuova azienda": "New company",
   "Nessuna azienda: creane una per attivare il primo account.": "No companies: create one to activate the first account.",
   Piano: "Plan",
