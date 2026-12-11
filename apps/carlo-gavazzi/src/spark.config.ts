@@ -10,6 +10,8 @@ import { EN } from "./i18n/en";
 export default defineConfig({
   appName: "Spark",
   home: "/azienda/utenti",
+  // Ask my data: first tab of the dashboard (needs ANTHROPIC_API_KEY)
+  askMyData: true,
   // English copy of this app (core and modules bring their own); users switch IT / EN from the menu
   messages: { en: EN },
   storagePrefix: "spark.cg",
@@ -135,6 +137,7 @@ export default defineConfig({
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
   ],
   dashboardTabs: [
+    { label: "Ask my data", href: "/dashboard/ask", permission: "dashboard.view" },
     { label: "Generale", href: "/dashboard", exact: true, permission: "dashboard.view" },
     { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
   ],
