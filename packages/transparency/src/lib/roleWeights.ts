@@ -126,9 +126,13 @@ export function estimateScores(role: string, people: Employee[]): RoleScores {
   });
 }
 
-/** Equal-value bands: 10 points wide, from the top. */
-export const bandOf = (score: number) => Math.min(9, Math.max(0, Math.floor((score - 1) / 10)));
-export const bandRange = (band: number) => [band * 10 + 1, band * 10 + 10] as const;
+/** Equal-value bands: the 100 points split evenly in as many bands as the company wants (default 10). */
+export const DEFAULT_BANDS = 10;
+export const MIN_BANDS = 2;
+export const MAX_BANDS = 20;
+export const cleanBands = (v: unknown) => (Number(v) ? Math.min(MAX_BANDS, Math.max(MIN_BANDS, Math.round(Number(v)))) : DEFAULT_BANDS);
+export const bandOf = (score: number, count = DEFAULT_BANDS) => Math.min(count - 1, Math.max(0, Math.ceil((score * count) / 100) - 1));
+export const bandRange = (band: number, count = DEFAULT_BANDS) => [Math.floor((band * 100) / count) + 1, Math.floor(((band + 1) * 100) / count)] as const;
 /** "Fascia 7 · 61–70 punti" (band 6): bands numbered from 1, higher = more value. */
 export const bandName = (band: number) => `Fascia ${band + 1}`;
 
@@ -139,7 +143,7 @@ export interface EqualValueBand {
 }
 
 /** Gap per equal-value band, across the whole company (roles of different CCNL levels together). */
-export function equalValueBands(people: Employee[], scoreOf: (role: string) => number | undefined, getSalary: (p: Employee) => number | null): EqualValueBand[] {
+export function equalValueBands(people: Employee[], scoreOf: (role: string) => number | undefined, getSalary: (p: Employee) => number | null, count = DEFAULT_BANDS): EqualValueBand[] {
   type Entry = { people: Employee[]; roles: Map<string, { score: number; n: number }> };
   const byBand = new Map<number, Entry>();
   for (const p of people) {
@@ -147,7 +151,7 @@ export function equalValueBands(people: Employee[], scoreOf: (role: string) => n
     const role = roleTitle(p);
     const score = role ? scoreOf(role) : undefined;
     if (score == null) continue;
-    const band = bandOf(score);
+    const band = bandOf(score, count);
     const entry: Entry = byBand.get(band) ?? { people: [], roles: new Map() };
     entry.people.push(p);
     const r = entry.roles.get(role) ?? { score, n: 0 };
@@ -158,7 +162,7 @@ export function equalValueBands(people: Employee[], scoreOf: (role: string) => n
   return [...byBand.entries()]
     .sort((a, b) => b[0] - a[0])
     .map(([band, e]) => {
-      const [lo, hi] = bandRange(band);
+      const [lo, hi] = bandRange(band, count);
       const stats = GapGroupAnalyzer.analyze(e.people, getSalary);
       return {
         band,

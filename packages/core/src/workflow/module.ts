@@ -1,12 +1,14 @@
 import type { Doc, SparkModule } from "../config";
 import { SCOPES, type PermissionDef } from "../access/permissions";
-import { WF_DEFINITIONS, WF_RUNS, type WorkflowRun } from "./model";
+import { keepsActive } from "./approval";
+import { WF_DEFINITIONS, WF_RUNS, type WorkflowDef, type WorkflowRun } from "./model";
 
 const G = "Workflow";
 
 /** Permissions of the workflow module (Impostazioni → Permessi). Ids are stored in levels: never rename. */
 export const WORKFLOW_PERMISSIONS: PermissionDef[] = [
-  { id: "workflow.manage", group: G, label: "Configurare i workflow", hint: "Creare, modificare e pubblicare i workflow, annullare quelli avviati" },
+  { id: "workflow.manage", group: G, label: "Configurare i workflow", hint: "Creare e modificare i workflow e mandarli in approvazione, annullare quelli avviati" },
+  { id: "workflow.approve", group: G, label: "Approvare i workflow", hint: "Rendere attivi i workflow mandati in approvazione (insieme a \"Configurare i workflow\")" },
   { id: "workflow.hr", group: G, label: "Svolgere le attività HR dei workflow", hint: "Riceve i passaggi assegnati a HR (senza nessuno, gli amministratori)" },
   {
     id: "workflow.view",
@@ -29,7 +31,11 @@ export const workflowModule: SparkModule = {
   collections: [WF_DEFINITIONS, WF_RUNS],
   permissions: WORKFLOW_PERMISSIONS,
   access: {
-    [WF_DEFINITIONS]: { edit: ["workflow.manage"] },
+    [WF_DEFINITIONS]: {
+      edit: ["workflow.manage"],
+      // only who approves makes a workflow active or changes an active one
+      check: (before, after, has) => has("workflow.approve") || keepsActive(before as WorkflowDef | undefined, after as WorkflowDef | undefined),
+    },
     [WF_RUNS]: {
       owners: (d: Doc) => (d as WorkflowRun).participants ?? [],
       view: "workflow.view",

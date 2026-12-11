@@ -11,6 +11,7 @@ import type { JobAd } from "../lib/jobAds";
 import { DEFAULT_SCOPE, QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { eur, gap, num } from "./format";
+import { EXAMPLES_EVENT } from "./ExampleBenchmarks";
 
 const API = "/api/transparency/benchmark-search";
 const labelCls = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted";
@@ -43,7 +44,7 @@ export function useBenchmarkSearches(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    fetch(API, { cache: "no-store" })
+    const load = () => fetch(API, { cache: "no-store" })
       .then(async (r) => {
         const body = (await r.json().catch(() => ({}))) as { searches?: BenchmarkSearch[]; credits?: BenchmarkCredits | null };
         if (!alive) return;
@@ -56,8 +57,13 @@ export function useBenchmarkSearches(enabled = true) {
         setSearches((s) => s ?? []);
         setCredits((c) => (c === undefined ? null : c));
       });
+    void load();
+    // the example benchmarks have just been generated
+    const again = () => void load();
+    window.addEventListener(EXAMPLES_EVENT, again);
     return () => {
       alive = false;
+      window.removeEventListener(EXAMPLES_EVENT, again);
     };
   }, [enabled]);
   // keep the session cache in step with searches and credits changed here
@@ -279,6 +285,10 @@ function metaLine(s: BenchmarkSearch) {
   return [s.level && `${tr("Livello")} ${s.level}`, s.ccnl, s.qualification && tr(s.qualification), ...scopeParts(s.scope, s.sector).map((p) => tr(p))].filter(Boolean).join(" · ");
 }
 
+function ExampleBadge() {
+  return <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 align-middle text-[11px] font-semibold text-amber-800">{tr("Benchmark di esempio")}</span>;
+}
+
 /** Saved role searches, newest first (`highlight` = the one just added); a row opens its page. */
 export function BenchmarkSearchList({
   searches,
@@ -318,6 +328,7 @@ export function BenchmarkSearchList({
                 <Link href={href(s)} onClick={(e) => e.stopPropagation()} className="text-[13px] font-semibold text-brand hover:underline">
                   {s.role}
                 </Link>
+                {s.example && <ExampleBadge />}
                 <div className="text-[11.5px] text-muted">{metaLine(s)}</div>
               </td>
               <td className="px-3 py-2 text-right text-[12.5px] tabular-nums">{eur(s.stats.q1)}</td>
@@ -474,7 +485,10 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
       ) : (
         <>
           <div>
-            <h1 className="text-[14px] font-semibold">{s.role}</h1>
+            <h1 className="text-[14px] font-semibold">
+              {s.role}
+              {s.example && <ExampleBadge />}
+            </h1>
             <p className="mt-0.5 text-[12.5px] text-muted">
               {metaLine(s)} · {new Date(s.createdAt).toLocaleDateString(localeTag())}
             </p>

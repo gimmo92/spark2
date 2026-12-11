@@ -260,7 +260,8 @@ export function CompanyOnboarding() {
   const show = hydrated && !!viewer && !viewer.staff && !viewer.impersonating && allowed("companies.manage") && !profile.completedAt && !later;
   // prefill from the company's website (domain of the admin's email), only what is still empty
   const [lookup, setLookup] = useState<{ status: "idle" | "loading" | "done"; domain?: string }>({ status: "idle" });
-  const empty = !sector && !profile.activity;
+  // (the sector may already be there: staff can set it when they create the company)
+  const empty = !profile.activity;
   useEffect(() => {
     if (!show || !empty || lookup.status !== "idle") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one lookup when the wizard opens

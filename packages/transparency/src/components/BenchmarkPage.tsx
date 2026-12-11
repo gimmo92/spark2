@@ -89,6 +89,7 @@ export function BenchmarkPage({
   const [searching, setSearching] = useState<"search" | "contribute" | null>(null);
   const [added, setAdded] = useState<string>();
   const searched = searches.searches ?? [];
+  const examples = searched.filter((s) => s.example);
   const tabs = TABS.filter((t) => (t.id !== "cercati" || searched.length) && (t.id !== "concorrenti" || competitors));
 
   const people = useMemo(() => (doc ? (CompensationAnalysis.fromSnapshot(doc.snapshot)?.employees ?? []) : []), [doc]);
@@ -221,6 +222,7 @@ export function BenchmarkPage({
           onRemove={canManage ? (s) => void searches.setSaved(s.id, false) : undefined}
         />
       ) : !doc ? (
+        <>
         <div className="card flex flex-col items-center gap-3 px-5 py-12 text-center">
           <div className="text-[13.5px] font-semibold">{tr("Carica i dati per vedere i benchmark delle tue posizioni")}</div>
           {canManage && (
@@ -237,6 +239,13 @@ export function BenchmarkPage({
             </button>
           )}
         </div>
+        {examples.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-[13px] font-semibold">{tr("Benchmark di esempio per il tuo settore")}</h2>
+            <BenchmarkSearchList searches={examples} href={(s) => `${searchHref}?id=${encodeURIComponent(s.id)}`} onRemove={canManage ? (s) => void searches.setSaved(s.id, false) : undefined} />
+          </section>
+        )}
+        </>
       ) : (
         <>
           {failed && (

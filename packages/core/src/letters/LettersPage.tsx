@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Download, FileText, Plus, RefreshCw, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { Copy, Download, FileText, FileUp, Plus, RefreshCw, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { useCollection, useData } from "../data/DataProvider";
 import { fullName, type User } from "../people/data";
 import { useCore, useSparkConfig } from "../shell/SparkProvider";
@@ -21,6 +21,8 @@ import { pdfUrl, renderLetter } from "./pdf";
 import { WF_DEFINITIONS, allFields, fieldKey, type WorkflowDef } from "../workflow/model";
 import { tr } from "../i18n/i18n";
 import { RichBody, type RichBodyHandle } from "./RichBody";
+import { ImportLetter } from "./ImportLetter";
+import type { ImportedLetter } from "./importTemplate";
 
 const MAX_PDF = 1.5 * 1024 * 1024;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -73,24 +75,30 @@ export function LettersPage() {
   const [templates, setTemplates] = useCollection<LetterTemplate>("letters");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<LetterTemplate | null>(null);
+  const [importing, setImporting] = useState(false);
+  /** Template id → what to check in a letter read from a file (until dismissed). */
+  const [notes, setNotes] = useState<Record<string, string[]>>({});
+  const [users] = useCollection<User>("users");
+  const { variables } = useLetterVariables();
 
   const sorted = useMemo(() => [...templates].sort((a, b) => a.name.localeCompare(b.name, "it")), [templates]);
   const selected = sorted.find((t) => t.id === selectedId) ?? sorted[0];
 
-  const create = (from?: LetterTemplate) => {
+  const create = (from?: LetterTemplate, read?: ImportedLetter) => {
     const t: LetterTemplate = from
       ? { ...from, id: newId(), name: tr("{0} (copia)", [from.name]), updatedAt: today() }
       : {
           id: newId(),
-          name: tr("Nuovo modello"),
-          category: LETTER_CATEGORIES[0],
-          body: STARTER,
+          name: read?.name ?? tr("Nuovo modello"),
+          category: read?.category ?? LETTER_CATEGORIES[0],
+          body: read?.body ?? STARTER,
           margins: { ...DEFAULT_MARGINS },
           fontSize: 10.5,
           updatedAt: today(),
         };
     setTemplates((prev) => [...prev, t]);
     setSelectedId(t.id);
+    if (read?.notes.length) setNotes((n) => ({ ...n, [t.id]: read.notes }));
     notify(tr(from ? "Modello duplicato" : "Modello creato"));
   };
   const save = (t: LetterTemplate) => {
@@ -104,8 +112,15 @@ export function LettersPage() {
         <div>
           <h1 className="text-[18px] font-bold leading-tight">{tr("Gestione lettere")}</h1>
         </div>
-        <PrimaryButton onClick={() => create()}>
-          <Plus className="h-3.5 w-3.5" strokeWidth={3} />{" "}{tr("Nuovo modello")}</PrimaryButton>
+        <div className="flex items-center gap-2">
+          {config.letterImport && (
+            <GhostButton className="inline-flex items-center gap-1.5" onClick={() => setImporting(true)} disabled={!hydrated}>
+              <FileUp className="h-3.5 w-3.5" /> {tr("Carica modello")}
+            </GhostButton>
+          )}
+          <PrimaryButton className="inline-flex items-center gap-1.5" onClick={() => create()}>
+            <Plus className="h-3.5 w-3.5" strokeWidth={3} />{" "}{tr("Nuovo modello")}</PrimaryButton>
+        </div>
       </div>
 
       {!hydrated ? (
@@ -153,8 +168,25 @@ export function LettersPage() {
             </ul>
           </section>
 
-          <TemplateEditor key={selected.id} template={selected} onSave={save} onDuplicate={() => create(selected)} onDelete={() => setDeleting(selected)} />
+          <TemplateEditor
+            key={selected.id}
+            template={selected}
+            notes={notes[selected.id]}
+            onDismissNotes={() => setNotes((n) => ({ ...n, [selected.id]: [] }))}
+            onSave={save} onDuplicate={() => create(selected)} onDelete={() => setDeleting(selected)} />
         </div>
+      )}
+
+      {importing && (
+        <ImportLetter
+          users={users}
+          variables={variables}
+          onClose={() => setImporting(false)}
+          onImport={(letter) => {
+            create(undefined, letter);
+            setImporting(false);
+          }}
+        />
       )}
 
       {deleting && (
@@ -185,11 +217,15 @@ export function LettersPage() {
 
 function TemplateEditor({
   template,
+  notes,
+  onDismissNotes,
   onSave,
   onDuplicate,
   onDelete,
 }: {
   template: LetterTemplate;
+  notes?: string[];
+  onDismissNotes: () => void;
   onSave: (t: LetterTemplate) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -246,6 +282,24 @@ function TemplateEditor({
         <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
           <div>
             <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Testo della lettera")}</p>
+            {!!notes?.length && (
+              <div className="mb-2 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{tr("Da verificare")}</p>
+                  <ul className="list-disc pl-4">
+                    {notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </div>
+                <Tooltip label="Chiudi">
+                  <button type="button" aria-label={tr("Chiudi")} onClick={onDismissNotes} className="grid h-6 w-6 place-items-center rounded-md hover:bg-amber-100">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
+              </div>
+            )}
             <RichBody key={rev} ref={bodyRef} value={draft.body} variables={variables} onChange={(body) => patch({ body })} />
             {unknown.length > 0 && (
               <p className="mt-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-amber-700">

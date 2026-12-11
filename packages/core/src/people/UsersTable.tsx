@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  Trash2,
   UserCheck,
   UserPen,
   UserRound,
@@ -23,6 +24,7 @@ import { useAccess } from "../access/useAccess";
 import { fullName, type User } from "./data"
 import { useCore } from "../shell/SparkProvider";
 import { Badge, FilterMenu, GhostButton, Modal, Popover, PrimaryButton, Tooltip } from "../ui/ui";
+import { DeleteUserModal } from "./DeleteUserModal";
 import { UserFormModal } from "./UserForm";
 import { InviteIconButton } from "./InviteAction";
 import { tr } from "../i18n/i18n";
@@ -62,7 +64,7 @@ function downloadCsv(rows: User[], levelName: (id: string) => string) {
 export function UsersTable() {
   const { teamNames: TEAMS, companies: COMPANIES } = useOrg();
   const { users, updateUser, notify, resetData, invites, invitesStatus, hydrated } = useCore();
-  const { levels, levelName, allowed, canEditUser } = useAccess();
+  const { levels, levelName, allowed, canEditUser, canDeleteUser } = useAccess();
   const canCreate = allowed("people.create");
   const levelOrder = useMemo(() => levels.map((l) => l.id), [levels]);
 
@@ -83,6 +85,7 @@ export function UsersTable() {
   const [hidden, setHidden] = useState<Set<ColKey>>(new Set(["company", "status"]));
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [confirm, setConfirm] = useState<User | null>(null);
+  const [deleting, setDeleting] = useState<User | null>(null);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -307,7 +310,7 @@ export function UsersTable() {
                   </th>
                 );
               })}
-              <th className="sticky right-0 w-[136px] border-l border-line bg-white px-3 py-2.5 text-[11px] font-bold uppercase text-[#9aa2b1]">{tr("Azioni")}</th>
+              <th className="sticky right-0 w-[168px] border-l border-line bg-white px-3 py-2.5 text-[11px] font-bold uppercase text-[#9aa2b1]">{tr("Azioni")}</th>
               {showStatus && <th className="px-3 py-2.5 text-[11px] font-bold uppercase text-[#c3c8d1]">{tr("Stato")}</th>}
             </tr>
           </thead>
@@ -357,6 +360,11 @@ export function UsersTable() {
                         <UserCheck className="h-4 w-4" strokeWidth={2.2} />
                       </IconBtn>
                     )}
+                    {canDeleteUser(u) && (
+                      <IconBtn label={tr("Elimina utente")} onClick={() => setDeleting(u)} danger>
+                        <Trash2 className="h-4 w-4" strokeWidth={2.2} />
+                      </IconBtn>
+                    )}
                   </div>
                 </td>
                 {showStatus && (
@@ -389,6 +397,8 @@ export function UsersTable() {
       </div>
 
       {editing && <UserFormModal user={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+
+      {deleting && <DeleteUserModal user={deleting} onClose={() => setDeleting(null)} />}
 
       {confirm && (
         <Modal

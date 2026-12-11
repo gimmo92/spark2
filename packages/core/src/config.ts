@@ -139,6 +139,8 @@ export interface SparkConfig {
   onboarding?: boolean;
   /** Ask my data at the top of the dashboard (default false); needs the app route `/api/ask`. */
   askMyData?: boolean;
+  /** "Carica modello" in Gestione Lettere, an uploaded letter read by AI (default false); needs the app route `/api/letters/import`. */
+  letterImport?: boolean;
   /** Tooltip of the `locked` menu entries (default "Non incluso nel tuo piano"). Italian, translated with tr(). */
   lockedHint?: string;
   /** localStorage key prefix for the browser-only fallback. */

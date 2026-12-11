@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, FileText, Image as ImageIcon, Loader2, PanelLeftClose, Paperclip, RotateCcw, Sparkles, TriangleAlert, X } from "lucide-react";
 import { tr } from "../i18n/i18n";
+import { toBase64 } from "../letters/importTemplate";
 import { Modal, PrimaryButton, Tooltip } from "../ui/ui";
 import { CHAT_FILE_MAX, CHAT_FILE_TYPES, CHAT_FILES_PER_CHAT, changes, type ChatFileMeta, type ChatMessage, type WfContent, type WorkflowChat } from "./assistant";
 
@@ -18,13 +19,6 @@ const ERRORS: Record<string, string> = {
 };
 
 const content = (d: WfContent): WfContent => ({ name: d.name, description: d.description, aboutPerson: d.aboutPerson, starters: d.starters, steps: d.steps });
-
-function toBase64(buf: ArrayBuffer) {
-  const bytes = new Uint8Array(buf);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
 
 /** A file as the route takes it: PDF and images as base64, Word and text files as their text. */
 async function readUpload(f: File): Promise<Upload> {
@@ -160,7 +154,7 @@ export function AssistantPanel({ workflowId, base, current, onApply, onClose }: 
   };
 
   const suggestions = current.steps.length
-    ? ["Aggiungi un'approvazione HR quando l'importo supera 5.000 €", "Manda una notifica alla persona quando il workflow è approvato", "Cosa manca per poterlo pubblicare?"]
+    ? ["Aggiungi un'approvazione HR quando l'importo supera 5.000 €", "Manda una notifica alla persona quando il workflow è approvato", "Cosa manca per mandarlo in approvazione?"]
     : ["Crea il workflow dalla procedura che ti allego", "Crea un workflow di richiesta ferie con approvazione del responsabile", "Crea un onboarding con modulo, approvazione HR e lettera di benvenuto"];
 
   return (

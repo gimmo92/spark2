@@ -2,7 +2,7 @@
 
 import { ArrowRightLeft, Bell, Clock, Database, FileSignature, FileText, Play, Send, Split, TrendingUp, UserCheck, Zap, type LucideIcon } from "lucide-react";
 import { localeTag, tr } from "../i18n/i18n";
-import { RUN_STATUSES, kindInfo, roleLabel, type RunStatus, type StepKind, type WfStatus, type WfStep } from "./model";
+import { RUN_STATUSES, kindInfo, roleLabel, type RunStatus, type StepKind, type WfStatus, type WorkflowDef, type WfStep } from "./model";
 
 export type IconKind = StepKind | "avvio" | "riassegnato" | "escalation";
 export const KIND_ICON: Record<IconKind, LucideIcon> = {
@@ -36,9 +36,21 @@ const DEF_STYLE: Record<WfStatus, [string, string]> = {
   pubblicato: ["Attivo", "bg-emerald-50 text-emerald-700"],
   archiviato: ["Archiviato", "bg-[#f1f2f4] text-faint"],
 };
-export function DefStatusPill({ status }: { status: WfStatus }) {
-  const [label, cls] = DEF_STYLE[status];
-  return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-[3px] text-[11px] font-bold ${cls}`}>{tr(label)}</span>;
+/** Status of a workflow; an active one also shows its draft, or that it waits for approval. */
+export function DefStatusPill({ def }: { def: Pick<WorkflowDef, "status" | "draft" | "review"> }) {
+  const pills = [
+    ...(def.review && def.status === "bozza" ? [] : [DEF_STYLE[def.status]]),
+    ...(def.status === "archiviato" ? [] : def.review ? [["In approvazione", "bg-amber-50 text-amber-800"]] : def.draft ? [DEF_STYLE.bozza] : []),
+  ];
+  return (
+    <span className="inline-flex gap-1">
+      {pills.map(([label, cls]) => (
+        <span key={label} className={`inline-flex whitespace-nowrap rounded-full px-2 py-[3px] text-[11px] font-bold ${cls}`}>
+          {tr(label)}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 const RUN_STYLE: Record<RunStatus, string> = {

@@ -17,6 +17,7 @@ export default defineConfig({
   appName: "Spark",
   home: "/azienda/utenti",
   askMyData: true,
+  letterImport: true,
   // English copy of this app (core and modules bring their own); users switch IT / EN from the menu
   messages: { en: EN },
   org: {
@@ -33,6 +34,17 @@ export default defineConfig({
     companyNav([
       { label: "Organigramma", href: "/azienda/organigramma", locked: true },
     ]),
+    {
+      id: "workflow",
+      label: "Workflow",
+      icon: WorkflowIcon,
+      module: "workflow",
+      children: [
+        { label: "Le mie attività", href: "/workflow" },
+        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
+        { label: "Configura", href: "/workflow/configura", permission: "workflow.manage" },
+      ],
+    },
     {
       id: "mbo",
       label: "MBO",
@@ -103,17 +115,6 @@ export default defineConfig({
         { label: "Corsi", href: "/formazione/corsi" },
         { label: "Attestati", href: "/formazione/attestati", permission: "training.view" },
         { label: "Piani di formazione", href: "/formazione/piani", permission: "training.manage" },
-      ],
-    },
-    {
-      id: "workflow",
-      label: "Workflow",
-      icon: WorkflowIcon,
-      module: "workflow",
-      children: [
-        { label: "Le mie attività", href: "/workflow" },
-        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
-        { label: "Configura", href: "/workflow/configura", permission: "workflow.manage" },
       ],
     },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },

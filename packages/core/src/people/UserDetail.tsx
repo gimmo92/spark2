@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Calendar, Mail, Shield, UserRound, Users, VenetianMask } from "lucide-react";
 import { useAccess } from "../access/useAccess";
 import { fullName } from "./data";
 import { useCore } from "../shell/SparkProvider";
 import { Badge, PrimaryButton } from "../ui/ui";
+import { DeleteUserModal } from "./DeleteUserModal";
 import { UserFormModal } from "./UserForm";
 import { RegistrationCard } from "./InviteAction";
 import { localeTag, tr } from "../i18n/i18n";
@@ -16,8 +17,10 @@ import { impersonate } from "../spark/impersonate";
 export function UserDetail() {
   const { id } = useParams<{ id: string }>();
   const { users, updateUser, notify, viewer } = useCore();
-  const { levelName, allowed, canEditUser } = useAccess();
+  const { levelName, allowed, canEditUser, canDeleteUser } = useAccess();
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const router = useRouter();
   const u = users.find((x) => x.id === id);
 
   if (!u)
@@ -61,6 +64,11 @@ export function UserDetail() {
         )}
         {canEditUser(u) && (
         <div className="flex gap-2">
+          {canDeleteUser(u) && (
+            <button type="button" onClick={() => setDeleting(true)} className="rounded-lg px-4 py-2 text-[12.5px] font-semibold text-red-600 transition-colors hover:bg-red-50">
+              {tr("Elimina")}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -140,6 +148,7 @@ export function UserDetail() {
         </div>
       </div>
 
+      {deleting && <DeleteUserModal user={u} onClose={() => setDeleting(false)} onDeleted={() => router.push("/azienda/utenti")} />}
       {editing && <UserFormModal user={u} onClose={() => setEditing(false)} />}
     </div>
   );

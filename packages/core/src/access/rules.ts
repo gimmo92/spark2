@@ -13,6 +13,8 @@ export interface CollectionAccess {
   view?: string;
   /** Any of these allows writing; for owned records it must cover every owner (before and after the change). */
   edit: string[];
+  /** Further condition on a write, for who may edit (`has`: permissions of the writer). */
+  check?: (before: Doc | undefined, after: Doc | undefined, has: (permission: string) => boolean) => boolean;
 }
 
 /** Settings documents (collection "settings"): doc id → permissions that may change it. Readable by everyone. */
@@ -58,6 +60,7 @@ export function canWrite(
   byId: Map<string, ScopedPerson>,
 ) {
   if (!rule) return false;
+  if (rule.check && !rule.check(before, after, (p) => can(viewer, p))) return false;
   const anyOf = (target?: ScopedPerson) => rule.edit.some((p) => can(viewer, p, target));
   if (!rule.owners) return anyOf();
   const owners = [...new Set([...(before ? rule.owners(before) : []), ...(after ? rule.owners(after) : [])])];

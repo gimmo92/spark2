@@ -6,7 +6,7 @@ import type { AnalysisSnapshot, SavedJustification } from "./lib/analysis/Compen
 import { BENCHMARKS, CCNL_TABLES, PAY_ANALYSES, ROLE_PROFILES, ROLE_WEIGHTS } from "./module";
 import type { CcnlTableDoc } from "./lib/ccnl";
 import { familyId, type AnalysisSectorDoc, type BenchmarkDoc, type RoleFamilyDoc } from "./lib/benchmark";
-import { DEFAULT_WEIGHTS, cleanWeights, type CriteriaWeights, type RoleProfileDoc, type RoleWeightDoc } from "./lib/roleWeights";
+import { DEFAULT_WEIGHTS, cleanBands, cleanWeights, type CriteriaWeights, type RoleProfileDoc, type RoleWeightDoc } from "./lib/roleWeights";
 
 /** A saved analysis: the normalised employees of one payroll file, with the justified deviations. */
 export interface PayAnalysisDoc extends Doc {
@@ -91,12 +91,15 @@ export function useBenchmarks() {
   return { get, sectorOf, add, removeFor, familyOf, setFamily };
 }
 
-/** Weights of the job-grading criteria chosen by the company (settings doc "jobGrading", sum 100). */
+/** Job-grading criteria weights (sum 100) and number of bands chosen by the company (settings doc "jobGrading"). */
 export function useCriteriaWeights() {
-  const [stored, patch] = useSettings<{ weights: CriteriaWeights }>("jobGrading", { weights: DEFAULT_WEIGHTS });
+  const [stored, patch] = useSettings<{ weights: CriteriaWeights; bands?: number }>("jobGrading", { weights: DEFAULT_WEIGHTS });
   const weights = cleanWeights(stored.weights);
   const setWeights = useCallback((w: CriteriaWeights) => patch({ weights: w }), [patch]);
-  return { weights, setWeights };
+  /** How many equal-value bands the points are split in. */
+  const bandCount = cleanBands(stored.bands);
+  const setBandCount = useCallback((n: number) => patch({ bands: cleanBands(n) }), [patch]);
+  return { weights, setWeights, bandCount, setBandCount };
 }
 
 /** Role profiles (job description, required skills), keyed by role title. */

@@ -49,5 +49,8 @@ export function useAccess() {
     [isAdmin, allowed],
   );
 
-  return { catalog, levels, setLevels, levelName, can, me, isAdmin, allowed, canEditUser, adminLevel: ADMIN_LEVEL };
+  /** May the logged-in user delete this user for good? Admins only, deactivated users only. */
+  const canDeleteUser = useCallback((u: Pick<User, "status">) => isAdmin && u.status === "disattivato" && !viewer?.impersonating, [isAdmin, viewer]);
+
+  return { catalog, levels, setLevels, levelName, can, me, isAdmin, allowed, canEditUser, canDeleteUser, adminLevel: ADMIN_LEVEL };
 }

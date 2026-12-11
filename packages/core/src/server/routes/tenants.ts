@@ -1,6 +1,6 @@
 import { publicOrigin } from "../publicUrl";
 import { cookies } from "next/headers";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { newInviteCode } from "../../auth/inviteCode";
 import { requireStaff } from "../../auth/staff";
 import { TENANT_COOKIE } from "../../auth/tenant";
@@ -123,18 +123,24 @@ async function sendTenantInvite(request: NextRequest, staffEmail: string, tenant
   return NextResponse.json({ ok: true, sentAt });
 }
 
+export interface TenantsOptions {
+  /** Runs after a company is created, once the answer is sent (e.g. prepare its first data). */
+  onCreated?: (tenantId: string) => Promise<unknown>;
+}
+
 /**
  * New tenant: creates the company and its first user (level ADMIN). **No email is sent** (owner,
  * 2026-12-02): staff send the registration invite by hand from the company's user list
  * (`POST { invite }`), which creates the code the first time.
  */
-export async function POST(request: NextRequest) {
+async function createTenant(request: NextRequest, opts: TenantsOptions) {
   const auth = await staffOnly();
   if (auth instanceof NextResponse) return auth;
 
-  const body = (await request.json().catch(() => ({}))) as { name?: string; firstName?: string; lastName?: string; email?: string; invite?: { tenant?: string; email?: string } };
+  const body = (await request.json().catch(() => ({}))) as { name?: string; sector?: string; firstName?: string; lastName?: string; email?: string; invite?: { tenant?: string; email?: string } };
   if (body.invite) return sendTenantInvite(request, auth.email, String(body.invite.tenant ?? ""), String(body.invite.email ?? "").trim().toLowerCase());
   const name = String(body.name ?? "").trim();
+  const sector = String(body.sector ?? "").trim().slice(0, 60);
   const firstName = String(body.firstName ?? "").trim();
   const lastName = String(body.lastName ?? "").trim();
   const email = String(body.email ?? "").trim().toLowerCase();
@@ -170,12 +176,20 @@ export async function POST(request: NextRequest) {
   };
   const rows = [
     { tenant: id, collection: "users", id: admin.id, data: admin, updated_at: now, updated_by: auth.email },
-    { tenant: id, collection: "settings", id: "org", data: { id: "org", companies: [name] }, updated_at: now, updated_by: auth.email },
+    { tenant: id, collection: "settings", id: "org", data: { id: "org", companies: [name], ...(sector && { sector }) }, updated_at: now, updated_by: auth.email },
   ];
   const { error: e2 } = await db.from("app_data").insert(rows);
   if (e2) return NextResponse.json({ error: "config" }, { status: 503 });
   const tenant: TenantDTO = { id, name, plan: "free", created_at: now, users: 1 };
+  if (opts.onCreated) after(() => opts.onCreated!(id).catch((e) => console.error("tenant created hook", e)));
   return NextResponse.json({ tenant });
+}
+
+export const POST = (request: NextRequest) => createTenant(request, {});
+
+/** /api/tenants with something to run when a company is created. */
+export function createTenantsRoute(opts: TenantsOptions) {
+  return { GET, PATCH, PUT, POST: (request: NextRequest) => createTenant(request, opts) };
 }
 
 /** Mark a company as a test company (`plan: "test"`, left out of every aggregated use) or back to free. */

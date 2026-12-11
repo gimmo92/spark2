@@ -218,6 +218,11 @@ export function useCore() {
     (id: string, patch: Partial<User>) => setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u))),
     [setUsers],
   );
+  /** Removes the record for good; their reports stay without a manager. */
+  const deleteUser = useCallback(
+    (id: string) => setUsers((prev) => prev.filter((u) => u.id !== id).map((u) => (u.managerId === id ? { ...u, managerId: undefined } : u))),
+    [setUsers],
+  );
 
-  return { ...core, users, addUser, updateUser, hydrated, dataSource, dataMessage, viewer, resetData: reset };
+  return { ...core, users, addUser, updateUser, deleteUser, hydrated, dataSource, dataMessage, viewer, resetData: reset };
 }

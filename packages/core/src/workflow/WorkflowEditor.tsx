@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, ClipboardPaste, Copy, Eye, Flag, FlaskConical, GripVertical, History, Minus, Plus, Redo2, Sparkles, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import { tr } from "../i18n/i18n";
-import { Modal, PrimaryButton, Popover, Tooltip } from "../ui/ui";
+import { GhostButton, Modal, PrimaryButton, Popover, Tooltip } from "../ui/ui";
 import { useCollection } from "../data/DataProvider";
 import { MultiSelect } from "../ui/MultiSelect";
 import { useOrg, useSparkConfig } from "../shell/SparkProvider";
@@ -19,7 +19,6 @@ import {
   ROLES,
   STARTERS,
   STEP_KINDS,
-  VERSIONS_KEPT,
   allFields,
   allSteps,
   cloneStep,
@@ -47,6 +46,8 @@ import {
   type WfTrigger,
   type WorkflowDef,
 } from "./model";
+import { discardDraft, hasDraft, saveDraft, sendForApproval, workingDef } from "./approval";
+import { ReviewActions } from "./WorkflowApprovals";
 import { WorkflowSimulator } from "./WorkflowSimulator";
 import { useWorkflows } from "./store";
 import { DefStatusPill, KindIcon, stepSubtitle } from "./ui";
@@ -82,7 +83,10 @@ export function WorkflowEditor({ id }: { id: string | null }) {
 const clock = () => Date.now();
 
 function Editor({ stored }: { stored: WorkflowDef }) {
-  const { saveDef, runs, users, nameOf, me } = useWorkflows();
+  const { saveDef, runs, users, nameOf, me, canApprove } = useWorkflows();
+  /** What is being worked on: the draft of an active workflow, else the workflow. */
+  const working = useMemo(() => workingDef(stored), [stored]);
+  const [discarding, setDiscarding] = useState(false);
   const { notify } = useCore();
   const config = useSparkConfig();
   const [chatOpen, setChatOpen] = useState(true);
@@ -101,7 +105,7 @@ function Editor({ stored }: { stored: WorkflowDef }) {
   const [future, setFuture] = useState<(WorkflowDef | null)[]>([]);
   const lastPush = useRef(0);
   const [clip, setClip] = useState<WfStep | null>(null);
-  const def = draft ?? stored;
+  const def = draft ?? working;
   const dirty = !!draft;
   const keys = useRef<{ undo: () => void; redo: () => void; copy: () => void; paste: () => void }>(null);
 
@@ -179,19 +183,25 @@ function Editor({ stored }: { stored: WorkflowDef }) {
   const bad = new Set(issues.map((i) => i.stepId).filter(Boolean));
   const running = runs.filter((r) => r.workflowId === def.id && r.status === "in_corso").length;
 
-  const save = (status = def.status) => {
+  const save = (send = false) => {
     const now = new Date().toISOString();
-    const version = { at: now, ...(me && { by: me.id }), name: def.name, ...(def.description && { description: def.description }), aboutPerson: def.aboutPerson, starters: def.starters, steps: def.steps };
-    saveDef({ ...def, status, updatedAt: now, ...(status === "pubblicato" && { publishedAt: now, versions: [version, ...(def.versions ?? [])].slice(0, VERSIONS_KEPT) }) });
+    const saved = dirty ? saveDraft(stored, def, now) : stored;
+    saveDef(send ? sendForApproval(saved, me?.id, now) : saved);
+    reset();
+  };
+  const reset = () => {
     setDraft(null);
     setFromAi(false);
     setPast([]);
     setFuture([]);
   };
-  const publish = () => {
+  const send = () => {
     if (issues.length) return setShowIssues(true);
     setShowIssues(false);
-    save("pubblicato");
+    // edits equal to the active workflow: nothing to approve
+    if (!hasDraft(dirty ? saveDraft(stored, def, "") : stored)) return save();
+    save(true);
+    notify(tr("Workflow mandato in approvazione."));
   };
 
   const drop = (slot: Slot) => {
@@ -225,14 +235,14 @@ function Editor({ stored }: { stored: WorkflowDef }) {
   const actionLabel = (module: string, action: string) => tr(config.modules.find((m) => m.id === module)?.workflow?.actions?.find((a) => a.id === action)?.label ?? action);
   const selected = sel === "avvio" ? undefined : findStep(def.steps, sel);
 
-  const marks = fromAi && stored ? changes(stored, def).marks : new Map<string, "nuovo" | "modificato">();
+  const marks = fromAi && stored ? changes(working, def).marks : new Map<string, "nuovo" | "modificato">();
   const ctx: FlowCtx = { drag, setDrag, drop, add, sel, setSel, bad: showIssues ? bad : new Set(), fieldLabel, nameOf, marks, actionLabel };
   const applyProposal = (p: WfContent) => {
     setDraft({ ...def, ...p });
     setFromAi(true);
     setSel("avvio");
     setShowIssues(false);
-    notify(tr("Proposta caricata nell'editor: salva o pubblica per renderla effettiva."));
+    notify(tr("Proposta caricata nell'editor: salva la bozza per tenerla."));
   };
 
   return (
@@ -244,7 +254,7 @@ function Editor({ stored }: { stored: WorkflowDef }) {
           </Link>
         </Tooltip>
         <p className="text-[13px] font-semibold">{def.name || tr("Senza nome")}</p>
-        <DefStatusPill status={def.status} />
+        <DefStatusPill def={stored} />
         {dirty && <span className="text-[11.5px] font-semibold text-amber-700">{tr("Modifiche non salvate")}</span>}
         {running > 0 && def.status === "pubblicato" && <span className="text-[11.5px] text-muted">{tr("{0} in corso: le modifiche valgono per i nuovi avvii", [running])}</span>}
         <div className="ml-auto flex items-center gap-2">
@@ -280,21 +290,37 @@ function Editor({ stored }: { stored: WorkflowDef }) {
           </button>
           {dirty && (
             <button type="button" onClick={() => save()} className="rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-brand hover:text-brand">
-              {def.status === "pubblicato" ? tr("Salva e pubblica") : tr("Salva bozza")}
+              {tr("Salva bozza")}
             </button>
           )}
-          {(def.status !== "pubblicato" || dirty) && (
-            <PrimaryButton onClick={publish} className="px-3.5 py-2">
-              {tr("Pubblica")}
-            </PrimaryButton>
+          {!dirty && stored.status === "pubblicato" && stored.draft && !stored.review && (
+            <button type="button" onClick={() => setDiscarding(true)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:border-red-300 hover:text-red-600">
+              {tr("Scarta bozza")}
+            </button>
+          )}
+          {!dirty && stored.review ? (
+            canApprove && <ReviewActions def={stored} />
+          ) : (
+            (dirty || hasDraft(stored)) && (
+              <PrimaryButton onClick={send} className="px-3.5 py-2">
+                {tr("Manda in approvazione")}
+              </PrimaryButton>
+            )
           )}
         </div>
       </div>
 
+      {stored.returned && !stored.review && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[12.5px] text-amber-900">
+          <p className="font-semibold">{stored.returned.by ? tr("Rimandato in bozza da {0}", [nameOf(stored.returned.by)]) : tr("Rimandato in bozza")}</p>
+          {stored.returned.note && <p className="whitespace-pre-line">{stored.returned.note}</p>}
+        </div>
+      )}
+
       {showIssues && issues.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[12.5px] text-amber-900">
           <p className="mb-1 flex items-center gap-1.5 font-semibold">
-            <TriangleAlert className="h-3.5 w-3.5" /> {tr("Prima di pubblicare")}
+            <TriangleAlert className="h-3.5 w-3.5" /> {tr("Prima di mandarlo in approvazione")}
           </p>
           <ul className="list-disc pl-5">
             {issues.map((i, n) => (
@@ -311,7 +337,7 @@ function Editor({ stored }: { stored: WorkflowDef }) {
       <div className="flex min-h-0 flex-1 gap-3">
       {chatOpen && (
         <div className="flex w-[340px] shrink-0 flex-col">
-          <AssistantPanel workflowId={def.id} base={stored ?? def} current={def} onApply={applyProposal} onClose={() => setChatOpen(false)} />
+          <AssistantPanel workflowId={def.id} base={working} current={def} onApply={applyProposal} onClose={() => setChatOpen(false)} />
         </div>
       )}
       <div className="card grid min-h-0 min-w-0 flex-1 grid-cols-[170px_1fr_290px] overflow-hidden">
@@ -398,6 +424,30 @@ function Editor({ stored }: { stored: WorkflowDef }) {
 
       {preview && <Preview def={def} fieldLabel={fieldLabel} nameOf={nameOf} onClose={() => setPreview(false)} />}
       {simulate && <WorkflowSimulator def={def} onClose={() => setSimulate(false)} />}
+      {discarding && (
+        <Modal
+          title="Scarta bozza"
+          onClose={() => setDiscarding(false)}
+          width="max-w-md"
+          footer={
+            <>
+              <GhostButton onClick={() => setDiscarding(false)}>{tr("Annulla")}</GhostButton>
+              <PrimaryButton
+                onClick={() => {
+                  saveDef(discardDraft(stored));
+                  reset();
+                  setSel("avvio");
+                  setDiscarding(false);
+                }}
+              >
+                {tr("Scarta bozza")}
+              </PrimaryButton>
+            </>
+          }
+        >
+          <p className="text-[13px]">{tr("Le modifiche in bozza vanno perse: resta il workflow attivo.")}</p>
+        </Modal>
+      )}
       {versions && (
         <VersionsModal
           def={def}
@@ -408,7 +458,7 @@ function Editor({ stored }: { stored: WorkflowDef }) {
             edit((d) => ({ ...d, name: v.name, description: v.description, aboutPerson: v.aboutPerson, starters: v.starters, steps: v.steps }));
             setSel("avvio");
             setVersions(false);
-            notify(tr("Versione caricata nell'editor: salva o pubblica per renderla effettiva."));
+            notify(tr("Versione caricata nell'editor: salva la bozza per tenerla."));
           }}
         />
       )}
@@ -459,7 +509,7 @@ function VersionsModal({ def, nameOf, onClose, onRestore }: { def: WorkflowDef; 
                 {i === 0 && <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-bold text-emerald-700">{tr("Attiva")}</span>}
               </p>
               <p className="text-[12px] text-muted">
-                {[v.by ? nameOf(v.by) : "", v.name, tr("{0} blocchi", [allSteps(v.steps).length])].filter(Boolean).join(" · ")}
+                {[v.by ? nameOf(v.by) : "", v.approvedBy && v.approvedBy !== v.by ? tr("approvato da {0}", [nameOf(v.approvedBy)]) : "", v.name, tr("{0} blocchi", [allSteps(v.steps).length])].filter(Boolean).join(" · ")}
               </p>
             </div>
             <button type="button" onClick={() => onRestore(v)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-[12px] font-semibold hover:border-brand hover:text-brand">

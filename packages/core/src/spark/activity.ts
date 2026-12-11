@@ -48,6 +48,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "ai:column-mapping": "Abbinamento colonne con AI",
   "ai:workflow-assistant": "Assistente workflow con AI",
   "ai:ask": "Ask my data",
+  "ai:letter-import": "Modello di lettera caricato",
   "workflow:start": "Workflow avviato",
   "workflow:step": "Passaggio di workflow completato",
 };

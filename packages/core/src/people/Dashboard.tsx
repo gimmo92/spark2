@@ -15,7 +15,7 @@ export function Dashboard() {
   const active = users.filter((u) => u.status === "attivo");
   const byTeam = TEAMS.map((t) => ({ t, n: active.filter((u) => u.team === t).length })).sort((a, b) => b.n - a.n);
   const max = Math.max(...byTeam.map((x) => x.n), 1);
-  const recent = [...users].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
+  const recent = [...active].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
 
   const stats = [
     { label: "Utenti attivi", value: active.length },

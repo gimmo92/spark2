@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
-import { CheckCheck, FileText, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCheck, FileText, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { Badge, GhostButton, PrimaryButton, Tooltip, companyContext, inputCls, tr, useData, useOrg } from "@spark/core";
 import type { ComparisonRow } from "../lib/analysis/GapGroupAnalyzer";
 import type { Employee } from "../lib/models/Employee";
 import {
   CRITERIA,
   DEFAULT_WEIGHTS,
+  MAX_BANDS,
+  MIN_BANDS,
   bandName,
   bandOf,
   bandRange,
@@ -18,6 +20,7 @@ import {
   roleScore,
   rolesOf,
   type CriteriaWeights,
+  type Criterion,
   type RoleProfileDoc,
   type RoleScores,
   type RoleWeightDoc,
@@ -45,7 +48,7 @@ const STATUS: Record<Status, { label: string; tone: "grey" | "blue" | "navy"; hi
 /** Scores of every role: the saved weighting, else the keyword estimate. */
 function useRoleTable(people: Employee[]) {
   const { weights: saved, upsert } = useRoleWeights();
-  const { weights } = useCriteriaWeights();
+  const { weights, bandCount } = useCriteriaWeights();
   const roles = useMemo(() => rolesOf(people), [people]);
   const key = JSON.stringify(weights);
   const rows = useMemo(
@@ -60,20 +63,20 @@ function useRoleTable(people: Employee[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [roles, saved, key],
   );
-  return { rows, upsert };
+  return { rows, upsert, bandCount };
 }
 
-/** Gender gap per job-grading band (10 points) of a population, with how many roles are still unconfirmed. */
+/** Gender gap per job-grading band of a population, with how many roles are still unconfirmed. */
 export function useEqualValueBands(people: Employee[], getSalary: (p: Employee) => number | null) {
-  const { rows } = useRoleTable(people);
+  const { rows, bandCount } = useRoleTable(people);
   const scores = useMemo(() => new Map(rows.map((r) => [r.role, r.score])), [rows]);
-  const bands = useMemo(() => equalValueBands(people, (role) => scores.get(role), getSalary), [people, scores, getSalary]);
-  return { bands, roles: rows.length, unconfirmed: rows.filter((r) => r.status !== "confermato").length };
+  const bands = useMemo(() => equalValueBands(people, (role) => scores.get(role), getSalary, bandCount), [people, scores, getSalary, bandCount]);
+  return { bands, bandCount, roles: rows.length, unconfirmed: rows.filter((r) => r.status !== "confermato").length };
 }
 
 /** Editor of the criteria weights (sum 100). */
 function WeightsEditor({ canManage }: { canManage: boolean }) {
-  const { weights, setWeights } = useCriteriaWeights();
+  const { weights, setWeights, bandCount, setBandCount } = useCriteriaWeights();
   const [draft, setDraft] = useState<CriteriaWeights>(weights);
   const [prev, setPrev] = useState(weights);
   if (JSON.stringify(prev) !== JSON.stringify(weights)) {
@@ -86,9 +89,24 @@ function WeightsEditor({ canManage }: { canManage: boolean }) {
   return (
     <div className="card px-4 py-3">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1 basis-60">
-          <p className="text-[12.5px] font-semibold">{tr("Pesi dei fattori")}</p>
+        <div className="min-w-0 flex-1">
+          <label className="inline-block w-[110px]">
+            <span className="mb-1 block whitespace-nowrap text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Numero di fasce")}</span>
+            <select
+              disabled={!canManage}
+              value={bandCount}
+              onChange={(e) => setBandCount(Number(e.target.value))}
+              className="w-full rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] tabular-nums outline-none focus:border-brand disabled:bg-canvas"
+            >
+              {Array.from({ length: MAX_BANDS - MIN_BANDS + 1 }, (_, i) => i + MIN_BANDS).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+        <p className="pb-2 text-[12.5px] font-semibold">{tr("Pesi dei fattori")}</p>
         {CRITERIA.map((c) => (
           <label key={c.id} className="w-[110px]">
             <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted">{tr(c.label)}</span>
@@ -131,9 +149,38 @@ function WeightsEditor({ canManage }: { canManage: boolean }) {
   );
 }
 
+type SortKey = "ruolo" | Criterion | "punti" | "fascia" | "stato";
+type SortRow = { role: string; scores: RoleScores; score: number; status: Status };
+const STATUS_ORDER: Status[] = ["stima", "ai", "confermato"];
+
+function compareRows(a: SortRow, b: SortRow, key: SortKey) {
+  if (key === "ruolo") return a.role.localeCompare(b.role, "it");
+  if (key === "stato") return STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
+  // a band is a range of points: same order
+  if (key === "punti" || key === "fascia") return a.score - b.score;
+  return a.scores[key] - b.scores[key];
+}
+
+/** Column label that sorts the list (arrow = current direction). */
+function SortLabel({ label, dir, onClick }: { label: string; dir: 0 | 1 | -1; onClick: () => void }) {
+  const Icon = dir === 1 ? ArrowUp : ArrowDown;
+  return (
+    <button type="button" onClick={onClick} className={`group inline-flex items-center gap-0.5 uppercase hover:text-ink ${dir ? "text-ink" : ""}`}>
+      {tr(label)}
+      <Icon className={`h-3 w-3 shrink-0 ${dir ? "" : "opacity-0 group-hover:opacity-50"}`} />
+    </button>
+  );
+}
+
 /** Job evaluation of the company's roles: AI proposal, review, confirmation (art. 4 of the directive). */
 export function RoleWeightsView({ people, canManage }: { people: Employee[]; canManage: boolean }) {
-  const { rows, upsert } = useRoleTable(people);
+  const { rows, upsert, bandCount } = useRoleTable(people);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  const shown = sort ? [...rows].sort((a, b) => compareRows(a, b, sort.key) * sort.dir || a.role.localeCompare(b.role, "it")) : rows;
+  // first click: from the highest (names and status from the first), then the other way
+  const sortBy = (key: SortKey) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "ruolo" || key === "stato" ? 1 : -1 }));
+  const head = (key: SortKey, label: string) => <SortLabel label={label} dir={sort?.key === key ? sort.dir : 0} onClick={() => sortBy(key)} />;
+  const ariaSort = (key: SortKey) => (sort?.key !== key ? undefined : sort.dir === 1 ? "ascending" : "descending");
   const { weights } = useCriteriaWeights();
   const email = useData().viewer?.email;
   const [busy, setBusy] = useState(false);
@@ -244,22 +291,22 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
         <table className="w-full min-w-[860px] border-collapse text-left">
           <thead>
             <tr className="border-b border-line text-[11px] font-bold uppercase text-[#9aa2b1]">
-              <th className="px-3 py-2.5 pl-4">{tr("Ruolo")}</th>
+              <th aria-sort={ariaSort("ruolo")} className="px-3 py-2.5 pl-4">{head("ruolo", "Ruolo")}</th>
               {CRITERIA.map((c) => (
-                <th key={c.id} className="px-2 py-2.5 text-center">
+                <th key={c.id} aria-sort={ariaSort(c.id)} className="px-2 py-2.5 text-center">
                   <Tooltip label={`${tr(c.hint)} · ${tr("peso {0}%", [weights[c.id]])}`}>
-                    <span>{tr(c.label)}</span>
+                    <span>{head(c.id, c.label)}</span>
                   </Tooltip>
                 </th>
               ))}
-              <th className="px-3 py-2.5 text-right">{tr("Punti")}</th>
-              <th className="px-3 py-2.5 text-center">{tr("Fascia")}</th>
-              <th className="px-3 py-2.5 pr-4">{tr("Stato")}</th>
+              <th aria-sort={ariaSort("punti")} className="px-3 py-2.5 text-right">{head("punti", "Punti")}</th>
+              <th aria-sort={ariaSort("fascia")} className="px-3 py-2.5 text-center">{head("fascia", "Fascia")}</th>
+              <th aria-sort={ariaSort("stato")} className="px-3 py-2.5 pr-4">{head("stato", "Stato")}</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
-              const [lo, hi] = bandRange(bandOf(r.score));
+            {shown.map((r) => {
+              const [lo, hi] = bandRange(bandOf(r.score, bandCount), bandCount);
               const s = STATUS[r.status];
               return (
                 <Fragment key={r.role}>
@@ -301,7 +348,7 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
                   ))}
                   <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.score}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-muted">
-                    {tr(bandName(bandOf(r.score)))} · {lo}–{hi}
+                    {tr(bandName(bandOf(r.score, bandCount)))} · {lo}–{hi}
                   </td>
                   <td className="px-3 py-2 pr-4">
                     <Tooltip label={tr(s.hint)}>

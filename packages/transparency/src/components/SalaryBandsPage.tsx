@@ -12,7 +12,7 @@ import { SalaryMath } from "../lib/analysis/SalaryMath";
 import { benchmarkKey, effectiveSector, uncovered } from "../lib/benchmark";
 import type { Employee } from "../lib/models/Employee";
 import { PAY_LETTER_MIN_PER_GENDER, SALARY_METRICS } from "../lib/models/constants";
-import { bandName, roleTitle, rolesOf } from "../lib/roleWeights";
+import { DEFAULT_BANDS, bandName, roleTitle, rolesOf } from "../lib/roleWeights";
 import { aroundMid, costToMinimum, distribution, genderGap, midpointProgression, structureStats, type BandRange } from "../lib/salaryBands";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { useBenchmarkRunner } from "./benchmarkRunner";
@@ -99,7 +99,7 @@ export function SalaryBandsPage({ uploadHref = "/caricamento-dati", employeeHref
   const [editing, setEditing] = useState<{ key: string; min: string; mid: string; max: string } | null>(null);
 
   // job-grading bands and market benchmarks (same figures as their own pages)
-  const { bands: gradeBands } = useEqualValueBands(people, base);
+  const { bands: gradeBands, bandCount } = useEqualValueBands(people, base);
   const { get, sectorOf, familyOf } = useBenchmarks();
   const { scope } = useBenchmarkRunner();
   const org = useOrg();
@@ -135,7 +135,7 @@ export function SalaryBandsPage({ uploadHref = "/caricamento-dati", employeeHref
       const mid = median(row.people);
       if (mid == null) return [];
       const r = around(mid);
-      return [{ key: `jg:${band}`, label: bandName(band), sub: tr("{0} punti", [row.groupLabel]), people: row.people, ...r, proposal: r }];
+      return [{ key: bandCount === DEFAULT_BANDS ? `jg:${band}` : `jg${bandCount}:${band}`, label: bandName(band), sub: tr("{0} punti", [row.groupLabel]), people: row.people, ...r, proposal: r }];
     });
   } else {
     proposed = rolesOf(people).flatMap((r) => {

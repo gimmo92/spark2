@@ -28,6 +28,9 @@ export function useWorkflows() {
   const { me, isAdmin, allowed, can, levels } = useAccess();
 
   const canManage = allowed("workflow.manage");
+  const canApprove = canManage && allowed("workflow.approve");
+  /** Waiting for approval, oldest first. */
+  const pending = useMemo(() => defs.filter((d) => d.review && d.status !== "archiviato").sort((a, b) => a.review!.at.localeCompare(b.review!.at)), [defs]);
   /** HR of the workflows, as the server computes it. */
   const hr = useMemo(() => {
     const active = users.filter((u) => u.status !== "disattivato");
@@ -83,7 +86,7 @@ export function useWorkflows() {
     return u ? `${u.firstName} ${u.lastName}` : "—";
   }, [userById]);
 
-  return { defs, runs, saveDef, removeDef, start, complete, cancel, reassign, startable, myTasks, canManage, isHr, reports, me, users: users as User[], userById, nameOf, hydrated };
+  return { defs, runs, saveDef, removeDef, start, complete, cancel, reassign, startable, myTasks, canManage, canApprove, pending, isHr, reports, me, users: users as User[], userById, nameOf, hydrated };
 }
 
 /** Reserved values of a run the user may see (fetched from the server, never in the data store). */

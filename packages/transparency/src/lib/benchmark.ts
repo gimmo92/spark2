@@ -203,6 +203,8 @@ export interface BenchmarkSearch {
   inpsQualifica?: string;
   createdAt: string;
   createdBy?: string;
+  /** Example given by Spark for the company's sector (free plan). */
+  example?: boolean;
   /** Kept in the company's list ("Salva"); unsaved results are only shown once. */
   saved?: boolean;
   /** The company's own pay for the role, given with "Guadagna crediti" (compared on the role page). */

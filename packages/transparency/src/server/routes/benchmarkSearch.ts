@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { Anthropic, aiConfigured, getSupabaseAdmin, logActivity, requireCaller, throttled, type Caller, type CallerConfig } from "@spark/core/server";
 import { ALL_SECTORS, cleanScope, type BenchmarkCredits, type BenchmarkSearch } from "../../lib/benchmark";
 import { estimateRoles } from "./benchmark";
+import { ensureExampleBenchmarks } from "./exampleBenchmarks";
 
 /** Searches of a company (server-only collection: never served by /api/data, written only here). */
 const SEARCHES = "benchmarkSearches";
@@ -23,7 +24,7 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slic
  * (free plan); Spark staff don't spend credits. Without `credits`, searches are unlimited.
  * Needs `transparency.manage` (POST) / `transparency.view` (GET).
  */
-export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits?: number } = {}) {
+export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits?: number; /** Example benchmarks for the company's sector (`POST { examples: true }`). */ examples?: boolean } = {}) {
   const db = () => getSupabaseAdmin().from("app_data");
   /** Rows of a collection of the caller's company (multi-tenant) or of the installation. */
   const rows = (caller: Caller, collection: string) => {
@@ -93,6 +94,15 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
       return NextResponse.json({ ok: true });
     }
     if (!aiConfigured()) return NextResponse.json({ error: "ai_config" }, { status: 503 });
+    if (body?.examples === true) {
+      if (!opts.examples || caller.impersonating || !caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+      try {
+        return NextResponse.json({ examples: await ensureExampleBenchmarks(caller.tenant) });
+      } catch (e) {
+        console.error("example benchmarks", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);
+        return NextResponse.json({ error: "ai" }, { status: 502 });
+      }
+    }
     const role = text(body?.role, 120);
     if (!role) return NextResponse.json({ error: "body" }, { status: 400 });
     if (!caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });

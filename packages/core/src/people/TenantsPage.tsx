@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRightLeft, Building2, Check, ListChecks, Loader2, LogIn, Plus, Send, Users, VenetianMask } from "lucide-react";
+import { SECTORS } from "./companyProfileData";
 import { Badge, Field, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
 import { FeatureToggles, type Feature } from "../spark/FeatureToggles";
 import { localeTag, tr } from "../i18n/i18n";
@@ -413,10 +414,10 @@ function TenantUsersModal({ tenant, onClose }: { tenant: TenantDTO; onClose: () 
 }
 
 function NewTenantModal({ onClose, onCreated }: { onClose: () => void; onCreated: (t: TenantDTO, warning?: string) => void }) {
-  const [form, setForm] = useState({ name: "", firstName: "", lastName: "", email: "" });
+  const [form, setForm] = useState({ name: "", sector: "", firstName: "", lastName: "", email: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async () => {
     setBusy(true);
@@ -451,6 +452,16 @@ function NewTenantModal({ onClose, onCreated }: { onClose: () => void; onCreated
       >
         <Field label="Nome azienda">
           <input autoFocus className={inputCls} value={form.name} onChange={set("name")} placeholder={tr("es. Rossi S.p.A.")} />
+        </Field>
+        <Field label="Settore">
+          <select className={`${inputCls} bg-white`} value={form.sector} onChange={set("sector")}>
+            <option value="">{tr("Lo indica l'azienda al primo accesso")}</option>
+            {SECTORS.map((s) => (
+              <option key={s} value={s}>
+                {tr(s)}
+              </option>
+            ))}
+          </select>
         </Field>
         <p className="flex items-center gap-1.5 pt-1 text-[11px] font-bold uppercase tracking-wide text-muted">
           <Building2 className="h-3.5 w-3.5" /> {tr("Primo amministratore")}

@@ -424,7 +424,7 @@ export function fromFlat(flat: FlatWorkflow, previous?: WfContent, letterIds?: S
 }
 
 /** A step as comparable text: branches by id, keys sorted, empty values left out. */
-const canon = (v: unknown): unknown =>
+export const canon = (v: unknown): unknown =>
   Array.isArray(v)
     ? v.map(canon)
     : v && typeof v === "object"

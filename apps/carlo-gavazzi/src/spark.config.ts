@@ -53,6 +53,17 @@ export default defineConfig({
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
     companyNav([{ label: "Organigramma", href: "/azienda/organigramma", locked: true }]),
     {
+      id: "workflow",
+      label: "Workflow",
+      icon: WorkflowIcon,
+      module: "workflow",
+      children: [
+        { label: "Le mie attività", href: "/workflow" },
+        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
+        { label: "Configura", href: "/workflow/configura", permission: "workflow.manage" },
+      ],
+    },
+    {
       id: "mbo",
       label: "MBO",
       icon: Target,
@@ -119,17 +130,6 @@ export default defineConfig({
         { label: "Corsi", href: "/formazione/corsi", locked: true },
         { label: "Attestati", href: "/formazione/attestati", locked: true },
         { label: "Piani di formazione", href: "/formazione/piani", locked: true },
-      ],
-    },
-    {
-      id: "workflow",
-      label: "Workflow",
-      icon: WorkflowIcon,
-      module: "workflow",
-      children: [
-        { label: "Le mie attività", href: "/workflow" },
-        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
-        { label: "Configura", href: "/workflow/configura", permission: "workflow.manage" },
       ],
     },
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },

@@ -123,6 +123,12 @@ export interface WorkflowDef extends Doc {
   triggers?: WfTrigger[];
   /** Per trigger: last time it was checked (ISO), so each event starts one run only. */
   lastAuto?: Record<string, string>;
+  /** Edits of an active workflow not approved yet (the active content stays above). */
+  draft?: WfDraft;
+  /** Sent for approval, waiting. */
+  review?: { at: string; by?: string };
+  /** Last time it was sent back by who approves. */
+  returned?: { at: string; by?: string; note?: string };
   /** Published versions, newest first (at most VERSIONS_KEPT). */
   versions?: WfVersion[];
   createdAt: string;
@@ -130,10 +136,14 @@ export interface WorkflowDef extends Doc {
   publishedAt?: string;
 }
 
+/** What can be edited (and approved) of a workflow. */
+export type WfDraft = Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps" | "triggers">;
+
 export const VERSIONS_KEPT = 20;
 export interface WfVersion {
   at: string;
   by?: string;
+  approvedBy?: string;
   name: string;
   description?: string;
   aboutPerson: boolean;

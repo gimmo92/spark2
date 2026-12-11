@@ -37,6 +37,8 @@ import { WF_TEMPLATES, exampleWorkflows, type WfTemplate } from "./templates";
 import { usePrivateValues, useWorkflows } from "./store";
 import { FieldInput, FileLink, TableView, formEmpty, fromFormValue, toFormValue, type FormValue } from "./fields";
 import { DefStatusPill, KindIcon, RunStatusPill, fmtDate } from "./ui";
+import { discardDraft, workingDef } from "./approval";
+import { ApprovalsTab } from "./WorkflowApprovals";
 import { WorkflowEditor } from "./WorkflowEditor";
 
 export function WorkflowArea({ slug = "" }: { slug?: string }) {
@@ -52,7 +54,7 @@ function Area({ slug }: { slug: string }) {
   const id = params.get("id");
   if (slug === "") return <WorkflowHome />;
   if (slug === "avviati") return <RunsList />;
-  if (slug === "configura") return <DefinitionsList />;
+  if (slug === "configura") return <DefinitionsList tab={params.get("tab") === "approvare" ? "approvare" : "workflow"} />;
   if (slug === "modifica") return <WorkflowEditor id={id} />;
   if (slug === "assistente") return <WorkflowEditor id={id} />;
   if (slug === "dettaglio") return <RunPage id={id} />;
@@ -73,7 +75,7 @@ function currentLabel(run: WorkflowRun, nameOf: (id?: string) => string) {
 // ----- home: my tasks and my workflows -----
 
 function WorkflowHome() {
-  const { runs, myTasks, startable, nameOf, me, hydrated } = useWorkflows();
+  const { runs, myTasks, startable, nameOf, me, hydrated, canApprove, pending } = useWorkflows();
   const [starting, setStarting] = useState(false);
   const mine = useMemo(
     () => (me ? runs.filter((r) => r.startedBy === me.id || r.subjectId === me.id).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 40) : []),
@@ -90,6 +92,13 @@ function WorkflowHome() {
           </PrimaryButton>
         )}
       </div>
+      {canApprove && pending.length > 0 && (
+        <Link href="/workflow/configura?tab=approvare" className="card flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold hover:text-brand">
+          {tr("Workflow da approvare")}
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] tabular-nums text-amber-800">{pending.length}</span>
+          <ChevronRight className="ml-auto h-4 w-4 text-faint" />
+        </Link>
+      )}
       <RunCard title="Da fare" runs={myTasks} empty="Nessuna attività da completare" nameOf={nameOf} />
       <RunCard title="I miei workflow" runs={mine} empty="Nessun workflow avviato" nameOf={nameOf} showStatus />
       {starting && <StartModal onClose={() => setStarting(false)} />}
@@ -438,9 +447,9 @@ function Pipeline({ steps }: { steps: WfStep[] }) {
   );
 }
 
-function DefinitionsList() {
+function DefinitionsList({ tab }: { tab: "workflow" | "approvare" }) {
   const router = useRouter();
-  const { defs, runs, saveDef, removeDef, canManage, hydrated } = useWorkflows();
+  const { defs, runs, saveDef, removeDef, canManage, canApprove, pending, hydrated } = useWorkflows();
   const config = useSparkConfig();
   const { notify } = useCore();
   const [letters, setLetters] = useCollection<LetterTemplate>("letters");
@@ -464,12 +473,14 @@ function DefinitionsList() {
   const loadExamples = () => {
     const { defs: made, addLetters } = exampleWorkflows(missing, letters, (config.seed?.().letters ?? []) as LetterTemplate[]);
     if (addLetters.length) setLetters((prev) => [...prev, ...addLetters.filter((l) => !prev.some((p) => p.id === l.id))]);
-    made.forEach(saveDef);
-    const drafts = made.filter((d) => d.status === "bozza").length;
+    // who can't approve loads them as drafts
+    const ready = canApprove ? made : made.map((d) => ({ ...d, status: "bozza" as const, publishedAt: undefined }));
+    ready.forEach(saveDef);
+    const drafts = ready.filter((d) => d.status === "bozza").length;
     notify(drafts ? tr("{0} workflow di esempio caricati, {1} in bozza da completare", [made.length, drafts]) : tr("{0} workflow di esempio caricati", [made.length]));
   };
   const create = (base: Pick<WorkflowDef, "name" | "description" | "aboutPerson" | "starters" | "steps"> & Partial<Pick<WorkflowDef, "triggers" | "template" | "module">>) => {
-    const d: WorkflowDef = { ...base, id: wfId("wf"), status: "bozza", createdAt: new Date().toISOString() };
+    const d: WorkflowDef = { ...base, draft: undefined, review: undefined, returned: undefined, id: wfId("wf"), status: "bozza", createdAt: new Date().toISOString() };
     saveDef(d);
     router.push(`/workflow/modifica?id=${encodeURIComponent(d.id)}`);
   };
@@ -489,7 +500,25 @@ function DefinitionsList() {
         </PrimaryButton>
       </div>
 
-      {!defs.length ? (
+      {defs.length > 0 && (
+        <div className="flex w-max rounded-lg bg-[#eef0f4] p-0.5 text-[12px] font-semibold">
+          {(
+            [
+              ["workflow", "Workflow", "/workflow/configura"],
+              ["approvare", "Da approvare", "/workflow/configura?tab=approvare"],
+            ] as const
+          ).map(([t, label, href]) => (
+            <Link key={t} href={href} replace scroll={false} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 ${tab === t ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}>
+              {tr(label)}
+              {t === "approvare" && pending.length > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] tabular-nums text-amber-800">{pending.length}</span>}
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {tab === "approvare" && defs.length > 0 ? (
+        <ApprovalsTab />
+      ) : !defs.length ? (
         <TemplatePicker onPick={create} />
       ) : (
         <div className="card overflow-x-auto">
@@ -519,7 +548,7 @@ function DefinitionsList() {
                       <Pipeline steps={d.steps} />
                     </td>
                     <td className="px-3 py-2">
-                      <DefStatusPill status={d.status} />
+                      <DefStatusPill def={d} />
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">{c?.open ?? 0}</td>
                     <td className="px-3 py-2 tabular-nums text-muted">{fmtDate(d.updatedAt ?? d.createdAt)}</td>
@@ -537,11 +566,11 @@ function DefinitionsList() {
                           <CopyPlus className="h-3.5 w-3.5" />
                         </IconAction>
                         {d.status === "archiviato" ? (
-                          <IconAction label="Ripristina come bozza" onClick={() => saveDef({ ...d, status: "bozza", updatedAt: new Date().toISOString() })}>
+                          <IconAction label="Ripristina come bozza" onClick={() => saveDef({ ...discardDraft(workingDef(d)), status: "bozza", updatedAt: new Date().toISOString() })}>
                             <ArchiveRestore className="h-3.5 w-3.5" />
                           </IconAction>
                         ) : (
-                          <IconAction label="Archivia" onClick={() => saveDef({ ...d, status: "archiviato", updatedAt: new Date().toISOString() })}>
+                          <IconAction label="Archivia" onClick={() => saveDef({ ...d, status: "archiviato", review: undefined, updatedAt: new Date().toISOString() })}>
                             <Archive className="h-3.5 w-3.5" />
                           </IconAction>
                         )}
