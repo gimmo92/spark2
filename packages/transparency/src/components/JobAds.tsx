@@ -20,6 +20,9 @@ const range = (min: number, max: number) => (min === max ? eur(min) : `${eur(min
 
 export type JobAdsData = ReturnType<typeof useJobAds>;
 
+/** The ads counted in the figures; undefined while they are being looked for. */
+export const jobAdsReady = (d: JobAdsData) => (d.searching || d.result === undefined ? undefined : d.included);
+
 /**
  * Job ads of a role in a scope (`/api/transparency/job-ads`): the last search saved; without one the
  * search starts at once for HR (`transparency.manage`). Ads can be left out of the analysis (saved

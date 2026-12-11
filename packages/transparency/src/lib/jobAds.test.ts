@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCOPE } from "./benchmark";
-import { jobAdsKey, jobAdsStats, type JobAd } from "./jobAds";
+import { jobAdsKey, jobAdsStats, sparkRange, type JobAd } from "./jobAds";
 
 const ad = (min: number, max: number): JobAd => ({ title: "PM", url: `https://x.it/${min}`, min, max });
 
 describe("job ads", () => {
+  it("Spark estimate: median of the ads ± 10%", () => {
+    expect(sparkRange(jobAdsStats([ad(30000, 34000), ad(38000, 42000), ad(50000, 50000)])!.median)).toEqual({ low: 36000, high: 44000 });
+  });
   it("median of the range midpoints, lowest and highest pay", () => {
     expect(jobAdsStats([ad(30000, 34000), ad(40000, 40000), ad(35000, 45000)])).toEqual({ n: 3, low: 30000, high: 45000, median: 40000 });
     expect(jobAdsStats([ad(30000, 30000), ad(40000, 40000)])?.median).toBe(35000);

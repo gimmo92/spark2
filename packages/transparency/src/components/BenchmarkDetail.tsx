@@ -11,7 +11,7 @@ import { useBenchmarks, usePayAnalyses } from "../store";
 import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
 import { BenchmarkSource } from "./BenchmarkSource";
-import { AdLegend, AdMarks, AdTooltip, JobAds, useJobAds } from "./JobAds";
+import { AdLegend, AdMarks, AdTooltip, JobAds, jobAdsReady, useJobAds } from "./JobAds";
 import type { JobAd } from "../lib/jobAds";
 import { benchmarkKey, effectiveSector, familyId, marketBand, scopeParts, uncovered, type BenchmarkScope, type BenchmarkStats, type MarketBand, type RoleFamilyDoc } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
@@ -145,7 +145,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
             isco={cached.isco}
             section={cached.section}
             scope={scope}
-            door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}`, median: cached.stats.median } : undefined}
+            door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}`, median: cached.stats.median, ads: jobAdsReady(jobAds) } : undefined}
             scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
             ads={jobAds.included}
             aside={<JobAds data={jobAds} marketMedian={cached.stats.median} />}
@@ -283,7 +283,7 @@ export function BenchmarkDetail({
   isco?: string;
   section?: string;
   scope: BenchmarkScope;
-  door?: { role: string; seed: string; median: number };
+  door?: { role: string; seed: string; median: number; ads?: JobAd[] };
   people: Employee[];
   stats: BenchmarkStats;
   scopeText: string;

@@ -69,6 +69,9 @@ export function jobAdsStats(ads: JobAd[]): JobAdsStats | null {
   return { n: ads.length, low: Math.min(...ads.map((a) => a.min)), high: Math.max(...ads.map((a) => a.max)), median: Math.round(median) };
 }
 
+/** "Dati Spark" estimate: a median ± 10% (owner, 2026-12-11), rounded to 100 €. */
+export const sparkRange = (median: number) => ({ low: Math.round((median * 0.9) / 100) * 100, high: Math.round((median * 1.1) / 100) * 100 });
+
 /** "35.000" / "35,5" / "35k" / "2.500,50" → number (Italian or English separators). */
 function amount(raw: string, suffix?: string) {
   let s = raw.trim();

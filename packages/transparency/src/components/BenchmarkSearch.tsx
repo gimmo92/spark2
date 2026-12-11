@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
 import { GhostButton, Modal, PrimaryButton, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
 import { BenchmarkSource } from "./BenchmarkSource";
-import { AdLegend, AdMarks, AdTooltip, JobAds, useJobAds } from "./JobAds";
+import { AdLegend, AdMarks, AdTooltip, JobAds, jobAdsReady, useJobAds } from "./JobAds";
 import type { JobAd } from "../lib/jobAds";
 import { DEFAULT_SCOPE, QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
@@ -182,7 +182,7 @@ export function BenchmarkSearchModal({
           <StatTiles stats={result.stats} />
         </div>
         <div className="mt-2.5">
-          <BenchmarkSource ccnl={result.ccnl} level={result.level} qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}`, median: result.stats.median } : undefined} />
+          <BenchmarkSource ccnl={result.ccnl} level={result.level} qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}`, median: result.stats.median, ads: jobAdsReady(jobAds) } : undefined} />
         </div>
         <div className="mt-3">
           {jobAds.included.length > 0 && (
@@ -285,10 +285,6 @@ function metaLine(s: BenchmarkSearch) {
   return [s.level && `${tr("Livello")} ${s.level}`, s.ccnl, s.qualification && tr(s.qualification), ...scopeParts(s.scope, s.sector).map((p) => tr(p))].filter(Boolean).join(" · ");
 }
 
-function ExampleBadge() {
-  return <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 align-middle text-[11px] font-semibold text-amber-800">{tr("Benchmark di esempio")}</span>;
-}
-
 /** Saved role searches, newest first (`highlight` = the one just added); a row opens its page. */
 export function BenchmarkSearchList({
   searches,
@@ -328,7 +324,6 @@ export function BenchmarkSearchList({
                 <Link href={href(s)} onClick={(e) => e.stopPropagation()} className="text-[13px] font-semibold text-brand hover:underline">
                   {s.role}
                 </Link>
-                {s.example && <ExampleBadge />}
                 <div className="text-[11.5px] text-muted">{metaLine(s)}</div>
               </td>
               <td className="px-3 py-2 text-right text-[12.5px] tabular-nums">{eur(s.stats.q1)}</td>
@@ -485,17 +480,14 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
       ) : (
         <>
           <div>
-            <h1 className="text-[14px] font-semibold">
-              {s.role}
-              {s.example && <ExampleBadge />}
-            </h1>
+            <h1 className="text-[14px] font-semibold">{s.role}</h1>
             <p className="mt-0.5 text-[12.5px] text-muted">
               {metaLine(s)} · {new Date(s.createdAt).toLocaleDateString(localeTag())}
             </p>
           </div>
           <div className="card space-y-4 p-4">
             <StatTiles stats={s.stats} />
-            <BenchmarkSource ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}`, median: s.stats.median } : undefined} />
+            <BenchmarkSource ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}`, median: s.stats.median, ads: jobAdsReady(jobAds) } : undefined} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">

@@ -245,12 +245,12 @@ export function BenchmarkPage({
           <div className="card flex flex-wrap items-center gap-3 px-4 py-3 text-[12.5px] font-semibold">
             {examplesStatus === "preparing" ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin text-brand" /> {tr("Stiamo preparando 5 benchmark di esempio per il tuo settore…")}
+                <Loader2 className="h-4 w-4 animate-spin text-brand" /> {tr("Stiamo preparando 5 benchmark per il tuo settore…")}
               </>
             ) : examplesStatus === "nosector" ? (
               allowed("companies.manage") && (
                 <label className="flex flex-wrap items-center gap-3">
-                  {tr("Scegli il settore per vedere 5 benchmark di esempio")}
+                  {tr("Scegli il settore per vedere 5 benchmark")}
                   <select
                     value=""
                     onChange={(e) => {
@@ -270,7 +270,7 @@ export function BenchmarkPage({
               )
             ) : (
               <>
-                {tr("I benchmark di esempio non sono disponibili al momento.")}
+                {tr("I benchmark del tuo settore non sono disponibili al momento.")}
                 <button type="button" onClick={retryExamples} className="text-brand hover:underline">
                   {tr("Riprova")}
                 </button>
@@ -279,10 +279,7 @@ export function BenchmarkPage({
           </div>
         )}
         {examples.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-[13px] font-semibold">{tr("Benchmark di esempio per il tuo settore")}</h2>
-            <BenchmarkSearchList searches={examples} href={(s) => `${searchHref}?id=${encodeURIComponent(s.id)}`} onRemove={canManage ? (s) => void searches.setSaved(s.id, false) : undefined} />
-          </section>
+          <BenchmarkSearchList searches={examples} href={(s) => `${searchHref}?id=${encodeURIComponent(s.id)}`} onRemove={canManage ? (s) => void searches.setSaved(s.id, false) : undefined} />
         )}
         </>
       ) : (

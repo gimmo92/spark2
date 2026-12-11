@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { Info } from "lucide-react";
-import { Badge, GhostButton, Modal, Tooltip, tr } from "@spark/core";
+import { Badge, GhostButton, Modal, Tooltip, tr, useSparkConfig } from "@spark/core";
 import type { BenchmarkScope } from "../lib/benchmark";
 import { libraryMinimum } from "../lib/ccnl";
+import { jobAdsStats, sparkRange, type JobAd } from "../lib/jobAds";
 import { inpsAverage, sesAverage } from "../lib/inps";
 import { INPS_YEAR } from "../lib/inpsData";
 
@@ -21,7 +22,8 @@ function hash(s: string) {
  * Where a benchmark's figures come from: the market range is estimated by AI (anchored to INPS and
  * Eurostat), the INPS average of the role's qualification and the Eurostat average of its
  * occupation group are official data. With `door` (free plan smoke test) about 19 benchmarks in
- * 20 also show "Dati Spark (beta)" with the AI median, an info icon saying it is an estimate until
+ * 20 also show "Dati Spark (beta)" = the median of the job ads found for the role ± 10% (owner, 2026-12-11;
+ * without ads the AI median ± 10%), an info icon saying it is an estimate until
  * companies share their pay; a click explains it and counts the company's interest (`_interest`,
  * shown to staff in the Spark panel). Never present it as real companies' data (owner, 2026-12-02).
  */
@@ -41,17 +43,22 @@ export function BenchmarkSource({
   isco?: string;
   section?: string;
   scope: BenchmarkScope;
-  /** Role and a stable key of the benchmark (role + scope). */
-  door?: { role: string; seed: string; median: number };
+  /** Role, a stable key of the benchmark (role + scope), its AI median and its job ads (undefined while they load). */
+  door?: { role: string; seed: string; median: number; ads?: JobAd[] };
 }) {
   const ref = inpsAverage(qualification, scope);
   const ses = sesAverage(isco, section, scope);
   const minimum = libraryMinimum(ccnl, level);
   const [open, setOpen] = useState(false);
+  // clicks are counted and credits exist only on the free plan
+  const free = !!useSparkConfig().multiTenant;
+  const adsMedian = door?.ads ? jobAdsStats(door.ads)?.median : undefined;
+  const spark = door?.ads && sparkRange(adsMedian ?? door.median);
   const showDoor = !!door && hash(door.seed) % 20 !== 0;
 
   const openDoor = () => {
     setOpen(true);
+    if (!free) return;
     void fetch("/api/transparency/benchmark-search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -73,10 +80,10 @@ export function BenchmarkSource({
         </span>
       </Tooltip>
       {showDoor && door && (
-        <Tooltip label={tr("Beta: stima AI, in attesa delle retribuzioni condivise dalle aziende Spark")}>
+        <Tooltip label={tr(adsMedian != null ? "Beta: stima dalla mediana degli annunci di lavoro (± 10%), in attesa delle retribuzioni condivise dalle aziende Spark" : "Beta: stima AI, in attesa delle retribuzioni condivise dalle aziende Spark")}>
           <button type="button" onClick={openDoor} className="inline-flex items-center gap-1.5 rounded-md hover:text-ink">
             <Badge>{tr("Dati Spark (beta)")}</Badge>
-            <span className="font-semibold text-ink">{tr("Mediana {0}", [eur(door.median)])}</span>
+            {spark ? <span className="font-semibold text-ink">{`${eur(spark.low)} – ${eur(spark.high)}`}</span> : <span className="h-3 w-28 animate-pulse rounded bg-canvas" aria-label={tr("Caricamento…")} />}
             <Info className="h-3 w-3" />
           </button>
         </Tooltip>
@@ -109,8 +116,8 @@ export function BenchmarkSource({
         <Modal title={tr("Dati Spark (beta)")} onClose={() => setOpen(false)} footer={<GhostButton onClick={() => setOpen(false)}>{tr("Chiudi")}</GhostButton>}>
           <div className="space-y-2.5 text-[13px] leading-relaxed">
             <p>{tr("Stiamo raccogliendo le retribuzioni reali di aziende come la tua, per confrontare ogni ruolo con quello che pagano davvero le aziende simili.")}</p>
-            <p>{tr("Finché i dati condivisi non bastano, la mediana di questo ruolo è una stima AI. Diventa il dato reale appena abbastanza aziende lo condividono, in forma aggregata e anonima.")}</p>
-            <p className="text-muted">{tr("Puoi contribuire da Guadagna crediti: inserisci la retribuzione di un ruolo e ottieni un credito.")}</p>
+            <p>{tr(adsMedian != null ? "Finché i dati condivisi non bastano, questa è una stima: la mediana degli annunci di lavoro trovati per il ruolo, più o meno il 10%. Diventa il dato reale appena abbastanza aziende lo condividono, in forma aggregata e anonima." : "Finché i dati condivisi non bastano, l'intervallo di questo ruolo è una stima AI. Diventa il dato reale appena abbastanza aziende lo condividono, in forma aggregata e anonima.")}</p>
+            {free && <p className="text-muted">{tr("Puoi contribuire da Guadagna crediti: inserisci la retribuzione di un ruolo e ottieni un credito.")}</p>}
           </div>
         </Modal>
       )}

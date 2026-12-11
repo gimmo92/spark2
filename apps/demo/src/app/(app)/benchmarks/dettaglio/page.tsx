@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Benchmark · Spark" };
 export default function BenchmarkDetailRoute() {
   return (
     <Suspense fallback={<div className="card h-40 animate-pulse" />}>
-      <BenchmarkDetailPage />
+      <BenchmarkDetailPage sparkDataDoor />
     </Suspense>
   );
 }
