@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@spark/climate": "*",
     "@spark/core": "*",
     "@spark/mbo": "*",
+    "@spark/okr": "*",
     "lucide-react": "^1.77.0",
     "next": "16.4.6",
     "react": "19.3.0",

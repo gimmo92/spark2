@@ -1,0 +1,21 @@
+{
+  "name": "@spark/climate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spark module: climate surveys (anonymous answers, participation, results per group).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./routes/*": "./src/server/routes/*.ts"
+  },
+  "dependencies": {
+    "@spark/core": "*",
+    "lucide-react": "^1.77.0",
+    "server-only": "^0.0.1"
+  },
+  "peerDependencies": {
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

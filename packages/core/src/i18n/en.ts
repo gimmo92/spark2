@@ -1030,7 +1030,9 @@ export const EN: Record<string, string> = {
   "Rinomina vista": "Rename view",
   "Elimina vista": "Delete view",
   "Vista non più disponibile.": "View no longer available.",
-  "Ask my data (viste)": "Ask my data (views)",
+  "Chiedi all'AI (viste)": "Ask the AI (views)",
+  "Chiedi all'AI": "Ask the AI",
+  "Chiedimi qualcosa": "Ask me anything",
   "Chiedi qualcosa sui tuoi dati…": "Ask something about your data…",
   "Mostra tutti ({0})": "Show all ({0})",
   // letters: upload of a template

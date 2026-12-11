@@ -1,6 +1,8 @@
 import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, Settings, Star, Target, Workflow as WorkflowIcon } from "lucide-react";
 import { companyNav, defineConfig, workflowModule, type SparkConfig } from "@spark/core";
 import { mboModule } from "@spark/mbo";
+import { okrModule } from "@spark/okr";
+import { climateModule } from "@spark/climate";
 import { transparencyModule } from "@spark/transparency";
 import { DEMO_PAGES } from "./demo/pages";
 import { EN } from "./i18n/en";
@@ -26,9 +28,9 @@ const config: SparkConfig = defineConfig({
   demo: { pages: DEMO_PAGES, load: async () => (await import("./demo")).demoCompany(config) },
   // per-tenant: the company name comes from the settings document "org" written when the tenant is created
   org: { name: "Spark", emailDomains: [], companies: [], teams: [] },
-  modules: [transparencyModule, mboModule, workflowModule],
-  // core workflow engine: built in, off until Spark staff switch it on (Pannello Spark)
-  modulesOff: ["workflow"],
+  modules: [transparencyModule, mboModule, okrModule, climateModule, workflowModule],
+  // workflow engine, OKR and climate surveys: built in, off until Spark staff switch it on (Pannello Spark)
+  modulesOff: ["workflow", "okr", "climate"],
   // what a new company gets (the rest is shown locked until staff switch it on in the Spark panel)
   tenantModules: ["transparency"],
   nav: [
@@ -81,7 +83,7 @@ const config: SparkConfig = defineConfig({
         { label: "Skill Matrix", href: "/valutazioni/skill-matrix", locked: true },
       ],
     },
-    { label: "OKR", href: "/okr", icon: Goal, locked: true },
+    { label: "OKR", href: "/okr", icon: Goal, module: "okr" },
     {
       id: "compensation",
       label: "Compensation",
@@ -100,9 +102,11 @@ const config: SparkConfig = defineConfig({
       id: "clima",
       label: "Analisi di clima",
       icon: CloudSun,
+      module: "climate",
       children: [
-        { label: "Crea analisi", href: "/clima/crea", locked: true },
-        { label: "Risposte", href: "/clima/risposte", locked: true },
+        { label: "Da compilare", href: "/clima/compila" },
+        { label: "Crea analisi", href: "/clima/crea", permission: "climate.manage" },
+        { label: "Risposte", href: "/clima/risposte", permission: "climate.results" },
       ],
     },
     {

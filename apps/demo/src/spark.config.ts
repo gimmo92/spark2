@@ -4,6 +4,8 @@ import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
 import { appraisalModule } from "@spark/appraisal";
 import { skillsModule } from "@spark/skills";
+import { okrModule } from "@spark/okr";
+import { climateModule } from "@spark/climate";
 import { trainingModule } from "@spark/training";
 import { BUSINESS_UNITS, COMPANIES, TEAMS, buildSeedUsers, migrateUsers, EMAIL_DOMAIN } from "./seed/users";
 import { SEED_OBJECTIVES, SEED_PRESETS, SEED_WORKFLOWS, buildSeedSchede } from "./seed/mbo";
@@ -27,7 +29,7 @@ export default defineConfig({
     businessUnits: BUSINESS_UNITS,
     teams: TEAMS,
   },
-  modules: [mboModule, transparencyModule, appraisalModule, skillsModule, trainingModule, workflowModule],
+  modules: [mboModule, transparencyModule, appraisalModule, skillsModule, trainingModule, okrModule, climateModule, workflowModule],
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
@@ -82,7 +84,7 @@ export default defineConfig({
         { label: "Skill Matrix", href: "/valutazioni/skill-matrix", permission: "appraisal.reports.view" },
       ],
     },
-    { label: "OKR", href: "/okr", icon: Goal, locked: true },
+    { label: "OKR", href: "/okr", icon: Goal, module: "okr" },
     {
       id: "compensation",
       label: "Compensation",
@@ -101,9 +103,11 @@ export default defineConfig({
       id: "clima",
       label: "Analisi di clima",
       icon: CloudSun,
+      module: "climate",
       children: [
-        { label: "Crea analisi", href: "/clima/crea", locked: true },
-        { label: "Risposte", href: "/clima/risposte", locked: true },
+        { label: "Da compilare", href: "/clima/compila" },
+        { label: "Crea analisi", href: "/clima/crea", permission: "climate.manage" },
+        { label: "Risposte", href: "/clima/risposte", permission: "climate.results" },
       ],
     },
     {
@@ -120,7 +124,7 @@ export default defineConfig({
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
   ],
   dashboardTabs: [
-    { label: "Ask my data", href: "/dashboard/ask", permission: "dashboard.view" },
+    { label: "Chiedi all'AI", href: "/dashboard/ask", permission: "dashboard.view" },
     { label: "Generale", href: "/dashboard", exact: true, permission: "dashboard.view" },
     { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
   ],

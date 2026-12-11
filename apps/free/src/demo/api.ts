@@ -3,6 +3,7 @@ import { demoWorkflow, tr, type AskQuery, type DemoAnswer, type DemoRequest, typ
 import { buildReport, reportList, type Appraisal, type AppraisalForm, type Calibration } from "@spark/appraisal";
 import { demoCompensationApi } from "@spark/transparency";
 import { DEFAULT_SKILL_SETTINGS, defaultBehaviours, type Skill } from "@spark/skills";
+import { handleClimate, memoryStore, sampleClimate, type ClimateStore } from "@spark/climate";
 import { COMPANY, SECTOR } from "./people";
 import { PROFILE } from "./data";
 
@@ -23,6 +24,10 @@ const QUESTIONS: [string, AskQuery][] = [
   [
     "Divario retributivo tra uomini e donne per livello",
     query({ titolo: "Divario retributivo tra uomini e donne per livello", tabella: "retribuzioni", vista: "barre", gruppo: "livello", misure: [{ etichetta: "Divario", funzione: "divario_genere", campo: "ral", filtri: [] }], ordina: "misura" }),
+  ],
+  [
+    "Quali OKR sono in ritardo?",
+    query({ titolo: "OKR in ritardo", tabella: "okr", vista: "tabella", filtri: [{ campo: "stato", op: "uguale", valori: ["In ritardo"] }, { campo: "chiuso", op: "uguale", valori: ["No"] }], colonne: ["obiettivo", "persona", "team_okr", "progresso"], ordina: "progresso", verso: "asc" }),
   ],
   [
     "Quali workflow sono in ritardo?",
@@ -118,6 +123,14 @@ function generateSkills(r: DemoRequest): DemoAnswer {
   return { body: { skills } };
 }
 
+/** Climate surveys of the demo, kept until the page is reloaded. */
+let climate: ClimateStore | undefined;
+function climateApi(r: DemoRequest): Promise<DemoAnswer> {
+  const users = (r.data.users ?? []) as User[];
+  climate ??= memoryStore(sampleClimate(users));
+  return handleClimate(r, { userId: r.viewer.userId, users, manage: true, results: true }, climate);
+}
+
 export const demoApi =
   (modules: SparkModule[]) =>
   (r: DemoRequest): DemoAnswer | undefined | Promise<DemoAnswer | undefined> => {
@@ -136,6 +149,8 @@ export const demoApi =
         return appraisalReport(r);
       case "/api/skills/generate":
         return generateSkills(r);
+      case "/api/climate":
+        return climateApi(r);
       case "/api/ask":
         return ask(String(r.body.question ?? ""));
     }

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { PlaceholderPage } from "@/components/PlaceholderPage";
 
 const PAGES: Record<string, { title: string; module?: boolean }> = {
-  okr: { title: "OKR", module: true },
+  "competenze/piani-carriera": { title: "Piani di carriera", module: true },
 };
 
 export function generateStaticParams() {

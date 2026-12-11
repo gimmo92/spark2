@@ -5,12 +5,14 @@ import { transparencyModule } from "@spark/transparency";
 import { appraisalModule } from "@spark/appraisal";
 import { skillsModule } from "@spark/skills";
 import { trainingModule } from "@spark/training";
+import { okrModule } from "@spark/okr";
+import { climateModule } from "@spark/climate";
 import { BUSINESS_UNITS, COMPANY, EMAIL_DOMAIN, ME, SERVICE, TEAMS } from "./people";
 import { buildData } from "./data";
 import { demoApi } from "./api";
 import { DEMO_PAGES } from "./pages";
 
-const MODULES = [transparencyModule, mboModule, appraisalModule, skillsModule, trainingModule, workflowModule];
+const MODULES = [transparencyModule, mboModule, appraisalModule, skillsModule, trainingModule, okrModule, climateModule, workflowModule];
 
 /** Spark Free as an invented company with every module on. */
 export function demoCompany(app: SparkConfig): DemoCompany {
@@ -26,7 +28,7 @@ export function demoCompany(app: SparkConfig): DemoCompany {
       org: { name: COMPANY, emailDomains: [EMAIL_DOMAIN], companies: [COMPANY, SERVICE], businessUnits: BUSINESS_UNITS, teams: TEAMS },
       modules: MODULES,
       dashboardTabs: [
-        { label: "Ask my data", href: "/dashboard/ask", permission: "dashboard.view" },
+        { label: "Chiedi all'AI", href: "/dashboard/ask", permission: "dashboard.view" },
         { label: "Generale", href: "/dashboard", exact: true, permission: "dashboard.view" },
         { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
       ],

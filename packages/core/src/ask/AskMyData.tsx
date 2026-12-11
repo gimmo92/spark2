@@ -140,11 +140,11 @@ export function AskMyDataPage() {
   return (
     <div className="space-y-4">
       <DashboardTabs />
-      <section className={`mx-auto w-full max-w-[760px] ${active ? "pt-2" : mine.length ? "py-12" : "flex min-h-[55vh] flex-col justify-center"}`} aria-label="Ask my data">
+      <section className={`mx-auto w-full max-w-[760px] ${active ? "pt-2" : mine.length ? "py-12" : "flex min-h-[55vh] flex-col justify-center"}`} aria-label={tr("Chiedimi qualcosa")}>
         {!active && (
           <h2 className="mb-5 flex items-center justify-center gap-2 text-[22px] font-bold">
             <Sparkles className="h-5 w-5 text-brand" />
-            Ask my data
+            {tr("Chiedimi qualcosa")}
           </h2>
         )}
         <div className="flex items-center gap-2">

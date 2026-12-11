@@ -22,6 +22,7 @@ import { demoCompensation } from "@spark/transparency";
 import { demoAppraisal } from "@spark/appraisal";
 import { DEFAULT_SKILL_SETTINGS, expectedLevel, planId, sampleSkills, type SkillAssessment, type SuccessionPlan } from "@spark/skills";
 import { sampleTraining } from "@spark/training";
+import { sampleOkrs } from "@spark/okr";
 import { BUSINESS_UNITS, COMPANY, DEMO_ROLES, ME, SECTOR, SERVICE, TEAMS, buildPeople } from "./people";
 import { SEED_OBJECTIVES, SEED_PRESETS, SEED_WORKFLOWS, buildSeedSchede } from "./mbo";
 import { SEED_LETTERS } from "./letters";
@@ -163,6 +164,7 @@ export function buildData(): Partial<Record<string, Doc[]>> & { users: User[] } 
     trainingSessions: training.sessions,
     trainingCertificates: training.certificates,
     trainingPlans: [training.plan],
+    okrs: sampleOkrs(users),
     appraisals: [appraisal.appraisal],
     appraisalForms: forms,
     appraisalCalibrations: appraisal.calibrations,

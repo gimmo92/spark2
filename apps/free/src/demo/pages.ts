@@ -1,6 +1,6 @@
 import { COMPANY_PAGES } from "@spark/core";
 
-/** Menu entries with a demo. Not built yet, so without one: Organigramma, Piani di carriera, OKR, Analisi di clima. */
+/** Menu entries with a demo. Not built yet, so without one: Organigramma, Piani di carriera. */
 export const DEMO_PAGES = [
   "/dashboard",
   "/azienda/utenti",
@@ -20,6 +20,10 @@ export const DEMO_PAGES = [
   "/valutazioni/report",
   "/valutazioni/calibrazione",
   "/valutazioni/skill-matrix",
+  "/okr",
+  "/clima/compila",
+  "/clima/crea",
+  "/clima/risposte",
   "/caricamento-dati",
   "/benchmarks",
   "/trasparenza",

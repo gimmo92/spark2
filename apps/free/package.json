@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@spark/appraisal": "*",
+    "@spark/climate": "*",
     "@spark/core": "*",
     "@spark/mbo": "*",
+    "@spark/okr": "*",
     "@spark/skills": "*",
     "@spark/training": "*",
     "@spark/transparency": "*",

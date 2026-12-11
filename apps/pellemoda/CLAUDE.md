@@ -4,7 +4,7 @@ Spark app for **Pellemoda**. Built on `@spark/core` + `@spark/mbo`; read the roo
 
 ## Status (2026-11-28)
 
-- App created from `apps/carlo-gavazzi` without its customisations: core screens (users, teams, profile, dashboard, La mia azienda) and the **standard MBO module only** (`createMboModule()`, no options), **no seed data** (clean start). Compensation, Organigramma, Competenze, Valutazioni, OKR and Analisi di clima are shown locked (every app shows every Spark module in the menu, locked when not active).
+- App created from `apps/carlo-gavazzi` without its customisations: core screens (users, teams, profile, dashboard, La mia azienda) and the **standard MBO module only** (`createMboModule()`, no options), **no seed data** (clean start). Compensation, Organigramma, Competenze, Valutazioni are shown locked, like OKR and Analisi di clima (built in, off until Spark staff switch them on) (every app shows every Spark module in the menu, locked when not active).
 - Not deployed yet: needs its own Supabase project and Vercel project (see "Deployment").
 
 ## Client facts
