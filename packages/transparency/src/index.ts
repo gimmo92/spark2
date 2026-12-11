@@ -19,3 +19,5 @@ export * from "./lib/salaryReview";
 export type { BenchmarkDoc, BenchmarkStats } from "./lib/benchmark";
 export { CRITERIA, roleScore, type RoleWeightDoc, type RoleScores } from "./lib/roleWeights";
 export { CompensationAnalysis, type AnalysisSnapshot, type SavedJustification as PayJustification } from "./lib/analysis/CompensationAnalysis";
+export { demoCompensation, demoCompensationApi, type DemoRole } from "./lib/demoCompany";
+export type { TeaSalaryInput } from "./lib/models/Employee";

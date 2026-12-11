@@ -1,0 +1,33 @@
+import { COMPANY_PAGES } from "@spark/core";
+
+/** Menu entries with a demo. Not built yet, so without one: Organigramma, Piani di carriera, OKR, Analisi di clima. */
+export const DEMO_PAGES = [
+  "/dashboard",
+  "/azienda/utenti",
+  ...COMPANY_PAGES.map((p) => `/azienda/${p.slug}`),
+  "/workflow",
+  "/workflow/avviati",
+  "/workflow/configura",
+  "/mbo/schede",
+  "/mbo/obiettivi",
+  "/mbo/workflow",
+  "/mbo/forecast",
+  "/competenze",
+  "/competenze/genera",
+  "/competenze/successione",
+  "/valutazioni",
+  "/valutazioni/compila",
+  "/valutazioni/report",
+  "/valutazioni/calibrazione",
+  "/valutazioni/skill-matrix",
+  "/caricamento-dati",
+  "/benchmarks",
+  "/trasparenza",
+  "/job-grading",
+  "/salary-review",
+  "/salary-bands",
+  "/minimi-ccnl",
+  "/formazione/corsi",
+  "/formazione/attestati",
+  "/formazione/piani",
+];

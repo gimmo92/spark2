@@ -5,6 +5,7 @@ import type { LetterSource } from "./letters/data";
 import type { Locale, Messages } from "./i18n/i18n";
 import type { WorkflowPlugin } from "./workflow/plugin";
 import type { AskSource } from "./ask/model";
+import type { DemoSource } from "./demo/demo";
 
 /** Every stored record has a string id. */
 export type Doc = { id: string };
@@ -143,6 +144,8 @@ export interface SparkConfig {
   letterImport?: boolean;
   /** Tooltip of the `locked` menu entries (default "Non incluso nel tuo piano"). Italian, translated with tr(). */
   lockedHint?: string;
+  /** Demo mode: locked menu entries get a "Demo" button that opens them on an invented company (see demo/demo.ts). */
+  demo?: DemoSource;
   /** localStorage key prefix for the browser-only fallback. */
   storagePrefix?: string;
 }

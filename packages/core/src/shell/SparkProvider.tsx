@@ -4,6 +4,7 @@ import type { CompanyProfileData } from "../people/companyProfileData";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { applyModules, buOfTeam, collectionsOf, type OrgConfig, type SparkConfig } from "../config";
 import { DataProvider, useCollection, useData, useSettings } from "../data/DataProvider";
+import type { ViewerDTO } from "../data/sync";
 import type { User } from "../people/data";
 import { INVITE_ERRORS, type InviteDTO, type InvitesStatus } from "../people/invites";
 import { addMessages } from "../i18n/i18n";
@@ -29,7 +30,7 @@ interface CoreCtx {
 const Ctx = createContext<CoreCtx | null>(null);
 
 /** Root provider of every Spark app: config, data store, toasts, invites. */
-export function SparkProvider({ config, children }: { config: SparkConfig; children: React.ReactNode }) {
+export function SparkProvider({ config, demoViewer, children }: { config: SparkConfig; /** Demo mode (demo/demo.ts). */ demoViewer?: ViewerDTO; children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [invites, setInvites] = useState<Record<string, InviteDTO>>({});
   const [invitesStatus, setInvitesStatus] = useState<InvitesStatus>("loading");
@@ -106,6 +107,7 @@ export function SparkProvider({ config, children }: { config: SparkConfig; child
         storagePrefix={config.storagePrefix ?? "spark.v5"}
         onSaveError={onSaveError}
         onRejected={onRejected}
+        demoViewer={demoViewer}
       >
         <ModuleScope value={value}>
           {/* below the data store: switching language remounts the UI, not the data */}

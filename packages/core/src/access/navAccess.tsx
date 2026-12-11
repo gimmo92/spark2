@@ -8,6 +8,7 @@ import type { NavItem, SparkConfig, Tab } from "../config";
 import { useData } from "../data/DataProvider";
 import { useSparkConfig } from "../shell/SparkProvider";
 import { useAccess } from "./useAccess";
+import { DemoButton } from "../demo/ui";
 import { tr } from "../i18n/i18n";
 
 type Route = { href: string; permission?: string; exact?: boolean; locked?: boolean };
@@ -73,7 +74,7 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { hydrated } = useData();
-  const { home, lockedHint } = useSparkConfig();
+  const { home, lockedHint, nav, demo } = useSparkConfig();
   const { canOpen, isLocked, firstAllowed } = useNavAccess();
 
   const blocked = hydrated && !canOpen(pathname);
@@ -89,6 +90,8 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   if (!blocked) return <>{children}</>;
   if (redirect) return null;
   const locked = isLocked(pathname);
+  const demoOf = locked && demo?.pages.includes(pathname) ? pathname : undefined;
+  const label = nav.flatMap((i) => ("children" in i ? i.children : [i])).find((i) => i.href === demoOf)?.label ?? "";
   return (
     <div className="card mx-auto mt-6 max-w-md p-8 text-center">
       <Lock className="mx-auto h-6 w-6 text-faint" />
@@ -96,6 +99,11 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
       <p className="mt-1 text-[12.5px] text-muted">
         {locked ? tr(lockedHint ?? "Non incluso nel tuo piano") : tr("Il tuo livello di accesso non la prevede. Se ti serve, chiedi a un amministratore.")}
       </p>
+      {demoOf && (
+        <p className="mt-3">
+          <DemoButton href={demoOf} label={label} />
+        </p>
+      )}
       {next && (
         <Link href={next} className="mt-4 inline-block text-[12.5px] font-semibold text-brand hover:underline">{tr("Vai a una pagina disponibile")}</Link>
       )}

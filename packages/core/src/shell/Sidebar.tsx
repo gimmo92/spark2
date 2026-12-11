@@ -10,6 +10,8 @@ import { useData } from "../data/DataProvider";
 import { useSparkConfig } from "./SparkProvider";
 import { useNavAccess } from "../access/navAccess";
 import { LocaleSwitch } from "../i18n/LocaleProvider";
+import { clearDemo, demoHref } from "../demo/demo";
+import { DemoButton } from "../demo/ui";
 import { tr } from "../i18n/i18n";
 
 export function SparkLogo({ className = "" }: { className?: string }) {
@@ -34,7 +36,7 @@ export function SparkLogo({ className = "" }: { className?: string }) {
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { appName, lockedHint } = useSparkConfig();
+  const { appName, lockedHint, demo } = useSparkConfig();
   const hint = tr(lockedHint ?? "Non incluso nel tuo piano");
   const { nav } = useNavAccess();
   const staff = !!useData().viewer?.staff;
@@ -53,7 +55,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <div className="thin-scroll flex-1 overflow-y-auto pb-6">
         <ul className="space-y-0.5 pt-4">
           {nav.map((item) => {
-            if (item.locked) return <LockedRow key={item.label} icon={item.icon} label={item.label} hint={hint} />;
+            if (item.locked) return <LockedRow key={item.label} icon={item.icon} label={item.label} hint={hint} demo={demoHref(demo, item)} />;
             if ("children" in item) {
               const isOpen = !!open[item.id];
               const childActive = item.children.some((c) => pathname.startsWith(c.href));
@@ -80,21 +82,24 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     <div className="overflow-hidden" inert={!isOpen}>
                       <ul className="py-1">
                         {item.children.map((c) => {
-                          if (c.locked)
+                          if (c.locked) {
+                            const to = demoHref(demo, c);
                             return (
-                              <li key={c.href}>
-                                <Tooltip label={hint} className="flex">
+                              <li key={c.href} className="flex items-center pr-4">
+                                <Tooltip label={hint} className="flex min-w-0 flex-1">
                                   <span
                                     aria-disabled
-                                    className="flex w-full cursor-not-allowed items-center gap-4 py-1.5 pl-[34px] pr-4 text-[13px] text-faint"
+                                    className="flex w-full cursor-not-allowed items-center gap-4 py-1.5 pl-[34px] pr-2 text-[13px] text-faint"
                                   >
                                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#dfe3ea]" />
-                                    <span className="flex-1 whitespace-nowrap">{tr(c.label)}</span>
-                                    <Lock className="h-3 w-3 shrink-0" />
+                                    <span className="min-w-0 flex-1 truncate whitespace-nowrap">{tr(c.label)}</span>
                                   </span>
                                 </Tooltip>
+                                {to && <DemoButton href={to} label={c.label} />}
+                                <Lock className="ml-2 h-3 w-3 shrink-0 text-faint" aria-hidden />
                               </li>
                             );
+                          }
                           const active = pathname.startsWith(c.href);
                           return (
                             <li key={c.href}>
@@ -169,16 +174,17 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /** A menu entry the app doesn't include: greyed out, lock, tooltip, not clickable. */
-function LockedRow({ icon: Icon, label, hint }: { icon: LucideIcon; label: string; hint: string }) {
+function LockedRow({ icon: Icon, label, hint, demo }: { icon: LucideIcon; label: string; hint: string; demo?: string }) {
   return (
-    <li>
-      <Tooltip label={hint} className="flex">
-        <span aria-disabled className="flex w-full cursor-not-allowed items-center gap-3 px-6 py-2.5 text-[13px] text-faint">
+    <li className="flex items-center pr-4">
+      <Tooltip label={hint} className="flex min-w-0 flex-1">
+        <span aria-disabled className="flex w-full cursor-not-allowed items-center gap-3 py-2.5 pl-6 pr-2 text-[13px] text-faint">
           <Icon className="h-[18px] w-[18px] shrink-0 text-[#c3c8d1]" strokeWidth={1.4} />
           <span className="flex-1">{tr(label)}</span>
-          <Lock className="h-3.5 w-3.5 shrink-0" />
         </span>
       </Tooltip>
+      {demo && <DemoButton href={demo} label={label} />}
+      <Lock className="ml-2 h-3.5 w-3.5 shrink-0 text-faint" aria-hidden />
     </li>
   );
 }
@@ -220,7 +226,7 @@ function AccountFooter() {
           <p className="truncate text-[11px] text-muted">{who?.email || org.name}</p>
         </div>
         <LocaleSwitch />
-        <form action="/auth/signout" method="post">
+        <form action="/auth/signout" method="post" onSubmit={clearDemo}>
           <Tooltip label={tr("Esci")}>
             <button
               type="submit"

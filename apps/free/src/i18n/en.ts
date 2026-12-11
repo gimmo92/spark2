@@ -29,4 +29,5 @@ export const EN: Record<string, string> = {
   "Benchmarks": "Benchmarks",
   "Caricamento dati": "Data upload",
   "Minimi CCNL": "CCNL minimums",
+  "Nella demo puoi provare le domande suggerite.": "In the demo you can try the suggested questions.",
 };

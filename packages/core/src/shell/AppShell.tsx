@@ -13,6 +13,9 @@ import { TenantBar, TenantPicker } from "../people/TenantsPage";
 import { SparkPanel } from "../spark/SparkPanel";
 import { CompanyOnboarding } from "../people/CompanyProfile";
 import { impersonate } from "../spark/impersonate";
+import { useDemo } from "../demo/demo";
+import { DemoBar, DemoLoading } from "../demo/ui";
+import type { ViewerDTO } from "../data/sync";
 
 function Toasts() {
   const { toasts } = useCore();
@@ -116,14 +119,31 @@ function WithoutFocus({ children }: { children: React.ReactNode }) {
 
 /** Authenticated app frame: sidebar, data banner, toasts. Rendered by each app's (app)/layout via a client wrapper. */
 export function AppShell({ config, children }: { config: SparkConfig; children: React.ReactNode }) {
+  const demo = useDemo(config.demo);
+  if (demo === "loading") return <DemoLoading />;
+  // the keys keep the two apps apart: nothing of one survives in the other
+  if (demo)
+    return (
+      <Frame key="demo" config={demo.config} demoViewer={demo.viewer}>
+        {children}
+      </Frame>
+    );
+  return (
+    <Frame key="app" config={config}>
+      {children}
+    </Frame>
+  );
+}
+
+function Frame({ config, demoViewer, children }: { config: SparkConfig; demoViewer?: ViewerDTO; children: React.ReactNode }) {
   const [drawer, setDrawer] = useState(false);
 
   return (
-    <SparkProvider config={config}>
+    <SparkProvider config={config} demoViewer={demoViewer}>
       <div className="flex min-h-screen">
         {/* desktop sidebar */}
         <WithoutFocus>
-          <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 p-3 pr-0 lg:block print:hidden">
+          <aside className={`sticky top-0 hidden h-screen shrink-0 p-3 pr-0 lg:block print:hidden ${config.demo ? "w-[256px]" : "w-[232px]"}`}>
             <div className="card h-full overflow-hidden !rounded-2xl">
               <Suspense fallback={null}>
                 <Sidebar />
@@ -168,6 +188,7 @@ export function AppShell({ config, children }: { config: SparkConfig; children: 
             </header>
           </WithoutFocus>
           <main className="px-4 py-5 lg:px-6 lg:py-4 print:p-0">
+            {demoViewer && <DemoBar />}
             <ImpersonationBar />
             <DataBanner />
             <TenantGate multiTenant={!!config.multiTenant} showBar={config.tenantBar !== false}>

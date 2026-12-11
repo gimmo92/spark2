@@ -29,6 +29,8 @@ export * from "./workflow/WorkflowSimulator";
 export * from "./ask/model";
 export * from "./ask/sources";
 export * from "./ask/AskMyData";
+export * from "./demo/demo";
+export * from "./demo/workflow";
 export * from "./people/MyProfile";
 export * from "./people/invites";
 export * from "./people/tenants";

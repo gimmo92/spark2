@@ -83,7 +83,7 @@ export function useAppraisal() {
 
 /** Reports computed by the server: the list of appraisals, or one appraisal's results (`id`). */
 export function useReport<T extends ReportDTO | ReportListDTO>(id?: string | null, refresh = 0) {
-  const [data, setData] = useState<T | null>(null);
+  const [state, setData] = useState<{ id?: string | null; data: T } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -92,7 +92,7 @@ export function useReport<T extends ReportDTO | ReportListDTO>(id?: string | nul
         const body = (await r.json().catch(() => ({}))) as T & { error?: string };
         if (!alive) return;
         if (r.ok) {
-          setData(body);
+          setData({ id, data: body });
           setError(null);
         } else setError(body.error ?? "error");
       })
@@ -101,5 +101,7 @@ export function useReport<T extends ReportDTO | ReportListDTO>(id?: string | nul
       alive = false;
     };
   }, [id, refresh]);
+  // never the answer to another id (the list and a report have different shapes)
+  const data = state && state.id === id ? state.data : null;
   return { data, error, loading: !data && !error };
 }

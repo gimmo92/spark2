@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Doc } from "../config";
+import { setDemoStore } from "../demo/demo";
 import { DATA_ERRORS, diffById, type DataChanges, type DataSource, type ViewerDTO } from "./sync";
 
 type Data = Record<string, Doc[]>;
@@ -34,6 +35,8 @@ interface Props {
   onSaveError: () => void;
   /** Some changes were refused by the server (permissions). */
   onRejected?: (count: number) => void;
+  /** Demo mode: the visitor; the data is the seed, kept in memory only (nothing is loaded or saved). */
+  demoViewer?: ViewerDTO;
   children: React.ReactNode;
 }
 
@@ -44,12 +47,12 @@ const fill = (collections: string[], from?: Partial<Record<string, Doc[]>>): Dat
  * Generic record store for every collection of the app. Loads from /api/data (Supabase) and saves
  * only what changed, 500 ms after each edit. Without a database session it falls back to localStorage.
  */
-export function DataProvider({ collections, seed, migrate, storagePrefix, onSaveError, onRejected, children }: Props) {
+export function DataProvider({ collections, seed, migrate, storagePrefix, onSaveError, onRejected, demoViewer, children }: Props) {
   const [data, setData] = useState<Data>(() => fill(collections, seed?.()));
-  const [hydrated, setHydrated] = useState(false);
-  const [dataSource, setDataSource] = useState<DataSource>("loading");
+  const [hydrated, setHydrated] = useState(!!demoViewer);
+  const [dataSource, setDataSource] = useState<DataSource>(demoViewer ? "db" : "loading");
   const [dataMessage, setDataMessage] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<ViewerDTO | null>(null);
+  const [viewer, setViewer] = useState<ViewerDTO | null>(demoViewer ?? null);
 
   /** Last state known to be in the database (diffed so only changes are sent). */
   const synced = useRef<Data | null>(null);
@@ -67,6 +70,7 @@ export function DataProvider({ collections, seed, migrate, storagePrefix, onSave
 
   // load: database first (needs the full login), otherwise fall back to this browser
   useEffect(() => {
+    if (demoViewer) return;
     let alive = true;
     const up = (c: string, items: Doc[]) => (migrate ? migrate(c, items) : items);
     const fromLocal = (): Data => {
@@ -124,7 +128,7 @@ export function DataProvider({ collections, seed, migrate, storagePrefix, onSave
     return () => {
       alive = false;
     };
-  }, [collections, key, migrate]);
+  }, [collections, key, migrate, demoViewer]);
 
   // browser-only mode: keep using localStorage
   useEffect(() => {
@@ -208,6 +212,10 @@ export function DataProvider({ collections, seed, migrate, storagePrefix, onSave
     if (synced.current) synced.current = { ...synced.current, [c]: merge(synced.current[c]) };
     setData((d) => ({ ...d, [c]: merge(d[c]) }));
   }, []);
+
+  useEffect(() => {
+    if (demoViewer) setDemoStore({ read: () => current.current, write: applyServer });
+  }, [demoViewer, applyServer]);
 
   const reset = useCallback(() => setData(fill(collections, seed?.())), [collections, seed]);
   const setViewerModules = useCallback((modules: string[], hidden?: string[]) => setViewer((v) => (v ? { ...v, modules, ...(hidden && { hiddenFeatures: hidden }) } : v)), []);

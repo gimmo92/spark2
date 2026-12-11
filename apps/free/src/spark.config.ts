@@ -1,7 +1,8 @@
 import { Banknote, BookOpen, ChartColumn, CloudSun, Goal, GraduationCap, Info, Settings, Star, Target, Workflow as WorkflowIcon } from "lucide-react";
-import { companyNav, defineConfig, workflowModule } from "@spark/core";
+import { companyNav, defineConfig, workflowModule, type SparkConfig } from "@spark/core";
 import { mboModule } from "@spark/mbo";
 import { transparencyModule } from "@spark/transparency";
+import { DEMO_PAGES } from "./demo/pages";
 import { EN } from "./i18n/en";
 
 /**
@@ -10,7 +11,7 @@ import { EN } from "./i18n/en";
  * transparency module; staff can switch on more modules per company in the Spark panel (/spark).
  * A company that buys Spark moves to its own app (scripts/migrate-tenant).
  */
-export default defineConfig({
+const config: SparkConfig = defineConfig({
   appName: "Spark",
   multiTenant: true,
   // no "working on company X" bar: staff switch company from the Spark panel
@@ -21,6 +22,8 @@ export default defineConfig({
   messages: { en: EN },
   // the rest of Spark is shown locked: what a company gets when it moves to a paid plan
   lockedHint: "Non incluso nel piano Free: scrivici per attivarlo",
+  // "Demo" button next to the lock: the feature on an invented company (src/demo)
+  demo: { pages: DEMO_PAGES, load: async () => (await import("./demo")).demoCompany(config) },
   // per-tenant: the company name comes from the settings document "org" written when the tenant is created
   org: { name: "Spark", emailDomains: [], companies: [], teams: [] },
   modules: [transparencyModule, mboModule, workflowModule],
@@ -60,8 +63,9 @@ export default defineConfig({
       label: "Competenze",
       icon: BookOpen,
       children: [
-        { label: "Libreria competenze", href: "/competenze/libreria", locked: true },
+        { label: "Libreria competenze", href: "/competenze", locked: true },
         { label: "Genera con AI", href: "/competenze/genera", locked: true },
+        { label: "Piani di successione", href: "/competenze/successione", locked: true },
         { label: "Piani di carriera", href: "/competenze/piani-carriera", locked: true },
       ],
     },
@@ -70,11 +74,11 @@ export default defineConfig({
       label: "Valutazioni",
       icon: Star,
       children: [
-        { label: "Lista Valutazioni", href: "/valutazioni/lista", locked: true },
-        { label: "Sezioni aggiuntive", href: "/valutazioni/sezioni", locked: true },
+        { label: "Lista Valutazioni", href: "/valutazioni", locked: true },
+        { label: "Da compilare", href: "/valutazioni/compila", locked: true },
         { label: "Report Individuale", href: "/valutazioni/report", locked: true },
+        { label: "Calibrazione", href: "/valutazioni/calibrazione", locked: true },
         { label: "Skill Matrix", href: "/valutazioni/skill-matrix", locked: true },
-        { label: "Analytics", href: "/valutazioni/analytics", locked: true },
       ],
     },
     { label: "OKR", href: "/okr", icon: Goal, locked: true },
@@ -117,6 +121,10 @@ export default defineConfig({
   settingsTabs: [
     { label: "Permessi", href: "/impostazioni/permessi", permission: "access.manage" },
     { label: "MBO", href: "/impostazioni/mbo", permission: "mbo.settings.manage", module: "mbo" },
+    // built in for the demo only: closed for everybody else
+    { label: "Competenze", href: "/impostazioni/competenze", permission: "skills.manage", module: "skills" },
   ],
   storagePrefix: "spark.free",
 });
+
+export default config;
