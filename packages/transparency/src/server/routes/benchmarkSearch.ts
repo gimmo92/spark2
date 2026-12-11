@@ -24,7 +24,7 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slic
  * (free plan); Spark staff don't spend credits. Without `credits`, searches are unlimited.
  * Needs `transparency.manage` (POST) / `transparency.view` (GET).
  */
-export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits?: number; /** Example benchmarks for the company's sector (`POST { examples: true }`). */ examples?: boolean } = {}) {
+export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits?: number; /** Companies created before `date` keep `credits` (multi-tenant). */ creditsBefore?: { date: string; credits: number }; /** Example benchmarks for the company's sector (`POST { examples: true }`). */ examples?: boolean } = {}) {
   const db = () => getSupabaseAdmin().from("app_data");
   /** Rows of a collection of the caller's company (multi-tenant) or of the installation. */
   const rows = (caller: Caller, collection: string) => {
@@ -39,10 +39,19 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     return { used: Number(d.used) || 0, extra: Number(d.extra) || 0 };
   }
 
+  /** Credits a company starts with. */
+  async function startCredits(caller: Caller, credits: number) {
+    const old = opts.creditsBefore;
+    if (!old || caller.tenant === undefined) return credits;
+    const { data, error } = await getSupabaseAdmin().from("tenants").select("created_at").eq("id", caller.tenant).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data && Date.parse(data.created_at as string) < Date.parse(old.date) ? old.credits : credits;
+  }
+
   async function credits(caller: Caller): Promise<BenchmarkCredits | null> {
     if (opts.credits == null) return null;
-    const { used, extra } = await usedCredits(caller);
-    const total = opts.credits + extra;
+    const [{ used, extra }, start] = await Promise.all([usedCredits(caller), startCredits(caller, opts.credits)]);
+    const total = start + extra;
     return { total, used, left: Math.max(0, total - used), unlimited: !!caller.staff };
   }
 
@@ -126,7 +135,7 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     try {
       if (opts.credits != null && !caller.staff) {
         before = await usedCredits(caller);
-        if (!own && before.used >= opts.credits + before.extra) return NextResponse.json({ error: "credits", credits: await credits(caller) }, { status: 402 });
+        if (!own && before.used >= (await startCredits(caller, opts.credits)) + before.extra) return NextResponse.json({ error: "credits", credits: await credits(caller) }, { status: 402 });
       }
     } catch (e) {
       console.error("benchmark credits", e);

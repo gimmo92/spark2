@@ -31,7 +31,7 @@ type Result = { search?: BenchmarkSearch; error?: string };
 
 /**
  * Roles searched by hand (any title, not only the uploaded ones) and the company's credits: on the
- * free plan every search costs one credit (10 per company); giving the company's own pay for a role
+ * free plan every search costs one credit (5 per new company); giving the company's own pay for a role
  * ("Guadagna crediti") earns one credit and that role's benchmark. null credits = unlimited.
  */
 /** Last answer of the GET, kept for the browser session so the bar shows at once on the next visits. */
