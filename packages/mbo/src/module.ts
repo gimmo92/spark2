@@ -61,18 +61,17 @@ export const MBO_PERMISSIONS: PermissionDef[] = [
     defaults: { MANAGER: ["reports", "team"] },
   },
   { id: "mbo.catalog.manage", group: G, label: "Gestire il catalogo obiettivi" },
-  { id: "mbo.workflow.manage", group: G, label: "Gestire i workflow" },
   { id: "mbo.settings.manage", group: G, label: "Modificare le impostazioni MBO", hint: "Soglia globale, preset target / payout" },
 ];
 
 /** Any of these lets a user change a scheda (the editor then limits what each one allows). */
 export const SCHEDA_EDIT = ["mbo.schede.edit", "mbo.goals.edit", "mbo.results.edit", "mbo.schede.approve"];
 
-/** MBO module: schede obiettivo, catalogo obiettivi, preset, workflow (settings doc "mbo"). */
+/** MBO module: schede obiettivo, catalogo obiettivi, preset (settings doc "mbo"); its processes run on the core workflow module (`workflow` plug-in). */
 const baseModule: SparkModule = {
   id: "mbo",
   label: "MBO",
-  collections: ["schede", "objectives", "presets", "workflows"],
+  collections: ["schede", "objectives", "presets"],
   permissions: MBO_PERMISSIONS,
   messages: { en: EN },
   ask: mboAsk,
@@ -85,7 +84,6 @@ const baseModule: SparkModule = {
     },
     objectives: { edit: ["mbo.catalog.manage"] }, // the catalog is read by every scheda
     presets: { edit: ["mbo.settings.manage"] },
-    workflows: { edit: ["mbo.workflow.manage"] },
   },
   settingsAccess: { mbo: ["mbo.settings.manage"] },
   letters: mboLetters,

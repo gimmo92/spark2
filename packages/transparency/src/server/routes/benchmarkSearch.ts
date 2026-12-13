@@ -182,8 +182,9 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         ...(section && { section }),
         createdAt: now,
         createdBy: caller.email,
-        // a contribution's benchmark is free and kept in the list at once
-        ...(own && { own, saved: true }),
+        // kept in the list at once (no preview: the user lands on the role's page)
+        saved: true,
+        ...(own && { own }),
       };
       const upserts = [{ collection: SEARCHES, id: search.id, data: search, updated_at: now, updated_by: caller.email, ...tenant }];
       if (before && !own) upserts.push({ collection: CREDITS, id: CREDITS_ID, data: { id: CREDITS_ID, used: before.used + 1, extra: before.extra } as never, updated_at: now, updated_by: caller.email, ...tenant });

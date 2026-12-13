@@ -56,7 +56,6 @@ const config: SparkConfig = defineConfig({
       children: [
         { label: "Schede obiettivo", href: "/mbo/schede", permission: "mbo.schede.view" },
         { label: "Obiettivi", href: "/mbo/obiettivi", permission: "mbo.catalog.manage" },
-        { label: "Workflow", href: "/mbo/workflow", permission: "mbo.workflow.manage" },
         { label: "Forecast", href: "/mbo/forecast", permission: "mbo.forecast.view" },
       ],
     },

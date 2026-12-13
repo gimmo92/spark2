@@ -10,7 +10,6 @@ import {
   Copy,
   Hash,
   ListChecks,
-  Lock,
   Percent,
   Plus,
   Sparkles,
@@ -46,7 +45,6 @@ import {
   toRelative,
   toDay,
   typeDefaults,
-  typeLabel,
   typeOf,
   typeRange,
   type Activity,
@@ -63,7 +61,6 @@ import {
   type SchedaStatus,
 } from "../lib/mbo";
 import { useMbo, useMboOptions } from "../store";
-import { definitionRules, itemRuleError, schedaStep } from "../lib/workflow";
 import { MultiSelect } from "@spark/core";
 import { GhostButton, PrimaryButton, Switch, Tooltip, inputCls } from "@spark/core";
 import { localeTag, tr } from "@spark/core";
@@ -79,7 +76,7 @@ export const levelsSummary = (d: ObjectiveDef) => levelsText(d, "  ·  ");
 export function SchedaEditorPage({ isNew }: { isNew?: boolean }) {
   const params = useParams<{ id?: string }>();
   const { schede, hydrated, canCreateScheda, canEditScheda } = useMbo();
-  // "?per=<user>&ciclo=<cycle>": new scheda for that person (Profilo → Le mie attività)
+  // "?per=<user>&ciclo=<cycle>": new scheda for that person and cycle
   const search = useSearchParams();
   if (!hydrated) return <div className="card h-40 animate-pulse" />;
   if (isNew)
@@ -108,8 +105,8 @@ function NoEdit() {
 
 function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assigneeIds?: string[]; cycle?: string } }) {
   const router = useRouter();
-  const { users, schede, addScheda, updateScheda, updateObjective, notify, objectives, mboSettings, catalogItems, workflows } = useMbo();
-  const { allowed, me } = useAccess();
+  const { users, addScheda, updateScheda, updateObjective, notify, objectives, mboSettings, catalogItems } = useMbo();
+  const { allowed } = useAccess();
   const options = useMboOptions();
   const globalDef = catalogById(objectives, mboSettings.globalThresholdId);
 
@@ -123,24 +120,6 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
   const [thresholdId, setThresholdId] = useState(scheda?.threshold?.objectiveId ?? "");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  // the workflow step the scheda is at may limit weights and objective types ("definizione" tasks)
-  const step = schedaStep(
-    scheda ?? { id: "", name, assigneeIds, cycle, status, items, updatedAt: "" },
-    workflows,
-    (id) => users.find((u) => u.id === id)?.company,
-  );
-  const rules = step && !step.done ? definitionRules(step.task) : undefined;
-  // workflow step "Definizione obiettivi" (a scheda at that step, or a new one opened for a person from
-  // Profilo → Le mie attività): only the objectives are edited, general information stays as it is
-  const goalSetting = !!step && !step.done && step.task.type === "definizione" && (!!scheda || !!initial?.assigneeIds?.length);
-  // "Blocca gli obiettivi già impostati": the items saved before this step can't be changed or removed
-  const locked = new Set(goalSetting && step?.task.lockExisting ? (scheda?.items ?? []).map((i) => i.id) : []);
-  // "Eredita dalla tua scheda": the objectives of the scheda of whoever is defining them (same cycle)
-  const canInherit = goalSetting && !!step?.task.inheritOwn;
-  const ownScheda =
-    canInherit && me
-      ? schede.find((s) => s.id !== scheda?.id && s.cycle === cycle && s.status !== "archiviata" && s.assigneeIds.includes(me.id))
-      : undefined;
   const people = assigneeIds.map((id) => users.find((u) => u.id === id)).filter((u) => !!u).map((u) => fullName(u!));
 
   const userOptions = useMemo(
@@ -158,7 +137,6 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
   const usedIds = new Set([...items.map((i) => i.objectiveId), thresholdId]);
   const catalogOptions = objectives
     .filter((o) => !o.archived || usedIds.has(o.id))
-    .filter((o) => !rules?.types || rules.types.includes(typeOf(o)) || usedIds.has(o.id))
     .map((o) => ({
       value: o.id,
       label: o.name,
@@ -170,29 +148,10 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
 
   const setCatalog = (ids: string[]) => {
     setItems((prev) => {
-      const kept = prev.filter((i) => i.custom || locked.has(i.id) || ids.includes(i.objectiveId!));
+      const kept = prev.filter((i) => i.custom || ids.includes(i.objectiveId!));
       const added = ids.filter((id) => !prev.some((i) => !i.custom && i.objectiveId === id)).map((id) => ({ id: uid("it"), objectiveId: id, weight: 0 }));
       return [...kept, ...added];
     });
-  };
-  /** Copies of the own scheda's objectives not in this scheda yet (same weight, no results). */
-  const inheritable = (ownScheda?.items ?? []).filter((own) => {
-    const key = own.custom ? (own.custom.originId ?? own.custom.name.trim().toLowerCase()) : own.objectiveId;
-    return !items.some((i) => (i.custom ? (i.custom.originId ?? i.custom.name.trim().toLowerCase()) : i.objectiveId) === key);
-  });
-  const inherit = () => {
-    setItems((prev) => [
-      ...prev,
-      ...inheritable.map((own) => ({
-        ...own,
-        id: uid("it"),
-        actual: undefined,
-        done: undefined,
-        values: undefined,
-        ...(own.custom && { custom: { ...own.custom, id: uid("cu") } }),
-      })),
-    ]);
-    notify(tr("Aggiunti {0} obiettivi dalla tua scheda", [inheritable.length]));
   };
   const updateItem = (id: string, patch: Partial<SchedaItem>) => setItems((p) => p.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const updateCustom = (id: string, patch: Partial<ObjectiveDef>) =>
@@ -257,17 +216,14 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
 
   // validation
   const errors: Record<string, string> = {};
-  if (!name.trim() && !goalSetting) errors.name = "Inserisci il nome della scheda";
+  if (!name.trim()) errors.name = "Inserisci il nome della scheda";
   if (!assigneeIds.length) errors.assignees = "Assegna la scheda ad almeno un utente";
   if (!items.length) errors.items = "Aggiungi almeno un obiettivo";
   else if (totalWeight !== 100) errors.items = tr("La somma dei pesi deve essere 100% (ora {0}%)", [totalWeight]);
   if (thresholdOn && !thresholdId) errors.threshold = "Seleziona l'obiettivo soglia";
-  const ruleErrors: Record<string, string> = {};
   items.forEach((it) => {
     const def = itemDef(objectives, it);
-    const r = def && !locked.has(it.id) ? itemRuleError(rules, it, typeOf(def)) : null;
-    if (r) ruleErrors[it.id] = r;
-    const e = (it.custom ? customError(it.custom) : null) ?? baseError(def, def?.base) ?? r;
+    const e = (it.custom ? customError(it.custom) : null) ?? baseError(def, def?.base);
     if (e) errors[it.id] = e;
   });
   const err = (k: string) => (submitted ? errors[k] : undefined);
@@ -309,29 +265,17 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
           <ArrowLeft className="h-3.5 w-3.5" />{" "}{tr("Schede obiettivo")}</Link>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        {goalSetting && step ? (
-          <div>
-            <h1 className="text-[18px] font-bold leading-tight">
-              {tr(step.task.title)} · {people.join(", ")}
-            </h1>
-            <p className="mt-0.5 text-[12.5px] text-muted">
-              {[scheda?.name, step.workflow.name, tr(cycleLabel(cycle))].filter(Boolean).join(" · ")}
-            </p>
-          </div>
-        ) : (
-          <div>
-            <h1 className="text-[18px] font-bold leading-tight">{scheda ? tr("Modifica scheda") : tr("Nuova scheda obiettivo")}</h1>
-            {scheda && <p className="mt-0.5 text-[12.5px] text-muted">{scheda.name}</p>}
-          </div>
-        )}
+        <div>
+          <h1 className="text-[18px] font-bold leading-tight">{scheda ? tr("Modifica scheda") : tr("Nuova scheda obiettivo")}</h1>
+          {scheda && <p className="mt-0.5 text-[12.5px] text-muted">{scheda.name}</p>}
+        </div>
         <div className="flex gap-2">
           <GhostButton onClick={() => router.push("/mbo/schede")}>{tr("Annulla")}</GhostButton>
           <PrimaryButton onClick={save}>{scheda ? tr("Salva scheda") : tr("Crea scheda")}</PrimaryButton>
         </div>
       </div>
 
-      {/* 1. General info (not in the goal-setting step) */}
-      {!goalSetting && (
+      {/* 1. General info */}
       <section className="card p-5">
         <SectionTitle n={1} title={tr("Informazioni generali")} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -431,12 +375,11 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
           </div>
         </div>
       </section>
-      )}
 
       {/* 2. Objectives */}
       <section className="card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <SectionTitle n={goalSetting ? 1 : 2} title={tr("Obiettivi")} />
+          <SectionTitle n={2} title={tr("Obiettivi")} />
           <WeightMeter total={totalWeight} />
         </div>
 
@@ -457,35 +400,6 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
           >
             <Sparkles className="h-3.5 w-3.5" />{" "}{tr("Crea nuovo obiettivo")}</button>
         </div>
-        {canInherit && (
-          <button
-            type="button"
-            disabled={!inheritable.length}
-            onClick={inherit}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12.5px] font-semibold text-brand transition-colors hover:bg-brand-soft disabled:text-muted disabled:hover:bg-transparent"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            {!ownScheda
-              ? tr("Eredita dalla tua scheda: non hai una scheda {0}", [tr(cycleLabel(cycle))])
-              : inheritable.length
-                ? tr("Eredita dalla tua scheda ({0})", [inheritable.length])
-                : tr("Obiettivi della tua scheda già presenti")}
-          </button>
-        )}
-
-        {rules && step && (
-          <p className="mt-3 text-[12px] text-muted">
-            {tr("Regole dello step {0}", [tr(step.task.title)])}
-            {": "}
-            {[
-              rules.minWeight != null && tr("peso minimo {0}%", [rules.minWeight]),
-              rules.maxWeight != null && tr("peso massimo {0}%", [rules.maxWeight]),
-              rules.types && rules.types.map((t) => typeLabel({ type: t })).join(", "),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        )}
         {err("items") && (
           <p className="mt-3 flex items-center gap-1.5 text-[12px] font-semibold text-red-600">
             <TriangleAlert className="h-3.5 w-3.5" /> {err("items")}
@@ -508,9 +422,8 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                   <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
                     <button
                       type="button"
-                      disabled={locked.has(it.id)}
                       onClick={() => setExpanded(isOpen ? null : it.id)}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left disabled:cursor-default"
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     >
                       <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} />
                       <span className="min-w-0">
@@ -519,9 +432,6 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                           <span className="shrink-0 text-[11px] text-muted">{def.calc === "lineare" ? tr("Lineare") : tr("A scaglioni")}</span>
                         </span>
                         {/* levels are shown when the row is open; collapsed, only what still needs doing */}
-                        {ruleErrors[it.id] && (
-                          <span className="block truncate text-[11.5px] font-semibold text-red-600">{ruleErrors[it.id]}</span>
-                        )}
                         {baseError(def, def.base) === BASE_MISSING && (
                           <span className="block truncate text-[11.5px] font-semibold text-amber-700">{tr("Manca l'actual anno precedente")}</span>
                         )}
@@ -535,24 +445,16 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                           min={0}
                           max={100}
                           value={it.weight}
-                          disabled={locked.has(it.id)}
                           onChange={(ev) =>
                             updateItem(it.id, {
                               weight: Number(ev.target.value),
                             })
                           }
-                          className="w-[72px] rounded-lg border border-[#dfe3ea] py-1.5 pl-2.5 pr-6 text-right disabled:bg-canvas disabled:text-muted text-[13px] font-semibold tabular-nums outline-none focus:border-brand focus:ring-3 focus:ring-brand/15"
+                          className="w-[72px] rounded-lg border border-[#dfe3ea] py-1.5 pl-2.5 pr-6 text-right text-[13px] font-semibold tabular-nums outline-none focus:border-brand focus:ring-3 focus:ring-brand/15"
                         />
                         <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-muted">%</span>
                       </span>
                     </label>
-                    {locked.has(it.id) ? (
-                      <Tooltip label={tr("Impostato in precedenza: bloccato in questo step")}>
-                        <span className="grid h-7 w-7 place-items-center text-faint">
-                          <Lock className="h-3.5 w-3.5" />
-                        </span>
-                      </Tooltip>
-                    ) : (
                     <button
                       type="button"
                       aria-label={tr("Rimuovi obiettivo")}
@@ -562,10 +464,9 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                    )}
                   </div>
 
-                  {isOpen && !locked.has(it.id) && (
+                  {isOpen && (
                     <div className="space-y-3.5 border-t border-line px-3.5 py-3.5">
                       {showBase(def, options.relativeLevels) && (
                         <ItemBase def={def} item={it} onLocal={(base) => updateItem(it.id, { base })} />

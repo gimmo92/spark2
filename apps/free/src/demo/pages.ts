@@ -10,7 +10,6 @@ export const DEMO_PAGES = [
   "/workflow/configura",
   "/mbo/schede",
   "/mbo/obiettivi",
-  "/mbo/workflow",
   "/mbo/forecast",
   "/competenze",
   "/competenze/genera",

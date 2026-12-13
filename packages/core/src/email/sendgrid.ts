@@ -30,7 +30,9 @@ ${rows}
 </table></td></tr></table></body></html>`;
 }
 
-async function send({ to, name, subject, text, blocks }: { to: string; name?: string; subject: string; text: string; blocks: Block[] }) {
+type Attachment = { filename: string; /** base64 */ content: string; type: string };
+
+async function send({ to, name, subject, text, blocks, attachments }: { to: string; name?: string; subject: string; text: string; blocks: Block[]; attachments?: Attachment[] }) {
   const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.SENDGRID_API_KEY}`, "Content-Type": "application/json" },
@@ -43,6 +45,7 @@ async function send({ to, name, subject, text, blocks }: { to: string; name?: st
         { type: "text/html", value: layout(blocks) },
       ],
       tracking_settings: { click_tracking: { enable: false } }, // keep links readable and unmodified
+      ...(attachments?.length && { attachments: attachments.map((a) => ({ ...a, disposition: "attachment" })) }),
     }),
   });
   if (!res.ok) throw new Error(`SendGrid ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -105,4 +108,9 @@ export async function sendNotificationEmail({ to, name, subject, text, button }:
     text: button ? `${text}\n\n${button.label}: ${button.href}` : text,
     blocks: [{ p: text }, ...(button ? [{ button: button.label, href: button.href }] : [])],
   });
+}
+
+/** A letter generated in Spark (PDF, base64) sent to the person it is about. Italian like every Spark email. */
+export async function sendLetterEmail({ to, name, subject, text, pdf, filename }: { to: string; name?: string; subject: string; text: string; pdf: string; filename: string }) {
+  await send({ to, name, subject, text, blocks: [{ p: text }], attachments: [{ filename, content: pdf, type: "application/pdf" }] });
 }

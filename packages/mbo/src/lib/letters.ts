@@ -17,9 +17,11 @@ import {
 
 const G = "MBO";
 
-/** The scheda a letter is about: the person's most recent one that isn't archived. */
+/** The scheda a letter is about: the one it was generated from (`refs.schede`), else the person's most recent one that isn't archived. */
 export function schedaFor(ctx: LetterContext): Scheda | undefined {
   const mine = ((ctx.data.schede ?? []) as Scheda[]).filter((s) => s.assigneeIds.includes(ctx.user.id));
+  const picked = ctx.refs?.schede && mine.find((s) => s.id === ctx.refs!.schede);
+  if (picked) return picked;
   const pool = mine.filter((s) => s.status !== "archiviata");
   return (pool.length ? pool : mine).sort((a, b) => b.cycle.localeCompare(a.cycle) || b.updatedAt.localeCompare(a.updatedAt))[0];
 }

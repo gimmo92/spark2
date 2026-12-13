@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAccess, useCollection, useCore, useSettings, useSparkConfig, type LetterTemplate } from "@spark/core";
 import { SCHEDA_EDIT } from "./module";
 import type { GlobalGate, MboOptions, ObjectiveDef, Preset, Scheda, SchedaItem } from "./lib/mbo";
-import type { Workflow } from "./lib/workflow";
 
 /** Switches the client app turned on for the MBO module (`createMboModule(options)`). */
 export function useMboOptions(): MboOptions {
@@ -35,7 +34,6 @@ export function useMbo() {
   const [schede, setSchede] = useCollection<Scheda>("schede");
   const [objectives, setObjectives] = useCollection<ObjectiveDef>("objectives");
   const [presets, setPresets] = useCollection<Preset>("presets");
-  const [workflows, setWorkflows] = useCollection<Workflow>("workflows");
   const [mboSettings, setMboSettings] = useSettings<MboSettings>("mbo", {});
 
   const addScheda = useCallback(
@@ -117,18 +115,6 @@ export function useMbo() {
   );
   const deletePreset = useCallback((id: string) => setPresets((prev) => prev.filter((p) => p.id !== id)), [setPresets]);
 
-  const saveWorkflow = useCallback(
-    (w: Omit<Workflow, "id" | "updatedAt"> & { id?: string }) => {
-      const wf: Workflow = { ...w, id: w.id ?? `wf${Date.now().toString(36)}`, updatedAt: today() };
-      setWorkflows((prev) => (prev.some((x) => x.id === wf.id) ? prev.map((x) => (x.id === wf.id ? wf : x)) : [wf, ...prev]));
-      return wf;
-    },
-    [setWorkflows],
-  );
-  const updateWorkflow = useCallback(
-    (id: string, patch: Partial<Workflow>) => setWorkflows((prev) => prev.map((w) => (w.id === id ? { ...w, ...patch, updatedAt: today() } : w))),
-    [setWorkflows],
-  );
 
   const globalGate = useMemo<GlobalGate>(() => ({ objectiveId: mboSettings.globalThresholdId, actual: mboSettings.globalThresholdActual }), [mboSettings]);
 
@@ -162,16 +148,13 @@ export function useMbo() {
     presets,
     savePreset,
     deletePreset,
-    workflows,
-    saveWorkflow,
-    updateWorkflow,
     mboSettings,
     setMboSettings,
     globalGate,
   };
 }
 
-/** Letter templates for workflow "lettera" steps (readable with "Gestire i modelli di lettera"). */
+/** Letter templates (scheda view → Invia lettera) (readable with "Gestire i modelli di lettera"). */
 export function useLetterTemplates() {
   const [letters] = useCollection<LetterTemplate>("letters");
   const sorted = useMemo(() => [...letters].sort((a, b) => a.name.localeCompare(b.name, "it")), [letters]);

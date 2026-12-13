@@ -217,7 +217,7 @@ export function demoCompensationApi(r: DemoRequest, company: { sector: string; p
       if (body.interest) return { body: { ok: true } };
       if (!role) return { status: 400, body: { error: "role" } };
       const text = (k: string) => (typeof body[k] === "string" && body[k] ? { [k]: body[k] as string } : {});
-      const s = search(role, scope, String(body.sector ?? "") || company.sector, { ...text("level"), ...text("ccnl"), ...text("qualification") });
+      const s = search(role, scope, String(body.sector ?? "") || company.sector, { ...text("level"), ...text("ccnl"), ...text("qualification"), saved: true });
       searches = [s, ...searches.filter((x) => x.id !== s.id)];
       return { body: { search: s } };
     }

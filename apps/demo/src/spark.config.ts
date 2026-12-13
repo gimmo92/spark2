@@ -8,10 +8,9 @@ import { okrModule } from "@spark/okr";
 import { climateModule } from "@spark/climate";
 import { trainingModule } from "@spark/training";
 import { BUSINESS_UNITS, COMPANIES, TEAMS, buildSeedUsers, migrateUsers, EMAIL_DOMAIN } from "./seed/users";
-import { SEED_OBJECTIVES, SEED_PRESETS, SEED_WORKFLOWS, buildSeedSchede } from "./seed/mbo";
-import { LEGACY_LETTER_IDS, SEED_LETTERS } from "./seed/letters";
+import { SEED_OBJECTIVES, SEED_PRESETS, buildSeedSchede } from "./seed/mbo";
+import { SEED_LETTERS } from "./seed/letters";
 import type { User as SparkUser } from "@spark/core";
-import type { Workflow } from "@spark/mbo";
 import { EN } from "./i18n/en";
 
 /** Demo client: Valmec S.p.A. (app.tryspark.it). Invented people and data. */
@@ -55,7 +54,6 @@ export default defineConfig({
       children: [
         { label: "Schede obiettivo", href: "/mbo/schede", permission: "mbo.schede.view" },
         { label: "Obiettivi", href: "/mbo/obiettivi", permission: "mbo.catalog.manage" },
-        { label: "Workflow", href: "/mbo/workflow", permission: "mbo.workflow.manage" },
         { label: "Forecast", href: "/mbo/forecast", permission: "mbo.forecast.view" },
       ],
     },
@@ -140,25 +138,12 @@ export default defineConfig({
       schede: buildSeedSchede(users),
       objectives: SEED_OBJECTIVES,
       presets: SEED_PRESETS,
-      workflows: SEED_WORKFLOWS,
       letters: SEED_LETTERS,
       settings: [{ id: "mbo", globalThresholdId: "ob-ebitda" }],
     };
   },
   migrate: (collection: string, items: Doc[]) => {
     if (collection === "users") return migrateUsers(items as SparkUser[]);
-    if (collection === "workflows") return migrateWorkflowLetters(items as Workflow[]);
     return items;
   },
 });
-
-/** Demo workflows saved before letter templates existed point to a label: map it to the template id. */
-function migrateWorkflowLetters(items: Workflow[]): Doc[] {
-  const stale = (w: Workflow) => w.tasks.some((t) => t.letterTemplate && LEGACY_LETTER_IDS[t.letterTemplate]);
-  if (!items.some(stale)) return items;
-  return items.map((w) =>
-    stale(w)
-      ? { ...w, tasks: w.tasks.map((t) => (t.letterTemplate && LEGACY_LETTER_IDS[t.letterTemplate] ? { ...t, letterTemplate: LEGACY_LETTER_IDS[t.letterTemplate] } : t)) }
-      : w,
-  );
-}

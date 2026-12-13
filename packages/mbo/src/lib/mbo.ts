@@ -393,8 +393,8 @@ export interface Scheda {
   items: SchedaItem[];
   /** Gate objective: if it doesn't reach its first level the whole scheda pays 0. */
   threshold?: { objectiveId: string; actual?: number; done?: string[]; values?: Record<string, number> };
-  /** Step of an MBO workflow the scheda was sent to ("Invia a workflow"). */
-  workflow?: { workflowId: string; taskId: string; sentAt: string; /** Last task completed (Profilo → Le mie attività). */ done?: string };
+  /** Letters sent from the scheda view (Invia lettera): template, person, when. */
+  letters?: { template: string; userId: string; at: string }[];
   updatedAt: string;
 }
 

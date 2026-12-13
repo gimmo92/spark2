@@ -2,15 +2,11 @@
 import {
   catalogById,
   cycleYear,
-  newTask,
   type CalcMode,
   type ObjectiveDef,
   type Preset,
   type Scheda,
   type SchedaStatus,
-  type TaskType,
-  type Workflow,
-  type WorkflowTask,
 } from "@spark/mbo";
 import type { User } from "@spark/core";
 
@@ -140,72 +136,6 @@ export const SEED_PRESETS: Preset[] = [
       { target: 90, payout: 25 },
       { target: 100, payout: 100 },
       { target: 115, payout: 200 },
-    ],
-  },
-];
-
-const t = (type: TaskType, patch: Partial<WorkflowTask>, id: string): WorkflowTask => ({ ...newTask(type), ...patch, id });
-
-export const SEED_WORKFLOWS: Workflow[] = [
-  {
-    id: "wf-standard-2026",
-    name: "MBO 2026 · Standard",
-    description: "Processo annuale per tutti i dipendenti con scheda MBO.",
-    cycle: "2026",
-    status: "attivo",
-    companies: [],
-    updatedAt: "2026-01-10",
-    tasks: [
-      t("definizione", { dueDate: "2026-01-31" }, "s1"),
-      t("approvazione", { dueDate: "2026-02-15" }, "s2"),
-      t("lettera", { title: "Invio lettera obiettivi", dueDate: "2026-02-28" }, "s3"),
-      t("consuntivazione", { dueDate: "2027-01-31", requireEvidence: true }, "s4"),
-      t(
-        "lettera",
-        { title: "Lettera premio", letterTemplate: "lt-premio", signers: ["dipendente", "direzione"], dueDate: "2027-02-28" },
-        "s5",
-      ),
-    ],
-  },
-  {
-    id: "wf-commerciale-2026",
-    name: "MBO Commerciale 2026",
-    description: "Forza vendita: obiettivi definiti dalla Direzione, consuntivo semestrale.",
-    cycle: "2026",
-    status: "attivo",
-    companies: ["Valmec S.p.A."],
-    updatedAt: "2026-01-20",
-    tasks: [
-      t("definizione", { owner: "direzione", dueDate: "2026-01-20" }, "c1"),
-      t("approvazione", { owner: "direzione", approvers: ["direzione"], approvalMode: "almeno_uno", dueDate: "2026-01-31" }, "c2"),
-      t("consuntivazione", { title: "Consuntivo primo semestre", dueDate: "2026-07-15" }, "c3"),
-      t("consuntivazione", { title: "Consuntivo secondo semestre", dueDate: "2027-01-15" }, "c4"),
-      t("lettera", { title: "Lettera premio", letterTemplate: "lt-premio", dueDate: "2027-02-15" }, "c5"),
-    ],
-  },
-  {
-    id: "wf-asia-2026",
-    name: "MBO Service 2026",
-    description: "Bozza in revisione con HR.",
-    cycle: "2026",
-    status: "bozza",
-    companies: ["Valmec Service S.r.l."],
-    updatedAt: "2026-02-02",
-    tasks: [t("definizione", { owner: "hr", dueDate: "2026-03-15" }, "a1"), t("approvazione", { dueDate: "2026-03-31" }, "a2")],
-  },
-  {
-    id: "wf-standard-2025",
-    name: "MBO 2025 · Standard",
-    description: "Ciclo chiuso.",
-    cycle: "2025",
-    status: "archiviato",
-    companies: [],
-    updatedAt: "2026-02-28",
-    tasks: [
-      t("definizione", { dueDate: "2025-01-31" }, "o1"),
-      t("approvazione", { dueDate: "2025-02-15" }, "o2"),
-      t("consuntivazione", { dueDate: "2026-01-31" }, "o3"),
-      t("lettera", { title: "Lettera premio", letterTemplate: "lt-premio", dueDate: "2026-02-28" }, "o4"),
     ],
   },
 ];

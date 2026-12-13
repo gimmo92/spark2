@@ -46,6 +46,8 @@ export interface LetterContext {
   /** Every collection of the app, keyed by name (modules read their own). */
   data: Record<string, Doc[]>;
   orgName: string;
+  /** Records the letter is about, by collection (e.g. `{ schede: id }` from a scheda's view); else modules pick their own. */
+  refs?: Record<string, string>;
 }
 
 /** What a module adds to letters: its variables and how to fill them for a person. */

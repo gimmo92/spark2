@@ -22,6 +22,7 @@ import {
   itemDef,
   payoutFor,
   relativeRows,
+  SendLetterButton,
   thresholdMet,
   typeOf,
   useMbo,
@@ -296,6 +297,7 @@ export function IncentivePlanSheet() {
               <Printer className="h-4 w-4" />
             </button>
           </Tooltip>
+          <SendLetterButton scheda={s} personId={first?.id} />
           {canEditScheda(s) && s.status !== "archiviata" && (
             <GhostButton
               className="inline-flex items-center gap-1.5"

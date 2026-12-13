@@ -19,7 +19,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Send,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -32,22 +31,14 @@ import {
   cycleLabel,
   cycleYear,
   hasActuals,
-  itemDef,
-  payoutFor,
   schedaScore,
   statusLabel,
-  thresholdMet,
   type ObjectiveDef,
   type Scheda,
   type SchedaItem,
   type SchedaStatus,
-  formatValue,
-  levelsText,
-  typeLabel,
-  typeOf,
 } from "../lib/mbo";
 import { useCatalogCustomObjectives, useMbo, useMboOptions } from "../store";
-import { InviaWorkflowModal, WorkflowBadge } from "./InviaWorkflow";
 import { downloadPayoutExcel } from "./payoutExcel";
 import { Badge, Field, FilterMenu, GhostButton, Modal, MultiSelect, PrimaryButton, Switch, Tooltip, inputCls } from "@spark/core";
 import { localeTag, tr } from "@spark/core";
@@ -85,11 +76,9 @@ export function SchedeTable() {
   const [showArchived, setShowArchived] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
-  const [viewing, setViewing] = useState<string | null>(null);
   const [archiving, setArchiving] = useState<Scheda | null>(null);
   const [deleting, setDeleting] = useState<Scheda[] | null>(null);
   const [duplicating, setDuplicating] = useState<Scheda[] | null>(null);
-  const [sending, setSending] = useState<Scheda[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const rows = useMemo(() => {
@@ -125,7 +114,8 @@ export function SchedeTable() {
 
   const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
   const anyFilter = status || year !== "2026" || team || company || showArchived || q;
-  const viewed = viewing ? schede.find((s) => s.id === viewing) : undefined;
+  // the scheda view: the core Excel-like sheet, or the app's own (option `schedaViewHref`)
+  const viewHref = (id: string) => (schedaViewHref ? schedaViewHref(id) : `/mbo/schede/${id}/vista`);
 
   const cols: { key: SortKey | "objectives"; label: string }[] = [
     { key: "name", label: "Scheda / Assegnatari" },
@@ -143,7 +133,7 @@ export function SchedeTable() {
   const allOn = selectable.length > 0 && picked.length === selectable.length;
 
   /**
-   * Copies schede as drafts: same objectives and weights, no results, not in any workflow. `cycle` empty =
+   * Copies schede as drafts: same objectives and weights, no results. `cycle` empty =
    * the original's; `users` empty = the original's assignees, else one copy per user (`perUser`) or one
    * copy assigned to all of them.
    */
@@ -305,8 +295,6 @@ export function SchedeTable() {
               <BulkBtn onClick={() => setDuplicating(picked)}>
                 <Copy className="h-3.5 w-3.5" />{" "}{tr("Duplica")}</BulkBtn>
             )}
-            <BulkBtn onClick={() => setSending(picked.filter((s) => s.status !== "archiviata"))} disabled={picked.every((s) => s.status === "archiviata")}>
-              <Send className="h-3.5 w-3.5" />{" "}{tr("Invia a workflow")}</BulkBtn>
             {picked.some((s) => s.status === "archiviata") && (
               <BulkBtn onClick={() => setDeleting(picked.filter((s) => s.status === "archiviata"))}>
                 <Trash2 className="h-3.5 w-3.5" />{" "}{tr("Elimina archiviate")}</BulkBtn>
@@ -388,7 +376,7 @@ export function SchedeTable() {
                     )}
                   </td>
                   <td className="px-3 py-[9px]">
-                    <button type="button" onClick={() => setViewing(s.id)} className="block text-left">
+                    <Link href={viewHref(s.id)} className="block text-left">
                       <span className="block max-w-[300px] truncate text-[13.5px] font-semibold text-brand hover:underline" title={s.name}>
                         {s.name}
                       </span>
@@ -396,7 +384,7 @@ export function SchedeTable() {
                         {people.length ? fullName(people[0]) : tr("Nessun assegnatario")}
                         {people.length > 1 && <span className="font-semibold text-ink/70"> +{people.length - 1}</span>}
                       </span>
-                    </button>
+                    </Link>
                   </td>
                   <td className="whitespace-nowrap px-3 text-[12.5px] text-[#5b6476]">{tr(cycleLabel(s.cycle))}</td>
                   <td className="px-3">{people[0]?.team ? <Badge>{people[0].team}</Badge> : <Badge tone="grey">{tr("Nessun team")}</Badge>}</td>
@@ -420,18 +408,13 @@ export function SchedeTable() {
                   </td>
                   <td className="px-3">
                     <StatusPill status={s.status} />
-                    {s.workflow && (
-                      <span className="mt-1 block max-w-[200px]">
-                        <WorkflowBadge scheda={s} />
-                      </span>
-                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 text-[12px] tabular-nums text-muted">
                     {new Date(s.updatedAt).toLocaleDateString(localeTag(), { day: "2-digit", month: "short", year: "numeric" })}
                   </td>
                   <td className="sticky right-0 border-l border-line bg-white px-3 py-1 group-hover:bg-[#f8fafd]">
                     <div className="flex items-center gap-0.5">
-                      <IconBtn label={tr("Visualizza")} onClick={() => (schedaViewHref ? router.push(schedaViewHref(s.id)) : setViewing(s.id))}>
+                      <IconBtn label={tr("Visualizza")} onClick={() => router.push(viewHref(s.id))}>
                         <Eye className="h-4 w-4" strokeWidth={2.2} />
                       </IconBtn>
                       {canEditScheda(s) && (
@@ -442,11 +425,6 @@ export function SchedeTable() {
                       {canCreateScheda && canEditScheda(s) && (
                         <IconBtn label={tr("Duplica")} onClick={() => setDuplicating([s])}>
                           <Copy className="h-4 w-4" strokeWidth={2.2} />
-                        </IconBtn>
-                      )}
-                      {canEditScheda(s) && (
-                        <IconBtn label={tr("Invia a workflow")} onClick={() => setSending([s])} disabled={s.status === "archiviata"}>
-                          <Send className="h-4 w-4" strokeWidth={2.2} />
                         </IconBtn>
                       )}
                       {!canEditScheda(s) ? null : s.status === "archiviata" ? (
@@ -486,23 +464,6 @@ export function SchedeTable() {
         </table>
       </div>
 
-      {sending && (
-        <InviaWorkflowModal
-          schede={sending}
-          onClose={(sent) => {
-            setSending(null);
-            if (sent && sending.length > 1) setSelected(new Set());
-          }}
-        />
-      )}
-      {viewed && (
-        <SchedaView
-          scheda={viewed}
-          people={viewed.assigneeIds.map((id) => byId.get(id)).filter(Boolean) as User[]}
-          onClose={() => setViewing(null)}
-          onEdit={() => router.push(`/mbo/schede/${viewed.id}`)}
-        />
-      )}
       {duplicating && (
         <DuplicateModal
           schede={duplicating}
@@ -710,84 +671,6 @@ function DuplicateModal({
           </div>
         )}
       </div>
-    </Modal>
-  );
-}
-
-function SchedaView({ scheda: s, people, onClose, onEdit }: { scheda: Scheda; people: User[]; onClose: () => void; onEdit: () => void }) {
-  const { objectives, globalGate } = useMbo();
-  const score = schedaScore(objectives, s, globalGate);
-  const gate = s.threshold ? catalogById(objectives, s.threshold.objectiveId) : undefined;
-  const measured = hasActuals(s);
-  return (
-    <Modal
-      title={s.name}
-      onClose={onClose}
-      width="max-w-2xl"
-      footer={
-        <>
-          <GhostButton onClick={onClose}>{tr("Chiudi")}</GhostButton>
-          {s.status !== "archiviata" && <PrimaryButton onClick={onEdit}>{tr("Modifica")}</PrimaryButton>}
-        </>
-      }
-    >
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px]">
-        <span className="text-muted">{tr(cycleLabel(s.cycle))}</span>
-        <StatusPill status={s.status} />
-        <span className="ml-auto font-bold tabular-nums">{measured ? tr("Payout {0}%", [score]) : tr("Da consuntivare")}</span>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {people.map((u) => (
-          <Link
-            key={u.id}
-            href={`/azienda/utenti/${u.id}`}
-            className="rounded-md bg-brand-soft px-2 py-0.5 text-[12px] font-semibold text-brand hover:underline"
-          >
-            {fullName(u)}
-          </Link>
-        ))}
-      </div>
-
-      {gate && (
-        <div
-          className={`mt-4 rounded-lg px-3 py-2 text-[12px] ${thresholdMet(objectives, s) ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
-        >
-          <span className="font-bold">{tr("Obiettivo soglia:")}</span>{" "}{tr("{0} · almeno {1}", [gate.name, formatValue(gate, gate.levels[0].target)])}{s.threshold?.actual != null && (
-            <>{" "}{tr("· consuntivo {0} — {1}", [formatValue(gate, s.threshold.actual), thresholdMet(objectives, s) ? tr("raggiunta") : tr("non raggiunta, payout azzerato")])}</>
-          )}
-        </div>
-      )}
-
-      <table className="mt-4 w-full text-left">
-        <thead>
-          <tr className="border-b border-line text-[11px] font-bold uppercase text-[#9aa2b1]">
-            <th className="py-2">{tr("Obiettivo")}</th>
-            <th className="w-14 py-2 text-right">{tr("Peso")}</th>
-            <th className="w-28 py-2 text-right">{tr("Consuntivo")}</th>
-            <th className="w-20 py-2 text-right">{tr("Payout")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {s.items.map((it) => {
-            const def = itemDef(objectives, it);
-            if (!def) return null;
-            return (
-              <tr key={it.id} className="border-b border-line last:border-0">
-                <td className="py-2.5">
-                  <span className="block text-[13px] font-semibold">{def.name}</span>
-                  <span className="block text-[11.5px] text-muted">
-                    {tr(typeLabel(def))}
-                    {typeOf(def) !== "onoff" && ` · ${def.calc === "lineare" ? tr("Lineare") : tr("A scaglioni")}`} · {levelsText(def)}
-                  </span>
-                </td>
-                <td className="py-2.5 text-right text-[13px] tabular-nums text-muted">{it.weight}%</td>
-                <td className="py-2.5 text-right text-[13px] tabular-nums">{it.actual != null ? formatValue(def, it.actual) : "—"}</td>
-                <td className="py-2.5 text-right text-[13px] font-semibold tabular-nums">{it.actual != null ? `${payoutFor(def, it.actual)}%` : "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
     </Modal>
   );
 }

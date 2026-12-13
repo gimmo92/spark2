@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { MyProfile, MyWorkflowInbox } from "@spark/core";
-import { MyWorkflowTasks } from "@spark/mbo";
 import { MyClimateTasks } from "@spark/climate";
 
 export const metadata: Metadata = { title: "Profilo · Spark" };
@@ -8,7 +7,6 @@ export const metadata: Metadata = { title: "Profilo · Spark" };
 export default function ProfiloPage() {
   return (
     <MyProfile>
-      <MyWorkflowTasks />
       <MyClimateTasks />
       <MyWorkflowInbox />
     </MyProfile>

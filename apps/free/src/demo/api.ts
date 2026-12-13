@@ -153,6 +153,9 @@ export const demoApi =
         return climateApi(r);
       case "/api/ask":
         return ask(String(r.body.question ?? ""));
+      case "/api/letters/send":
+        // no email leaves the demo: the letter counts as sent
+        return { body: { ok: true } };
     }
     if (r.path.startsWith("/api/transparency/")) return demoCompensationApi(r, { sector: SECTOR, profile: PROFILE });
     return undefined;

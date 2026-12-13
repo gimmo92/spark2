@@ -24,7 +24,7 @@ import { DEFAULT_SKILL_SETTINGS, expectedLevel, planId, sampleSkills, type Skill
 import { sampleTraining } from "@spark/training";
 import { sampleOkrs } from "@spark/okr";
 import { BUSINESS_UNITS, COMPANY, DEMO_ROLES, ME, SECTOR, SERVICE, TEAMS, buildPeople } from "./people";
-import { SEED_OBJECTIVES, SEED_PRESETS, SEED_WORKFLOWS, buildSeedSchede } from "./mbo";
+import { SEED_OBJECTIVES, SEED_PRESETS, buildSeedSchede } from "./mbo";
 import { SEED_LETTERS } from "./letters";
 
 export const PROFILE = { activity: "Produzione di valvole e componenti meccanici", size: "media" as const, region: "Lombardia", city: "Monza", ccnl: ["Metalmeccanico"] };
@@ -156,7 +156,6 @@ export function buildData(): Partial<Record<string, Doc[]>> & { users: User[] } 
     schede: buildSeedSchede(users),
     objectives: SEED_OBJECTIVES,
     presets: SEED_PRESETS,
-    workflows: SEED_WORKFLOWS,
     skills,
     skillAssessments: assessments,
     successionPlans: plans,

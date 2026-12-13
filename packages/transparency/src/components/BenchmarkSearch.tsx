@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
-import { GhostButton, Modal, PrimaryButton, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
+import { GhostButton, Modal, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
 import { BenchmarkSource } from "./BenchmarkSource";
 import { AdLegend, AdMarks, AdTooltip, JobAds, jobAdsReady, useJobAds } from "./JobAds";
 import type { JobAd } from "../lib/jobAds";
@@ -15,7 +15,6 @@ import { eur, gap, num } from "./format";
 import { EXAMPLES_EVENT } from "./ExampleBenchmarks";
 
 const API = "/api/transparency/benchmark-search";
-const NO_STATS: BenchmarkStats = { min: 0, q1: 0, median: 0, q3: 0, max: 0 };
 const labelCls = "mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted";
 const selectCls = "w-full rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand";
 const gradientCls = "btn-gradient flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-white disabled:opacity-50";
@@ -79,7 +78,10 @@ export function useBenchmarkSearches(enabled = true) {
     if (body?.credits !== undefined) setCredits(body.credits);
     if (r?.ok && body.search) {
       const s = body.search;
-      setSearches((list) => (s.saved ? [s, ...(list ?? []).filter((x) => x.id !== s.id)] : (list ?? []).filter((x) => x.id !== s.id)));
+      const next = (list: BenchmarkSearch[] | null) => (s.saved ? [s, ...(list ?? []).filter((x) => x.id !== s.id)] : (list ?? []).filter((x) => x.id !== s.id));
+      // the session cache at once too: the role's page opened next reads it on mount
+      if (cached) cached = { ...cached, searches: next(cached.searches) };
+      setSearches(next);
       return { search: s };
     }
     return { error: ERRORS[body?.error ?? ""] ?? "Dati di mercato non disponibili al momento." };
@@ -96,25 +98,20 @@ type Form = { role: string; level: string; ccnl: string; qualification: string; 
 /**
  * Popup to get the market range of a role (title, CCNL level, contract, qualification, sector, scope).
  * `contribute`: the company also gives its own pay for the role (earns a credit, benchmark free and
- * saved at once). Otherwise the result is shown and the user decides whether to save it.
+ * free). Every search is saved at once and `onDone` opens the role's page: no preview in the popup.
  */
 export function BenchmarkSearchModal({
   contribute,
   credits,
   limited,
   onSearch,
-  onSave,
   onDone,
   onClose,
-  sparkDataDoor,
 }: {
-  /** Smoke test: locked "Dati Spark" badge on some results (free). */
-  sparkDataDoor?: boolean;
   contribute?: boolean;
   credits: BenchmarkCredits | null;
   limited: boolean;
   onSearch: (input: Record<string, unknown>) => Promise<Result>;
-  onSave: (id: string) => Promise<Result>;
   onDone: (s: BenchmarkSearch) => void;
   onClose: () => void;
 }) {
@@ -123,10 +120,6 @@ export function BenchmarkSearchModal({
   const [scope, setScope] = useState<BenchmarkScope>(() => profileScope(org.profile));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<BenchmarkSearch | null>(null);
-  const jobAds = useJobAds(result?.role, undefined, result?.scope ?? DEFAULT_SCOPE, result?.sectorAsked);
-  const resultByAds = jobAds.included.length >= MIN_ADS;
-  const stats = result ? adsRange(result.stats, jobAds.included, result.ccnl, result.level) : NO_STATS;
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const out = !contribute && limited && (credits?.left ?? 0) <= 0;
   const amount = (v: string) => Number(v.replace(/[^\d,.]/g, "").replace(/\./g, "").replace(",", "."));
@@ -143,19 +136,11 @@ export function BenchmarkSearchModal({
       scope,
       ...(contribute && { contribution: { pay: amount(pay), variable: amount(variable) || undefined, people: Number(people) || undefined } }),
     });
-    setBusy(false);
-    if (!res.search) return setError(res.error ?? null);
-    if (contribute) onDone(res.search);
-    else setResult(res.search);
-  };
-
-  const keep = async () => {
-    if (!result) return;
-    setBusy(true);
-    const res = await onSave(result.id);
-    setBusy(false);
-    if (res.search) onDone(res.search);
-    else setError(res.error ?? null);
+    if (!res.search) {
+      setBusy(false);
+      return setError(res.error ?? null);
+    }
+    onDone(res.search);
   };
 
   const creditsNote = limited && credits && (
@@ -164,44 +149,6 @@ export function BenchmarkSearchModal({
       {tr("{0} crediti disponibili", [credits.left])}
     </span>
   );
-
-  if (result)
-    return (
-      <Modal
-        title={result.role}
-        onClose={onClose}
-        width="max-w-2xl"
-        footer={
-          <>
-            {creditsNote}
-            <GhostButton onClick={() => setResult(null)}>{tr("Nuova ricerca")}</GhostButton>
-            <PrimaryButton disabled={busy} onClick={() => void keep()}>
-              {tr("Salva nei benchmark")}
-            </PrimaryButton>
-          </>
-        }
-      >
-        <p className="text-[12px] text-muted">{metaLine(result)}</p>
-        <div className="mt-3">
-          <StatTiles stats={stats} />
-        </div>
-        <div className="mt-2.5">
-          <BenchmarkSource byAds={resultByAds} ccnl={result.ccnl} level={result.level} qualification={result.qualification || result.inpsQualifica} isco={result.isco} section={result.section} scope={result.scope} door={sparkDataDoor ? { role: result.role, seed: `${result.role.toLowerCase()}|${JSON.stringify(result.scope)}`, median: stats.median, ads: jobAdsReady(jobAds) } : undefined} />
-        </div>
-        <div className="mt-3">
-          {jobAds.included.length > 0 && (
-            <div className="mb-1 text-[11.5px] text-muted">
-              <AdLegend />
-            </div>
-          )}
-          <MarketChart stats={stats} ads={jobAds.included} />
-        </div>
-        <div className="mt-3">
-          <JobAds data={jobAds} marketMedian={resultByAds ? undefined : stats.median} />
-        </div>
-        {error && <p className="mt-2 text-[12.5px] font-semibold text-red-600">{tr(error)}</p>}
-      </Modal>
-    );
 
   return (
     <Modal

@@ -59,8 +59,8 @@ export function useLetterVariables() {
     );
     return [...CORE_LETTER_VARIABLES, ...sources.flatMap((s) => s.variables), ...wf];
   }, [sources, wfDefs]);
-  const valuesFor = (user: User): Record<string, LetterValue> => {
-    const ctx = { user, users, data, orgName: config.org.name };
+  const valuesFor = (user: User, refs?: Record<string, string>): Record<string, LetterValue> => {
+    const ctx = { user, users, data, orgName: config.org.name, refs };
     return Object.assign(coreLetterValues(ctx), ...sources.map((s) => s.values(ctx)));
   };
   return { variables, valuesFor };

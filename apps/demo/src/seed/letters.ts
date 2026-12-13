@@ -187,10 +187,3 @@ Cordiali saluti
 **Direzione Risorse Umane**`,
   },
 ];
-
-/** Labels used by the demo workflows before letter templates existed. */
-export const LEGACY_LETTER_IDS: Record<string, string> = {
-  "Lettera di assegnazione obiettivi": "lt-assegnazione",
-  "Lettera di consuntivazione MBO": "lt-consuntivo",
-  "Lettera di comunicazione premio": "lt-premio",
-};
