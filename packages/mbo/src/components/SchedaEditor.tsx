@@ -7,11 +7,11 @@ import {
   ArrowLeft,
   CalendarDays,
   ChevronDown,
-  Copy,
   Hash,
   ListChecks,
   Percent,
   Plus,
+  RotateCcw,
   Sparkles,
   Star,
   ToggleRight,
@@ -37,7 +37,10 @@ import {
   itemDef,
   formatValue,
   fromDay,
+  hasOwnLevels,
   levelsText,
+  linkCopy,
+  withoutOwnLevels,
   mixedScale,
   needsBase,
   relativePatch,
@@ -114,7 +117,8 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
   const [assigneeIds, setAssigneeIds] = useState<string[]>(scheda?.assigneeIds ?? initial?.assigneeIds ?? []);
   const [cycle, setCycle] = useState(scheda?.cycle ?? initial?.cycle ?? "2026");
   const [status, setStatus] = useState<SchedaStatus>(scheda?.status ?? "bozza");
-  const [items, setItems] = useState<SchedaItem[]>(scheda?.items ?? []);
+  // old personalized copies open as links to their objective with the scheda's own levels
+  const [items, setItems] = useState<SchedaItem[]>(() => (scheda?.items ?? []).map((it) => (it.custom?.originId && linkCopy(objectives, it)) || it));
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [thresholdOn, setThresholdOn] = useState(!!scheda?.threshold);
   const [thresholdId, setThresholdId] = useState(scheda?.threshold?.objectiveId ?? "");
@@ -174,44 +178,25 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
     ]);
     setExpanded(id);
   };
-  /** Personalized catalog objective: its levels become the objective's standard ones, and the item goes back to the catalog objective. */
+  /** The scheda's own levels become the objective's defaults (schede without levels of their own follow them). */
   const setAsDefault = (it: SchedaItem) => {
-    const c = it.custom;
-    const origin = c?.originId ? catalogById(objectives, c.originId) : undefined;
-    if (!c || !origin) return;
-    const e = customError({ ...c, name: c.name || origin.name });
+    const origin = catalogById(objectives, it.objectiveId);
+    const def = itemDef(objectives, it);
+    if (!origin || !def) return;
+    const e = customError({ ...def, name: def.name || "-" });
     if (e) {
       setSubmitted(true);
       notify(tr(e));
       return;
     }
-    updateObjective(origin.id, { calc: c.calc, levels: c.levels, relative: c.relative, activities: c.activities, activityLevels: c.activityLevels });
-    setItems((p) =>
-      p.map((x) => {
-        if (x.id !== it.id) return x;
-        const rest = { ...x, objectiveId: origin.id };
-        delete rest.custom;
-        delete rest.levels;
-        return rest;
-      }),
-    );
-    notify(tr("Livelli impostati come default di {0}", [origin.name]));
-  };
-  const personalize = (it: SchedaItem) => {
-    const def = itemDef(objectives, it);
-    if (!def) return;
-    updateItem(it.id, {
-      objectiveId: undefined,
-      levels: undefined,
-      custom: {
-        ...def,
-        id: uid("cu"),
-        originId: it.objectiveId,
-        base: undefined,
-        levels: def.relative ? resolveRelative(def.relative, 100) : def.levels.map((l) => ({ ...l })),
-      },
+    const rel = it.relative ?? origin.relative;
+    updateObjective(origin.id, {
+      calc: def.calc,
+      ...(rel && typeOf(origin) === "quantitativo" ? relativePatch(rel) : { levels: def.levels }),
+      activities: def.activities,
     });
-    setExpanded(it.id);
+    setItems((p) => p.map((x) => (x.id === it.id ? withoutOwnLevels(x) : x)));
+    notify(tr("Livelli impostati come default di {0}", [origin.name]));
   };
 
   // validation
@@ -223,7 +208,8 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
   if (thresholdOn && !thresholdId) errors.threshold = "Seleziona l'obiettivo soglia";
   items.forEach((it) => {
     const def = itemDef(objectives, it);
-    const e = (it.custom ? customError(it.custom) : null) ?? baseError(def, def?.base);
+    const e =
+      (it.custom ? customError(it.custom) : def && hasOwnLevels(it) ? customError({ ...def, name: def.name || "-" }) : null) ?? baseError(def, def?.base);
     if (e) errors[it.id] = e;
   });
   const err = (k: string) => (submitted ? errors[k] : undefined);
@@ -472,35 +458,16 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                         <ItemBase def={def} item={it} onLocal={(base) => updateItem(it.id, { base })} />
                       )}
                       {it.custom ? (
-                        <CustomObjectiveEditor
-                          def={it.custom}
-                          onChange={(p) => updateCustom(it.id, p)}
-                          error={e}
-                          levelsExtra={
-                            it.custom.originId && catalogById(objectives, it.custom.originId) && allowed("mbo.catalog.manage") ? (
-                              <button
-                                type="button"
-                                onClick={() => setAsDefault(it)}
-                                className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand hover:underline"
-                              >
-                                <Star className="h-3.5 w-3.5" /> {tr("Imposta come default dell'obiettivo")}
-                              </button>
-                            ) : undefined
-                          }
-                        />
+                        <CustomObjectiveEditor def={it.custom} onChange={(p) => updateCustom(it.id, p)} error={e} />
                       ) : (
-                        <div className="grid gap-4 sm:grid-cols-[1fr_220px]">
-                          <div>
-                            <LevelsReadOnly def={def} />
-                            <button
-                              type="button"
-                              onClick={() => personalize(it)}
-                              className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand hover:underline"
-                            >
-                              <Copy className="h-3.5 w-3.5" />{" "}{tr("Personalizza per questa scheda")}</button>
-                          </div>
-                          <PayoutCurve def={def} />
-                        </div>
+                        <ItemLevelsEditor
+                          def={def}
+                          item={it}
+                          error={e}
+                          onChange={(p) => updateItem(it.id, p)}
+                          onReset={() => setItems((p) => p.map((x) => (x.id === it.id ? withoutOwnLevels(x) : x)))}
+                          onSetDefault={allowed("mbo.catalog.manage") ? () => setAsDefault(it) : undefined}
+                        />
                       )}
                     </div>
                   )}
@@ -1054,25 +1021,125 @@ export function CustomObjectiveEditor({
               }
             />
           )}
-          {type !== "onoff" && (
-            <Block label={tr("Modalità di calcolo")}>
-              <div className="inline-flex rounded-lg bg-canvas p-1">
-                {(["lineare", "scaglioni"] as CalcMode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => onChange({ calc: m })}
-                    className={`rounded-md px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                      def.calc === m ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
-                    }`}
-                  >
-                    {m === "lineare" ? tr("Lineare") : tr("A scaglioni")}
-                  </button>
-                ))}
-              </div>
-            </Block>
-          )}
+          {type !== "onoff" && <CalcModeBlock value={def.calc} onChange={(calc) => onChange({ calc })} />}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function CalcModeBlock({ value, onChange }: { value: CalcMode; onChange: (m: CalcMode) => void }) {
+  return (
+    <Block label={tr("Modalità di calcolo")}>
+      <div className="inline-flex rounded-lg bg-canvas p-1">
+        {(["lineare", "scaglioni"] as CalcMode[]).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => onChange(m)}
+            className={`rounded-md px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+              value === m ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+            }`}
+          >
+            {m === "lineare" ? tr("Lineare") : tr("A scaglioni")}
+          </button>
+        ))}
+      </div>
+    </Block>
+  );
+}
+
+/**
+ * Target / payout levels of a catalog objective in this scheda: they belong to the scheda ↔ objective link,
+ * the objective gives the defaults. Editing them stores them on the item; "Ripristina" goes back to the defaults.
+ */
+function ItemLevelsEditor({
+  def,
+  item,
+  error,
+  onChange,
+  onReset,
+  onSetDefault,
+}: {
+  /** `itemDef` of the item (its own levels applied). */
+  def: ObjectiveDef;
+  item: SchedaItem;
+  error?: string;
+  onChange: (p: Partial<SchedaItem>) => void;
+  onReset: () => void;
+  /** With the catalog permission: the scheda's levels become the objective's defaults. */
+  onSetDefault?: () => void;
+}) {
+  const options = useMboOptions();
+  const type = typeOf(def);
+  const perActivity = type === "progetto" && !!def.activityLevels;
+  const relative = type === "quantitativo" && (!!options.relativeLevels || !!def.relative);
+  const scale = def.relative ?? toRelative(def.levels);
+  const presets = !perActivity && (type === "quantitativo" || type === "qualitativo_pct" || type === "progetto");
+  const own = hasOwnLevels(item);
+  const link = "inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand hover:underline";
+  return (
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="min-w-0 space-y-3">
+        <p className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted">
+          {own ? tr("Livelli di questa scheda") : tr("Livelli standard dell'obiettivo")}
+          {own && <span className="rounded-full bg-violet-50 px-2 py-[1px] text-[10.5px] normal-case tracking-normal text-violet-700">{tr("Personalizzati")}</span>}
+        </p>
+        {perActivity ? (
+          <div className="space-y-2">
+            {(def.activities ?? []).map((a) => {
+              const ad = activityDef(def, a);
+              return (
+                <div key={a.id} className="rounded-lg border border-line p-2">
+                  <p className="mb-1.5 text-[12.5px] font-semibold">
+                    {a.title}{" "}
+                    <span className="font-normal text-muted">· {tr("peso {0}%", [Math.round(activityWeight(def, a) * 10) / 10])}</span>
+                  </p>
+                  <LevelsEditor
+                    unit={ad.unit}
+                    type={ad.type}
+                    levels={ad.levels}
+                    onChange={(levels) => onChange({ activityLevels: { ...item.activityLevels, [a.id]: levels } })}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : relative ? (
+          <RelativeLevelsEditor value={scale} unit={def.unit} onChange={(r) => onChange({ relative: r })} />
+        ) : (
+          <LevelsEditor unit={def.unit} type={type} levels={def.levels} onChange={(levels) => onChange({ levels })} />
+        )}
+        {own && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button type="button" onClick={onReset} className={link}>
+              <RotateCcw className="h-3.5 w-3.5" /> {tr("Ripristina i livelli standard")}
+            </button>
+            {onSetDefault && (
+              <button type="button" onClick={onSetDefault} className={link}>
+                <Star className="h-3.5 w-3.5" /> {tr("Imposta come default dell'obiettivo")}
+              </button>
+            )}
+          </div>
+        )}
+        {error && (
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold text-red-600">
+            <TriangleAlert className="h-3.5 w-3.5" /> {tr(error)}
+          </p>
+        )}
+      </div>
+      <div className="space-y-3.5">
+        {!perActivity && <PayoutCurve def={def} />}
+        {presets && (
+          <PresetPicker
+            hint=""
+            withBase={relative}
+            onApply={(pr) =>
+              onChange(relative ? { calc: pr.calc, relative: pr.relative ?? toRelative(pr.levels) } : { calc: pr.calc, levels: pr.levels.map((l) => ({ ...l })) })
+            }
+          />
+        )}
+        {type !== "onoff" && <CalcModeBlock value={def.calc} onChange={(calc) => onChange({ calc })} />}
       </div>
     </div>
   );

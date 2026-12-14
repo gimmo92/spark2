@@ -640,4 +640,8 @@ export const EN: Record<string, string> = {
   "Quota del peso": "Share of weight",
   "Esito": "Outcome",
   "Dashboard MBO": "MBO dashboard",
+  // Scheda levels (link scheda-objective)
+  "Livelli standard dell'obiettivo": "Objective's standard levels",
+  "Personalizzati": "Customized",
+  "Ripristina i livelli standard": "Restore the standard levels",
 };

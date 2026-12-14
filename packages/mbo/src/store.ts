@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAccess, useCollection, useCore, useSettings, useSparkConfig, type LetterTemplate } from "@spark/core";
 import { SCHEDA_EDIT } from "./module";
-import type { GlobalGate, MboOptions, ObjectiveDef, Preset, Scheda, SchedaItem } from "./lib/mbo";
+import { linkCopy, type GlobalGate, type MboOptions, type ObjectiveDef, type Preset, type Scheda, type SchedaItem } from "./lib/mbo";
 
 /** Switches the client app turned on for the MBO module (`createMboModule(options)`). */
 export function useMboOptions(): MboOptions {
@@ -70,9 +70,9 @@ export function useMbo() {
   /**
    * Objectives created inside a scheda are catalog objectives like any other: each new one-off definition
    * (`item.custom`) becomes a catalog objective and the item points to it. Returns the new items.
-   * Not a new objective: a catalog objective personalized for one scheda (`custom.originId`) stays a copy inside
-   * the scheda, and so does a new one named like an existing catalog objective of the same cycle (it becomes
-   * that objective's personalized copy) — so the catalog has one objective per name.
+   * Not a new objective (one objective per name): an old personalized copy (`custom.originId`) and a new one
+   * named like an existing catalog objective of the same cycle become links to that objective, with their
+   * levels as the scheda's own (`linkCopy`); only if they can't (another type) they stay copies.
    */
   const catalogItems = useCallback(
     (items: SchedaItem[], cycle: string): SchedaItem[] => {
@@ -82,9 +82,9 @@ export function useMbo() {
       const byName = new Map(objectives.filter((o) => !o.archived).map((o) => [key(o), o.id]));
       const next = items.map((it) => {
         if (!it.custom) return it;
-        if (it.custom.originId) return it;
+        if (it.custom.originId) return linkCopy(objectives, it) ?? it;
         const same = byName.get(key(it.custom));
-        if (same) return { ...it, custom: { ...it.custom, originId: same } };
+        if (same) return linkCopy(objectives, it, same) ?? { ...it, custom: { ...it.custom, originId: same } };
         const def = { ...it.custom };
         delete def.originId;
         // id derived from the one-off definition: running twice (e.g. React dev double effects) can't duplicate it
@@ -173,6 +173,11 @@ export function useCatalogCustomObjectives() {
   useEffect(() => {
     if (!hydrated || done.current || !allowed("mbo.catalog.manage")) return;
     done.current = true;
-    for (const s of schede) if (s.items.some((it) => it.custom && !it.custom.originId) && canEditScheda(s)) updateScheda(s.id, { items: catalogItems(s.items, s.cycle) });
+    for (const s of schede) {
+      if (!s.items.some((it) => it.custom) || !canEditScheda(s)) continue;
+      const items = catalogItems(s.items, s.cycle);
+      // copies that can't become links come back unchanged: nothing to save
+      if (items.some((it, i) => it !== s.items[i])) updateScheda(s.id, { items });
+    }
   }, [hydrated, schede, allowed, catalogItems, updateScheda, canEditScheda]);
 }

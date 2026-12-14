@@ -349,7 +349,10 @@ export interface ObjectiveDef {
   relative?: RelativeScale;
   /** Last year's actual of the objective (catalog): used by every scheda that doesn't enter its own (`SchedaItem.base`). */
   lastYear?: number;
-  /** One-off copy of a catalog objective ("Personalizza per questa scheda"): the objective it came from. */
+  /**
+   * Legacy: copy of a catalog objective made for one scheda (the old "Personalizza per questa scheda"), the
+   * objective it came from. No longer created: `linkCopy` turns them back into links with the scheda's own levels.
+   */
   originId?: string;
   /** Set by `itemDef`: the last-year actual in use (the scheda's own, or the objective's `lastYear`). */
   base?: number;
@@ -376,12 +379,65 @@ export interface SchedaItem {
   values?: Record<string, number>;
   objectiveId?: string;
   custom?: ObjectiveDef;
-  /** Per-scheda target/payout levels overriding the catalog objective's defaults. */
+  /**
+   * Target / payout levels belong to the scheda ↔ objective link: the catalog objective only gives the defaults.
+   * Per-scheda levels overriding the catalog objective's defaults.
+   */
   levels?: Level[];
   /** Objectives with relative levels: last year's actual, the levels are computed from it. */
   base?: number;
   /** Per-scheda % levels overriding the catalog objective's scale (objectives with `relative`). */
   relative?: RelativeScale;
+  /** Per-scheda calc mode overriding the objective's. */
+  calc?: CalcMode;
+  /** "progetto" with levels per activity: per-scheda levels of each activity, by activity id. */
+  activityLevels?: Record<string, Level[]>;
+}
+
+/** The scheda gives this catalog objective levels of its own (not the objective's defaults). */
+export const hasOwnLevels = (it: SchedaItem) => !it.custom && !!(it.levels || it.relative || it.calc || it.activityLevels);
+
+/** The item without levels of its own: it follows the objective's defaults again. */
+export function withoutOwnLevels(it: SchedaItem): SchedaItem {
+  const rest = { ...it };
+  delete rest.levels;
+  delete rest.relative;
+  delete rest.calc;
+  delete rest.activityLevels;
+  return rest;
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * Old "personalized copy" of a catalog objective (`custom` with `originId`, or a one-off named like it) back to
+ * a link to the objective, with the copy's levels kept as the scheda's own. Undefined when the copy can't be one
+ * (another type, or a project with other activities).
+ */
+export function linkCopy(catalog: Catalog, it: SchedaItem, originId = it.custom?.originId): SchedaItem | undefined {
+  const c = it.custom;
+  const o = catalogById(catalog, originId);
+  if (!c || !o || typeOf(c) !== typeOf(o)) return undefined;
+  const type = typeOf(o);
+  const out: SchedaItem = { ...withoutOwnLevels(it), objectiveId: o.id };
+  delete out.custom;
+  if (type === "progetto") {
+    const shape = (d: ObjectiveDef) => (d.activities ?? []).map((a) => ({ ...a, levels: undefined }));
+    if (!!c.activityLevels !== !!o.activityLevels || !!c.weightedActivities !== !!o.weightedActivities || !sameJson(shape(c), shape(o))) return undefined;
+    if (o.activityLevels) {
+      const own: Record<string, Level[]> = {};
+      for (const a of c.activities ?? []) {
+        const def = o.activities?.find((x) => x.id === a.id);
+        if (a.levels && !sameJson(a.levels, def?.levels)) own[a.id] = a.levels;
+      }
+      if (Object.keys(own).length) out.activityLevels = own;
+    }
+  }
+  if (c.calc !== o.calc) out.calc = c.calc;
+  if (type === "quantitativo" && c.relative) {
+    if (!sameJson(c.relative, o.relative)) out.relative = c.relative;
+  } else if (!(type === "progetto" && o.activityLevels) && !sameJson(c.levels, o.levels)) out.levels = c.levels.map((l) => ({ ...l }));
+  return out;
 }
 
 export interface Scheda {
@@ -424,8 +480,15 @@ export const catalogById = (catalog: Catalog, id?: string) => catalog.find((o) =
 /** The catalog objective behind a scheda item (also a personalized copy's origin); none for one-off objectives. */
 export const sharedObjective = (catalog: Catalog, it: SchedaItem) => catalogById(catalog, it.custom ? it.custom.originId : it.objectiveId);
 export const itemDef = (catalog: Catalog, it: SchedaItem): ObjectiveDef | undefined => {
-  const def = it.custom ?? catalogById(catalog, it.objectiveId);
-  if (!def) return undefined;
+  const found = it.custom ?? catalogById(catalog, it.objectiveId);
+  if (!found) return undefined;
+  // the scheda's own calc mode and levels per activity (catalog objectives)
+  const own = !it.custom ? it.activityLevels : undefined;
+  const def: ObjectiveDef = {
+    ...found,
+    calc: (!it.custom && it.calc) || found.calc,
+    activities: own && found.activityLevels ? found.activities?.map((a) => (own[a.id] ? { ...a, levels: own[a.id] } : a)) : found.activities,
+  };
   // last year's actual: one value per catalog objective, shared by every scheda that uses it (also its
   // personalized copies); a scheda's own `base` only for one-off objectives, or saved before, when the objective has none
   const pick = (n?: number) => (n != null && n > 0 ? n : undefined);
