@@ -644,4 +644,5 @@ export const EN: Record<string, string> = {
   "Livelli standard dell'obiettivo": "Objective's standard levels",
   "Personalizzati": "Customized",
   "Ripristina i livelli standard": "Restore the standard levels",
+  "Solo in questa scheda": "Only in this sheet",
 };

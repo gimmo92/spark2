@@ -147,13 +147,23 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
       hint: `${o.calc === "lineare" ? tr("Lineare") : tr("A scaglioni")} · ${levelsSummary(o)}`,
     }));
 
-  const catalogIds = items.filter((i) => i.objectiveId && !i.custom).map((i) => i.objectiveId!);
+  // objectives only of this scheda (not in the catalog) are chips of the select too, so it lists every row
+  const customKey = (i: SchedaItem) => `custom:${i.id}`;
+  const itemOptions = [
+    ...catalogOptions,
+    ...items
+      .filter((i) => i.custom)
+      .map((i) => ({ value: customKey(i), label: i.custom!.name || tr("Obiettivo senza nome"), hint: tr("Solo in questa scheda") })),
+  ];
+  const selectedIds = items.map((i) => (i.custom ? customKey(i) : i.objectiveId!)).filter(Boolean);
   const totalWeight = items.reduce((a, i) => a + (Number(i.weight) || 0), 0);
 
   const setCatalog = (ids: string[]) => {
     setItems((prev) => {
-      const kept = prev.filter((i) => i.custom || ids.includes(i.objectiveId!));
-      const added = ids.filter((id) => !prev.some((i) => !i.custom && i.objectiveId === id)).map((id) => ({ id: uid("it"), objectiveId: id, weight: 0 }));
+      const kept = prev.filter((i) => ids.includes(i.custom ? customKey(i) : i.objectiveId!));
+      const added = ids
+        .filter((id) => !id.startsWith("custom:") && !prev.some((i) => !i.custom && i.objectiveId === id))
+        .map((id) => ({ id: uid("it"), objectiveId: id, weight: 0 }));
       return [...kept, ...added];
     });
   };
@@ -372,8 +382,8 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
         <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <Block label={tr("Seleziona obiettivi")}>
             <MultiSelect
-              options={catalogOptions}
-              value={catalogIds}
+              options={itemOptions}
+              value={selectedIds}
               onChange={setCatalog}
               placeholder={tr("Scegli uno o più obiettivi")}
               searchPlaceholder={tr("Cerca obiettivo…")}
@@ -416,6 +426,9 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                         <span className="flex items-center gap-2">
                           <span className="truncate text-[13px] font-semibold">{def.name || tr("Obiettivo senza nome")}</span>
                           <span className="shrink-0 text-[11px] text-muted">{def.calc === "lineare" ? tr("Lineare") : tr("A scaglioni")}</span>
+                          {it.custom && (
+                            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-[1px] text-[10.5px] font-semibold text-amber-700">{tr("Solo in questa scheda")}</span>
+                          )}
                         </span>
                         {/* levels are shown when the row is open; collapsed, only what still needs doing */}
                         {baseError(def, def.base) === BASE_MISSING && (
