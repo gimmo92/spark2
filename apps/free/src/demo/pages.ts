@@ -1,6 +1,6 @@
 import { COMPANY_PAGES } from "@spark/core";
 
-/** Menu entries with a demo. Not built yet, so without one: Piani di carriera. */
+/** Menu entries with a demo. */
 export const DEMO_PAGES = [
   "/dashboard",
   "/azienda/utenti",
@@ -14,6 +14,7 @@ export const DEMO_PAGES = [
   "/competenze",
   "/competenze/genera",
   "/competenze/successione",
+  "/competenze/piani-carriera",
   "/valutazioni",
   "/valutazioni/compila",
   "/valutazioni/report",

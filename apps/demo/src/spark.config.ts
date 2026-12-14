@@ -64,7 +64,7 @@ export default defineConfig({
         { label: "Libreria competenze", href: "/competenze" },
         { label: "Genera con AI", href: "/competenze/genera", permission: "skills.manage" },
         { label: "Piani di successione", href: "/competenze/successione", permission: "skills.succession" },
-        { label: "Piani di carriera", href: "/competenze/piani-carriera", locked: true },
+        { label: "Piani di carriera", href: "/competenze/piani-carriera", permission: "skills.careers.view" },
       ],
     },
     {

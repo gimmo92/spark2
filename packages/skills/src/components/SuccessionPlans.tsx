@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Flag, Search, Trash2, UserPlus, Users } from "lucide-react";
 import { FilterMenu, Switch, Tooltip, fullName, inputCls, tr, useAccess, useCollection, useSparkConfig, type User } from "@spark/core";
 import { today } from "../lib/skills";
@@ -18,11 +18,11 @@ import {
   type Coverage,
   type MatchResult,
   type Readiness,
-  type ReportLite,
   type SkillAssessment,
   type SuccessionPlan,
 } from "../lib/succession";
 import { useSkills } from "../store";
+import { useAppraisalReports } from "./useAppraisalReports";
 
 const READY_STYLE: Record<Readiness, string> = {
   ora: "bg-emerald-50 text-emerald-700",
@@ -35,30 +35,6 @@ const COVERAGE: Record<Coverage, { label: string; cls: string }> = {
   scoperto: { label: "Scoperto", cls: "bg-red-50 text-red-700" },
 };
 const PAGE = 20;
-
-/** Results of the appraisals (Valutazioni module on), read from /api/appraisal/report; [] when off or not allowed. */
-function useAppraisalReports(on: boolean) {
-  const [reports, setReports] = useState<ReportLite[] | null>(on ? null : []);
-  useEffect(() => {
-    if (!on) return;
-    let live = true;
-    (async () => {
-      const list = (await fetch("/api/appraisal/report", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null)) as { appraisals: { id: string }[] } | null;
-      const out: ReportLite[] = [];
-      for (const a of list?.appraisals ?? []) {
-        const r = await fetch(`/api/appraisal/report?id=${encodeURIComponent(a.id)}`, { cache: "no-store" }).catch(() => null);
-        if (r?.ok) out.push((await r.json()) as ReportLite);
-      }
-      if (live) setReports(out);
-    })();
-    return () => {
-      live = false;
-    };
-  }, [on]);
-  return reports;
-}
 
 /**
  * Competenze → Piani di successione: pick a role, see its skill profile, the people who match it best

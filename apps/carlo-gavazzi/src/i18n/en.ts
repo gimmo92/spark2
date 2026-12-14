@@ -24,7 +24,7 @@ export const EN: Record<string, string> = {
   "Piani di formazione": "Training plans",
   "Libreria competenze": "Skills library",
   "Genera con AI": "Generate with AI",
-  "Piani di carriera": "Career paths",
+  "Piani di carriera": "Career plans",
   "Lista Valutazioni": "Review list",
   "Sezioni aggiuntive": "Additional sections",
   "Report Individuale": "Individual report",
