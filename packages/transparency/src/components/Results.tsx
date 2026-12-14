@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ChevronDown, FileDown, Search } from "lucide-react";
-import { Field, GhostButton, Modal, PrimaryButton, inputCls, localeTag, tr, useOrg } from "@spark/core";
+import { ExportButton, Field, GhostButton, Modal, PrimaryButton, inputCls, localeTag, tr, useOrg, type ExcelSheet } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import { GapGroupAnalyzer, type ComparisonRow } from "../lib/analysis/GapGroupAnalyzer";
 import { downloadGapReportPdf } from "../lib/analysis/GapReportPdf";
@@ -96,6 +96,139 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
   ];
   const metricDef = METRICS.find((m) => m.id === metric)!;
 
+  // Excel: the indicators and every table of the page, with the filters chosen (metric, voices, company)
+  const exportSheets = (): ExcelSheet[] => {
+    const voices = rga
+      ? RGA_COMPONENTS.filter((c) => rga[c.id] && (metric !== SALARY_METRICS.variabile || c.id !== "ral"))
+          .map((c) => tr(RGA_LABELS[c.id]))
+          .join(", ")
+      : "";
+    const filters: ExcelSheet = {
+      name: tr("Filtri"),
+      columns: [{ header: tr("Filtro"), width: 22 }, { header: tr("Valore"), width: 60 }],
+      rows: [
+        [tr("Dati"), name],
+        [tr("Metrica"), tr(metricDef.label)],
+        ...(voices ? [[tr("Voci incluse"), voices]] : []),
+        [tr("Società"), company || tr("Tutte le società")],
+        [tr("Esclusi con giustificazione"), Object.keys(excluded).length],
+      ],
+    };
+    const indicators: ExcelSheet = {
+      name: tr("Dashboard UE"),
+      columns: [{ header: tr("Indicatore"), width: 36 }, { header: tr("Valore"), kind: "percent" }, { header: tr("Numero"), kind: "number" }],
+      rows: [
+        [tr("Gap medio"), dash.gapMean],
+        [tr("Gap mediano"), dash.gapMedian],
+        [tr("Gap orario medio"), dash.gapHourlyMean],
+        [tr("Gap orario mediano"), dash.gapHourlyMedian],
+        [tr("Gap variabile medio"), dash.gapVarMean],
+        [tr("Gap variabile mediano"), dash.gapVarMedian],
+        [tr("Uomini con componenti variabili"), dash.pctMenWithVar],
+        [tr("Donne con componenti variabili"), dash.pctWomenWithVar],
+        [tr("Dipendenti analizzati"), null, dash.nTotaleAnalizzati],
+        [tr("Uomini"), null, dash.nMaschi],
+        [tr("Donne"), null, dash.nFemmine],
+      ],
+    };
+    const quartiles: ExcelSheet = {
+      name: tr("Quartili retributivi"),
+      columns: [
+        { header: tr("Quartile") },
+        { header: tr("Uomini"), kind: "number" },
+        { header: tr("Donne"), kind: "number" },
+        { header: tr("Media uomini"), kind: "money" },
+        { header: tr("Media donne"), kind: "money" },
+        { header: tr("Gap"), kind: "percent" },
+      ],
+      rows: dash.quartiles.map((q) => [`Q${q.quartile}`, q.maschile, q.femminile, q.avgMaschile, q.avgFemminile, q.gapPct]),
+    };
+    const aboveThreshold: ExcelSheet = {
+      name: tr("Gruppi oltre la soglia del 5%"),
+      columns: [{ header: tr("Gruppo"), width: 40 }, { header: tr("Gap medio"), kind: "percent" }, { header: tr("Persone"), kind: "number" }],
+      rows: critical.map((c) => [c.label, c.gap, c.n]),
+    };
+    const gapColumns = [
+      { header: tr("Uomini"), kind: "number" as const },
+      { header: tr("Donne"), kind: "number" as const },
+      { header: tr("Media uomini"), kind: "money" as const },
+      { header: tr("Media donne"), kind: "money" as const },
+      { header: tr("Gap medio"), kind: "percent" as const },
+      { header: tr("Gap mediano"), kind: "percent" as const },
+      { header: tr("Stato"), width: 18 },
+    ];
+    const gapCells = (r: ComparisonRow) => [r.nM, r.nF, r.avgM, r.avgF, r.gapMean, r.gapMedian, statusLabel(r)];
+    const group = (sheet: string, label: string, rows: ComparisonRow[]): ExcelSheet => ({
+      name: tr(sheet),
+      columns: [{ header: tr(label), width: 32 }, ...gapColumns],
+      rows: rows.map((r) => [r.groupLabel, ...gapCells(r)]),
+    });
+    const sheets: ExcelSheet[] = [
+      filters,
+      indicators,
+      quartiles,
+      aboveThreshold,
+      {
+        name: tr("Per livello CCNL"),
+        columns: [{ header: tr("CCNL"), width: 32 }, { header: tr("Livello"), width: 16 }, ...gapColumns],
+        rows: ccnl.flatMap((g) => g.levels.map((l) => [g.ccnlLabel || tr("CCNL non indicato"), l.groupLabel, ...gapCells(l)])),
+      },
+      group("Per qualifica", "Qualifica", qualifications),
+      group("Per ruolo", "Ruolo", roleRows),
+    ];
+    if (hasCdr) sheets.push(group("Per centro di costo", "Centro di costo", costCenters));
+    if (equal.bands.length)
+      sheets.push({
+        name: tr("Per fascia di job grading"),
+        columns: [
+          { header: tr("Fascia"), width: 14 },
+          { header: tr("Punti"), width: 12 },
+          { header: tr("Ruoli"), width: 48 },
+          ...gapColumns.filter((c) => c.header !== tr("Gap mediano")),
+        ],
+        rows: equal.bands.map(({ band, row, roles }) => [
+          tr(bandName(band)),
+          row.groupLabel,
+          roles.map((r) => `${r.role} (${r.n})`).join(", "),
+          row.nM,
+          row.nF,
+          row.avgM,
+          row.avgF,
+          row.gapMean,
+          statusLabel(row),
+        ]),
+      });
+    // the Dipendenti tab: everyone of the company chosen, justified people included and marked
+    const listed = company ? all.filter((e) => e.company === company) : all;
+    const dev = levelDeviation(listed);
+    sheets.push({
+      name: tr("Dipendenti"),
+      columns: [
+        { header: tr("Dipendente"), width: 28 },
+        { header: tr("Matricola"), width: 14 },
+        { header: tr("Sesso"), width: 10 },
+        { header: tr("Livello"), width: 14 },
+        { header: tr("Ruolo"), width: 32 },
+        { header: tr("RAL FTE"), kind: "money" },
+        { header: tr("Vs media livello"), kind: "percent" },
+        { header: tr("Giustificazione"), width: 40 },
+      ],
+      rows: [...listed]
+        .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), localeTag()))
+        .map((e) => [
+          e.name || "",
+          e.employeeId ?? "",
+          e.gender === "F" ? tr("Donna") : e.gender === "M" ? tr("Uomo") : "",
+          LevelTaxonomy.displayLabel(e.level),
+          e.role || "",
+          personPay(e, SALARY_METRICS.base),
+          dev(e),
+          excluded[e.index] ?? "",
+        ]),
+    });
+    return sheets;
+  };
+
   return (
     <div className="space-y-3">
       <div className="card flex flex-wrap items-center gap-3 px-4 py-3">
@@ -131,6 +264,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
             ))}
           </select>
         )}
+        <ExportButton name={`${tr("Trasparenza salariale")} ${name}`} sheets={exportSheets} className="ml-auto" />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -501,6 +635,12 @@ function VoicesPicker({ variable, value, onChange }: { variable: boolean; value:
       )}
     </div>
   );
+}
+
+/** Status of a group as text (Excel): the sample, else the threshold band of the gap. */
+function statusLabel(row: ComparisonRow) {
+  if (row.insufficientSample) return tr("campione ridotto");
+  return row.status === "red" ? tr("Oltre il 5%") : row.status === "yellow" ? tr("Tra 4% e 5%") : tr("Sotto il 4%");
 }
 
 function StatusDot({ row }: { row: ComparisonRow }) {

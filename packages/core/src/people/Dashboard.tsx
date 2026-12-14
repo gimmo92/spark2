@@ -6,6 +6,8 @@ import { useAccess } from "../access/useAccess";
 import { useCore } from "../shell/SparkProvider";
 import { DashboardTabs } from "../shell/PageTabs";
 import { localeTag, tr } from "../i18n/i18n";
+import { ExportButton } from "../export/ExportButton";
+import type { ExcelSheet } from "../export/excel";
 
 export function Dashboard() {
   const { teamNames: TEAMS } = useOrg();
@@ -23,9 +25,17 @@ export function Dashboard() {
     { label: "Team", value: TEAMS.length },
   ];
 
+  /** Excel: the figures and every breakdown shown. */
+  const exportSheets = (): ExcelSheet[] => [
+    { name: tr("Riepilogo"), columns: [{ header: tr("Indicatore"), width: 28 }, { header: tr("Valore"), kind: "number" }], rows: stats.map((s) => [tr(s.label), s.value]) },
+    { name: tr("Utenti attivi per team"), columns: [{ header: tr("Team"), width: 28 }, { header: tr("Utenti attivi"), kind: "number" }], rows: byTeam.map(({ t, n }) => [t, n]) },
+    { name: tr("Utenti attivi per livello"), columns: [{ header: tr("Livello"), width: 24 }, { header: tr("Utenti attivi"), kind: "number" }], rows: levels.map((l) => [l.name, active.filter((u) => u.level === l.id).length]) },
+    { name: tr("Ultimi registrati"), columns: [{ header: tr("Nome"), width: 30 }, { header: tr("Registrato il"), kind: "date" }], rows: recent.map((u) => [`${u.firstName} ${u.lastName}`, u.createdAt]) },
+  ];
+
   return (
     <div className="space-y-4">
-      <DashboardTabs />
+      <DashboardTabs actions={<ExportButton name={tr("Dashboard")} sheets={exportSheets} />} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="card p-5">

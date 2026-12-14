@@ -11,13 +11,8 @@ import { eur, gap } from "./format";
 /** Categories with fewer people are not compared (too few to say anything). */
 const MIN_PEOPLE = 3;
 
-/**
- * Tab "Categorie" of Benchmarks: the company's average total annual pay per INPS qualifica (operai,
- * impiegati, quadri, dirigenti, apprendisti), full-time people only, against the INPS average of the
- * same qualifica in the company's area (official data, no AI, no credits). A category comparison,
- * not a role comparison.
- */
-export function BenchmarkCategories({ people, scope }: { people: Employee[]; scope: BenchmarkScope }) {
+/** Per INPS qualifica: full-time people, company mean total pay, INPS average, deviation; small categories apart. */
+export function categoryRows(people: Employee[], scope: BenchmarkScope) {
   const groups = new Map<string, number[]>();
   let partTime = 0;
   let unknown = 0;
@@ -39,8 +34,17 @@ export function BenchmarkCategories({ people, scope }: { people: Employee[]; sco
     const avg = pays.length ? SalaryMath.mean(pays) : null;
     return { q, n: pays.length, avg, ref, diff: avg && ref ? ((avg - ref.value) / ref.value) * 100 : null };
   }).filter((r) => r.n > 0);
-  const shown = rows.filter((r) => r.n >= MIN_PEOPLE);
-  const hidden = rows.filter((r) => r.n < MIN_PEOPLE);
+  return { shown: rows.filter((r) => r.n >= MIN_PEOPLE), hidden: rows.filter((r) => r.n < MIN_PEOPLE), partTime, unknown };
+}
+
+/**
+ * Tab "Categorie" of Benchmarks: the company's average total annual pay per INPS qualifica (operai,
+ * impiegati, quadri, dirigenti, apprendisti), full-time people only, against the INPS average of the
+ * same qualifica in the company's area (official data, no AI, no credits). A category comparison,
+ * not a role comparison.
+ */
+export function BenchmarkCategories({ people, scope }: { people: Employee[]; scope: BenchmarkScope }) {
+  const { shown, hidden, partTime, unknown } = categoryRows(people, scope);
   const where = shown.find((r) => r.ref)?.ref?.where;
 
   if (!shown.length)

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Tab } from "../config";
@@ -7,12 +8,19 @@ import { useSparkConfig } from "./SparkProvider";
 import { useNavAccess } from "../access/navAccess";
 import { tr } from "../i18n/i18n";
 
-/** Page title + tab bar. Used by the dashboard and settings pages (tabs come from the app config). */
-export function PageTabs({ title, tabs, label }: { title: string; tabs: Tab[]; label: string }) {
+/** Page title + tab bar. Used by the dashboard and settings pages (tabs come from the app config). `actions` sit right of the title (e.g. Esporta Excel). */
+export function PageTabs({ title, tabs, label, actions }: { title: string; tabs: Tab[]; label: string; actions?: ReactNode }) {
   const pathname = usePathname();
   return (
     <div className="space-y-4">
-      <h1 className="text-[18px] font-bold">{title}</h1>
+      {actions ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="mr-auto text-[18px] font-bold">{title}</h1>
+          {actions}
+        </div>
+      ) : (
+        <h1 className="text-[18px] font-bold">{title}</h1>
+      )}
       <nav className="flex gap-1 border-b border-[#e3e7ee]" aria-label={label}>
         {tabs.map((t) => {
           const active = t.exact ? pathname === t.href : pathname.startsWith(t.href);
@@ -34,9 +42,9 @@ export function PageTabs({ title, tabs, label }: { title: string; tabs: Tab[]; l
   );
 }
 
-export function DashboardTabs() {
+export function DashboardTabs({ actions }: { actions?: ReactNode } = {}) {
   const { visibleTabs } = useNavAccess();
-  return <PageTabs title={tr("Dashboard")} tabs={visibleTabs(useSparkConfig().dashboardTabs)} label={tr("Sezioni dashboard")} />;
+  return <PageTabs title={tr("Dashboard")} tabs={visibleTabs(useSparkConfig().dashboardTabs)} label={tr("Sezioni dashboard")} actions={actions} />;
 }
 
 export function SettingsTabs() {

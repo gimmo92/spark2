@@ -11,6 +11,8 @@ export * from "./access/AccessSettings";
 export * from "./access/rules";
 export * from "./access/navAccess";
 export * from "./people/data";
+export * from "./export/excel";
+export * from "./export/ExportButton";
 export * from "./letters/data";
 export * from "./letters/pdf";
 export * from "./letters/LettersPage";

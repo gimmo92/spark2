@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Bookmark, Loader2, Pencil, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUp, Bookmark, FileSpreadsheet, Loader2, Pencil, Sparkles, Trash2, X } from "lucide-react";
 import { useCore, useOrg, useSparkConfig } from "../shell/SparkProvider";
 import { useCollection, useData } from "../data/DataProvider";
 import { fullName } from "../people/data";
@@ -10,6 +10,7 @@ import { DashboardTabs } from "../shell/PageTabs";
 import { Field, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
 import { checkQuery, maskNames, runQuery, tableShape, unmask, unmaskQuery, type AskFilter, type AskQuery, type AskResult, type AskSource, type AskTable, type AskType, type AskValue, type AskView } from "./model";
 import { askSources, askTables } from "./sources";
+import { downloadExcel, type ExcelCell, type ExcelKind, type ExcelSheet } from "../export/excel";
 
 interface Turn {
   /** Also the id of the view, when saved. */
@@ -62,6 +63,65 @@ function show(v: AskValue, type: AskType): string {
   // a month of a date grouping
   if (/^\d{4}-\d{2}$/.test(v)) return new Date(`${v}-01T00:00:00`).toLocaleDateString(localeTag(), { month: "short", year: "numeric" });
   return v;
+}
+
+const KIND: Partial<Record<AskType, ExcelKind>> = { numero: "decimal", importo: "money", percentuale: "percent", data: "date" };
+
+/** Value of a result cell in Excel: numbers and dates as such, months and yes / no as shown. */
+function excelCell(v: AskValue, type: AskType): ExcelCell {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "boolean") return v ? tr("Sì") : tr("No");
+  if (typeof v === "string" && /^\d{4}-\d{2}$/.test(v)) return show(v, type);
+  return v;
+}
+
+/** Excel of an answer: every row of the result (columns as shown), then the question and the filters used. */
+function answerSheets(title: string, question: string, query: AskQuery, table: AskTable, result: AskResult): ExcelSheet[] {
+  const kindOf = (t: AskType, v: AskValue[]) => (v.some((x) => typeof x === "string" && /^\d{4}-\d{2}$/.test(x)) ? "text" : (KIND[t] ?? "text"));
+  const kinds = result.columns.map((c, i) => kindOf(c.type, result.rows.map((r) => r[i])));
+  return [
+    {
+      name: tr("Risultato"),
+      columns: result.columns.map((c, i) => ({ header: tr(c.label), kind: kinds[i], width: kinds[i] === "text" ? 28 : undefined })),
+      rows: result.rows.map((r) => r.map((v, i) => excelCell(v, result.columns[i].type))),
+    },
+    {
+      name: tr("Domanda"),
+      columns: [{ header: tr("Voce"), width: 22 }, { header: tr("Valore"), width: 60 }],
+      rows: [
+        [tr("Domanda"), question],
+        [tr("Titolo"), title],
+        [tr("Dati"), tr(table.label)],
+        ...query.filtri.map((f) => [tr("Filtro"), filterText(f, table)]),
+        [tr("Record trovati"), result.matched],
+      ],
+    },
+  ];
+}
+
+/** Icon "Esporta Excel" of an answer or a saved view. */
+function ExportAnswer({ title, question, query, table, result }: { title: string; question: string; query: AskQuery; table: AskTable; result: AskResult }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Tooltip label="Esporta Excel">
+      <button
+        type="button"
+        disabled={busy}
+        aria-label={tr("Esporta Excel")}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await downloadExcel(title || tr("Chiedimi qualcosa"), answerSheets(title, question, query, table, result));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted hover:bg-canvas hover:text-ink disabled:opacity-50"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+      </button>
+    </Tooltip>
+  );
 }
 
 /** Ask my data (tab of the dashboard): questions in natural language on the records the user may read, and the views saved. */
@@ -199,6 +259,7 @@ export function AskMyDataPage() {
                   {t.message && <p className="mt-1 text-[13px]">{t.message}</p>}
                   {t.query && t.result && <h3 className="mt-0.5 text-[13.5px] font-semibold">{t.query.titolo}</h3>}
                 </div>
+                {t.query && t.result && <ExportAnswer title={t.query.titolo} question={t.question} query={t.query} table={t.table!} result={t.result} />}
                 {t.query && t.result && (
                   <IconButton label={saved(t.id) ? "Togli dalle viste salvate" : "Salva vista"} onClick={() => toggle(t)}>
                     <Bookmark className={`h-4 w-4 ${saved(t.id) ? "fill-brand text-brand" : ""}`} />
@@ -273,6 +334,7 @@ function SavedViews({ views, sources, setViews }: { views: AskView[]; sources: A
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {views.map((v) => {
           const table = tables && checkQuery(v.query, tables);
+          const result = table ? runQuery(v.query, table) : null;
           return (
             <article key={v.id} className="card min-w-0 p-4">
               <div className="mb-2 flex items-start gap-1">
@@ -280,6 +342,7 @@ function SavedViews({ views, sources, setViews }: { views: AskView[]; sources: A
                   <h3 className="text-[13.5px] font-semibold">{v.name}</h3>
                   <p className="truncate text-[12px] text-muted">{v.question}</p>
                 </div>
+                {table && result && <ExportAnswer title={v.name} question={v.question} query={v.query} table={table} result={result} />}
                 <IconButton label="Rinomina vista" onClick={() => setRename({ id: v.id, name: v.name })}>
                   <Pencil className="h-3.5 w-3.5" />
                 </IconButton>
@@ -289,9 +352,9 @@ function SavedViews({ views, sources, setViews }: { views: AskView[]; sources: A
               </div>
               {!tables ? (
                 <div className="h-8 w-1/2 animate-pulse rounded-lg bg-canvas" />
-              ) : table ? (
+              ) : table && result ? (
                 <>
-                  <Result result={runQuery(v.query, table)} max={VIEW_ROWS} />
+                  <Result result={result} max={VIEW_ROWS} />
                   <Chips query={v.query} table={table} />
                 </>
               ) : (

@@ -626,4 +626,18 @@ export const EN: Record<string, string> = {
   "Sola lettura durante l'impersonificazione.": "Read-only while impersonating.",
   "La lettera è troppo grande per essere inviata.": "The letter is too large to send.",
   "Invio non riuscito: riprova.": "Sending failed: try again.",
+  // Excel export
+  "Indicatore": "Indicator",
+  "Schede con consuntivo": "Scorecards with actuals",
+  "Payout medio (%)": "Average payout (%)",
+  "Approvate o consuntivate (%)": "Approved or closed (%)",
+  "Copertura utenti (%)": "User coverage (%)",
+  "Utenti con una scheda": "Users with a scorecard",
+  "Schede con soglia non raggiunta": "Scorecards with threshold missed",
+  "Fascia di payout": "Payout band",
+  "Payout per livello obiettivo": "Payout by objective level",
+  "Composizione dei pesi": "Weight mix",
+  "Quota del peso": "Share of weight",
+  "Esito": "Outcome",
+  "Dashboard MBO": "MBO dashboard",
 };

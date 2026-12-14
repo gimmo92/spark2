@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CalendarRange, Clock, Layers, Plus, Search, Users } from "lucide-react";
-import { FilterMenu, PrimaryButton, Switch, Tooltip, inputCls, tr } from "@spark/core";
-import { LEVELS, LEVEL_LABEL, currentCycle, expectedProgress, healthOf, isStale, newOkr, okrProgress, okrStats, type Okr } from "../lib/okr";
+import { ExportButton, FilterMenu, PrimaryButton, Switch, Tooltip, inputCls, tr, type ExcelSheet } from "@spark/core";
+import { HEALTH_LABEL, KR_LABEL, LEVELS, LEVEL_LABEL, currentCycle, expectedProgress, healthOf, isStale, krProgress, newOkr, okrProgress, okrStats, type Okr } from "../lib/okr";
 import { sampleOkrs } from "../lib/sample";
 import { useOkrs } from "../store";
 import { OkrEditor } from "./OkrEditor";
@@ -35,6 +35,94 @@ export function OkrPage() {
     .filter((o) => !q || `${o.title} ${t.ownerName(o)}`.toLowerCase().includes(q.toLowerCase()));
   const stats = okrStats(list);
   const filter = "h-3.5 w-3.5 text-[#7d8698]";
+
+  /** Excel: the filtered objectives with their key results, the tiles and the Andamento breakdowns. */
+  const exportSheets = (): ExcelSheet[] => {
+    const rows = sortList(list);
+    const titleOf = new Map(t.okrs.map((o) => [o.id, o.title]));
+    const levelOf = (o: Okr) => tr(LEVEL_LABEL[o.level]);
+    const status = (o: Okr) => (o.closed ? tr("Chiuso") : tr(HEALTH_LABEL[healthOf(o)]));
+    const value = (k: Okr["keyResults"][number], v: number) => (k.kind === "si_no" ? (v ? tr("Sì") : tr("No")) : v);
+    const trend = trendData(list);
+    const groups = (name: string, first: string, gs: { name: string; items: Okr[] }[]): ExcelSheet => ({
+      name: tr(name),
+      columns: [{ header: tr(first), width: 24 }, { header: tr("Obiettivi"), kind: "number" }, { header: tr("Progresso medio"), kind: "percent" }],
+      rows: gs.map((g) => [g.name, g.items.length, okrStats(g.items).progress]),
+    });
+    return [
+      {
+        name: tr("Riepilogo"),
+        columns: [{ header: tr("Indicatore"), width: 28 }, { header: tr("Valore"), width: 24 }],
+        rows: [
+          [tr("Ciclo"), cycle ? cycleLabel(cycle) : tr("Tutti")],
+          [tr("Livello"), level ? tr(LEVEL_LABEL[level as Okr["level"]]) : tr("Tutti")],
+          [tr("Team"), team || tr("Tutti")],
+          [tr("Obiettivi"), stats.n],
+          [tr("Progresso medio (%)"), Math.round(stats.progress)],
+          [tr("In linea"), stats.in_linea + stats.completato],
+          [tr("A rischio"), stats.a_rischio],
+          [tr("In ritardo"), stats.in_ritardo],
+          [tr("Da aggiornare"), stats.stale],
+        ],
+      },
+      {
+        name: tr("Obiettivi"),
+        columns: [
+          { header: tr("Obiettivo"), width: 40 },
+          { header: tr("Livello") },
+          { header: tr("Team"), width: 18 },
+          { header: tr("Owner"), width: 22 },
+          { header: tr("Ciclo"), width: 18 },
+          { header: tr("Contribuisce a"), width: 32 },
+          { header: tr("Progresso"), kind: "percent" },
+          { header: tr("Atteso"), kind: "percent" },
+          { header: tr("Stato") },
+          { header: tr("Da aggiornare") },
+          { header: tr("Key result"), kind: "number" },
+        ],
+        rows: rows.map((o) => [
+          o.title,
+          levelOf(o),
+          o.team ?? "",
+          t.ownerName(o),
+          cycleLabel(o.cycle),
+          o.parentId ? titleOf.get(o.parentId) ?? "" : "",
+          okrProgress(o),
+          o.closed ? null : expectedProgress(o.cycle),
+          status(o),
+          isStale(o) ? tr("Sì") : tr("No"),
+          o.keyResults.length,
+        ]),
+      },
+      {
+        name: tr("Key result"),
+        columns: [
+          { header: tr("Obiettivo"), width: 36 },
+          { header: tr("Livello") },
+          { header: tr("Team"), width: 18 },
+          { header: tr("Owner"), width: 22 },
+          { header: tr("Ciclo"), width: 18 },
+          { header: tr("Key result"), width: 36 },
+          { header: tr("Tipo"), width: 14 },
+          { header: tr("Peso"), kind: "decimal" },
+          { header: tr("Partenza"), kind: "decimal" },
+          { header: tr("Target"), kind: "decimal" },
+          { header: tr("Attuale"), kind: "decimal" },
+          { header: tr("Progresso"), kind: "percent" },
+        ],
+        rows: rows.flatMap((o) =>
+          o.keyResults.map((k) => [o.title, levelOf(o), o.team ?? "", t.ownerName(o), cycleLabel(o.cycle), k.title, tr(KR_LABEL[k.kind]), k.weight, value(k, k.start), value(k, k.target), value(k, k.current), krProgress(k)]),
+        ),
+      },
+      groups("Progresso per livello", "Livello", trend.byLevel),
+      groups("Progresso per team", "Team", trend.byTeam),
+      {
+        name: tr("Da seguire"),
+        columns: [{ header: tr("Obiettivo"), width: 40 }, { header: tr("Owner"), width: 22 }, { header: tr("Progresso"), kind: "percent" }, { header: tr("Atteso"), kind: "percent" }, { header: tr("Stato") }, { header: tr("Da aggiornare") }],
+        rows: trend.worry.map((o) => [o.title, t.ownerName(o), okrProgress(o), expectedProgress(o.cycle), status(o), isStale(o) ? tr("Sì") : tr("No")]),
+      },
+    ];
+  };
 
   return (
     <div className="space-y-4">
@@ -78,6 +166,7 @@ export function OkrPage() {
             <Switch checked={mine} onChange={setMine} label="Solo i miei" /> {tr("Solo i miei")}
           </label>
         )}
+        {list.length > 0 && <ExportButton name={tr("OKR")} sheets={exportSheets} className="ml-auto" />}
       </div>
 
       {!list.length ? (
@@ -118,9 +207,22 @@ function Stale({ okr }: { okr: Okr }) {
   );
 }
 
+/** Open first, then by level and title (the order of the Elenco table). */
+const sortList = (list: Okr[]) => [...list].sort((a, b) => Number(!!a.closed) - Number(!!b.closed) || LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || a.title.localeCompare(b.title, "it"));
+
+/** Andamento: progress per level and team, and the open objectives late, at risk or not updated (most behind first). */
+function trendData(list: Okr[]) {
+  const teams = [...new Set(list.map((o) => o.team).filter((x): x is string => !!x))];
+  const byTeam = teams.map((name) => ({ name, items: list.filter((o) => o.team === name) })).sort((a, b) => okrStats(b.items).progress - okrStats(a.items).progress);
+  const byLevel = LEVELS.map((l) => ({ name: tr(LEVEL_LABEL[l]), items: list.filter((o) => o.level === l) })).filter((g) => g.items.length);
+  const lag = (o: Okr) => okrProgress(o) - expectedProgress(o.cycle);
+  const worry = list.filter((o) => !o.closed && (["in_ritardo", "a_rischio"].includes(healthOf(o)) || isStale(o))).sort((a, b) => lag(a) - lag(b));
+  return { byTeam, byLevel, worry };
+}
+
 function List({ list }: { list: Okr[] }) {
   const t = useOkrs();
-  const rows = [...list].sort((a, b) => Number(!!a.closed) - Number(!!b.closed) || LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || a.title.localeCompare(b.title, "it"));
+  const rows = sortList(list);
   return (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[860px] text-[13px]">
@@ -181,11 +283,7 @@ function Bars({ title, rows }: { title: string; rows: { name: string; items: Okr
 /** Progress per level and team, and the objectives that need attention. */
 function Trend({ list }: { list: Okr[] }) {
   const t = useOkrs();
-  const teams = [...new Set(list.map((o) => o.team).filter((x): x is string => !!x))];
-  const byTeam = teams.map((name) => ({ name, items: list.filter((o) => o.team === name) })).sort((a, b) => okrStats(b.items).progress - okrStats(a.items).progress);
-  const byLevel = LEVELS.map((l) => ({ name: tr(LEVEL_LABEL[l]), items: list.filter((o) => o.level === l) })).filter((g) => g.items.length);
-  const lag = (o: Okr) => okrProgress(o) - expectedProgress(o.cycle);
-  const worry = list.filter((o) => !o.closed && (["in_ritardo", "a_rischio"].includes(healthOf(o)) || isStale(o))).sort((a, b) => lag(a) - lag(b));
+  const { byTeam, byLevel, worry } = trendData(list);
   return (
     <div className="grid items-start gap-3 lg:grid-cols-2">
       <div className="space-y-3">

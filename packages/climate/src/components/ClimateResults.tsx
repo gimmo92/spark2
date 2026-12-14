@@ -3,10 +3,10 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EyeOff } from "lucide-react";
-import { Tooltip, inputCls, localeTag, tr } from "@spark/core";
-import { MIN_GROUP, type GroupResult, type QuestionResult, type Results, type Score } from "../lib/climate";
+import { ExportButton, Tooltip, inputCls, localeTag, tr, type ExcelSheet } from "@spark/core";
+import { MIN_GROUP, SCALE, type GroupResult, type QuestionResult, type Results, type Score } from "../lib/climate";
 import { useClimate, useResults } from "../store";
-import { Tile, pct, td, th } from "./parts";
+import { Tile, fmtDate, pct, td, th } from "./parts";
 
 const dec = (n: number) => n.toLocaleString(localeTag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const signed = (n: number) => `${n > 0 ? "+" : ""}${n}`;
@@ -37,6 +37,7 @@ export function ClimateResults() {
             ))}
           </select>
         )}
+        {results && !noResults && <ExportButton name={`${tr("Clima")} ${results.survey.title}`} sheets={() => climateSheets(results)} className={closed.length ? "" : "ml-auto"} />}
       </div>
       {!closed.length ? (
         <div className="card px-5 py-12 text-center text-[13px] text-muted">{tr("I risultati si vedono quando un'analisi è chiusa")}</div>
@@ -150,6 +151,100 @@ function Report({ r }: { r: Results }) {
       ))}
     </>
   );
+}
+
+/**
+ * Excel: what the results page shows of a closed survey and nothing more (results come from the server
+ * already filtered: groups under MIN_GROUP hidden, never who answered). With too few answers only the
+ * participation goes out.
+ */
+function climateSheets(r: Results): ExcelSheet[] {
+  const part = r.invited ? Math.min(100, (r.answers / r.invited) * 100) : 0;
+  const round = (n: number) => Math.round(n * 10) / 10;
+  const summary: ExcelSheet = {
+    name: tr("Riepilogo"),
+    columns: [{ header: tr("Indicatore"), width: 30 }, { header: tr("Valore"), width: 36 }],
+    rows: [
+      [tr("Analisi"), r.survey.title],
+      ...(r.survey.startDate ? [[tr("Dal"), fmtDate(r.survey.startDate)]] : []),
+      [tr("Al"), fmtDate(r.survey.endDate)],
+      [tr("Invitati"), r.invited],
+      [tr("Risposte"), r.answers],
+      [tr("Partecipazione (%)"), round(part)],
+      ...(r.hidden ? [[tr("Risultati"), tr("Meno di {0} risposte: per proteggere l'anonimato i risultati non si mostrano", [MIN_GROUP])]] : []),
+      ...(r.overall ? [[tr("Risposte favorevoli (%)"), round(r.overall.favorable)], [tr("Media (1-5)"), round(r.overall.mean)]] : []),
+      ...(r.enps != null ? [["eNPS", r.enps]] : []),
+      ...(r.previous && !r.hidden ? [[tr("Confronto con"), r.previous]] : []),
+    ],
+  };
+  if (r.hidden) return [summary];
+
+  const dims = [...r.dimensions].sort((a, b) => b.score.favorable - a.score.favorable);
+  const sheets: ExcelSheet[] = [summary];
+  if (dims.length) {
+    sheets.push({
+      name: tr("Aree"),
+      columns: [
+        { header: tr("Area"), width: 30 },
+        { header: tr("Risposte favorevoli"), kind: "percent" },
+        { header: tr("Media (1-5)"), kind: "decimal" },
+        ...(r.previous ? [{ header: tr("Risposte favorevoli in {0}", [r.previous]), kind: "percent" as const, width: 24 }, { header: tr("Variazione (punti)"), kind: "number" as const }] : []),
+      ],
+      rows: dims.map((d) => [d.name, d.score.favorable, d.score.mean, ...(r.previous ? [d.before?.favorable ?? null, d.before ? Math.round(d.score.favorable - d.before.favorable) : null] : [])]),
+    });
+    const groups = (name: string, first: string, gs: GroupResult[], hidden: number): ExcelSheet => ({
+      name,
+      columns: [{ header: first, width: 24 }, { header: tr("Risposte"), kind: "number" }, { header: tr("Totale"), kind: "percent" }, ...dims.map((d) => ({ header: d.name, kind: "percent" as const, width: 16 }))],
+      rows: [
+        ...gs.map((g) => [g.name, g.n, g.overall?.favorable ?? null, ...dims.map((d) => g.byDimension[d.name]?.favorable ?? null)]),
+        ...(hidden ? [[tr("Gruppi nascosti per proteggere l'anonimato: {0}", [hidden])]] : []),
+      ],
+    });
+    sheets.push(groups(tr("Per team"), tr("Team"), r.teams, r.hiddenTeams), groups(tr("Per società"), tr("Società"), r.companies, r.hiddenCompanies));
+  }
+
+  const closedQs = r.questions.filter((q) => q.kind !== "testo");
+  if (closedQs.length) {
+    const share = (q: QuestionResult, i: number) => {
+      const total = q.counts?.reduce((s, c) => s + c.n, 0) ?? 0;
+      return q.kind === "scala" && q.counts && total ? (q.counts[i].n / total) * 100 : null;
+    };
+    sheets.push({
+      name: tr("Domande"),
+      columns: [
+        { header: tr("Domanda"), width: 50 },
+        { header: tr("Area"), width: 22 },
+        { header: tr("Risposte favorevoli"), kind: "percent" },
+        { header: tr("Media (1-5)"), kind: "decimal" },
+        { header: "eNPS", kind: "number" },
+        ...SCALE.map((label) => ({ header: tr(label), kind: "percent" as const, width: 16 })),
+        { header: tr("Nota"), width: 22 },
+      ],
+      rows: closedQs.map((q) => {
+        const few = !q.counts && q.enps == null;
+        return [q.text, q.dimension ?? "", q.score?.favorable ?? null, q.score?.mean ?? null, q.enps ?? null, ...SCALE.map((_, i) => share(q, i)), few ? tr("Meno di {0} risposte", [MIN_GROUP]) : ""];
+      }),
+    });
+    const choices = closedQs.filter((q) => q.kind === "scelta" && q.counts);
+    if (choices.length)
+      sheets.push({
+        name: tr("Domande a scelta"),
+        columns: [{ header: tr("Domanda"), width: 50 }, { header: tr("Opzione"), width: 30 }, { header: tr("Quota delle risposte"), kind: "percent" }],
+        rows: choices.flatMap((q) => {
+          const total = q.counts!.reduce((s, c) => s + c.n, 0);
+          return q.counts!.map((c) => [q.text, c.label, total ? (c.n / total) * 100 : 0]);
+        }),
+      });
+  }
+
+  const texts = r.questions.filter((q) => q.kind === "testo");
+  if (texts.length)
+    sheets.push({
+      name: tr("Risposte aperte"),
+      columns: [{ header: tr("Domanda"), width: 50 }, { header: tr("Risposta"), width: 80 }],
+      rows: texts.flatMap((q) => (q.texts ? q.texts.map((t) => [q.text, t]) : [[q.text, q.n ? tr("Meno di {0} risposte", [MIN_GROUP]) : tr("Nessuna risposta")]])),
+    });
+  return sheets;
 }
 
 function Bar({ value }: { value: number }) {

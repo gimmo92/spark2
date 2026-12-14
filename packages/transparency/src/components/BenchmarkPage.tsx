@@ -4,19 +4,19 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Coins, Eye, Gift, Loader2, Search, Upload } from "lucide-react";
-import { SECTORS, Tooltip, localeTag, tr, useAccess, useOrg } from "@spark/core";
+import { ExportButton, SECTORS, Tooltip, localeTag, tr, useAccess, useOrg, type ExcelSheet } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import { LevelTaxonomy } from "../lib/analysis/LevelTaxonomy";
 import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
-import { benchmarkKey, effectiveSector, marketBand, uncovered, type BenchmarkDoc } from "../lib/benchmark";
+import { benchmarkKey, effectiveSector, marketBand, uncovered, type BenchmarkDoc, type MarketBand } from "../lib/benchmark";
 import type { Employee } from "../lib/models/Employee";
 import { SALARY_METRICS } from "../lib/models/constants";
 import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { CompetitorAds } from "./CompetitorAds";
 import { useBenchmarkRunner } from "./benchmarkRunner";
-import { BenchmarkCategories } from "./BenchmarkCategories";
+import { BenchmarkCategories, categoryRows } from "./BenchmarkCategories";
 import { BenchmarkSearchList, BenchmarkSearchModal, useBenchmarkSearches } from "./BenchmarkSearch";
 import { examplesComing, retryExamples, useExamplesStatus } from "./ExampleBenchmarks";
 import { eur, gap, num, pct } from "./format";
@@ -42,6 +42,132 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "concorrenti", label: "Concorrenti" },
 ];
 type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => BenchmarkDoc | undefined;
+const BAND_LABEL: Record<MarketBand, string> = { sotto: "Sotto il Q1", q1: "Tra Q1 e mediana", q3: "Tra mediana e Q3", sopra: "Sopra il Q3" };
+
+/** Filters of the Ruoli tab. */
+interface RoleFilters {
+  level: string;
+  qualification: string;
+  cdr: string;
+  company: string;
+  q: string;
+}
+const NO_FILTERS: RoleFilters = { level: "", qualification: "", cdr: "", company: "", q: "" };
+
+/** Figures of the Dashboard tab: roles with their market range, people compared, KPIs, by CCNL level. */
+function marketFigures(people: Employee[], benchOf: BenchOf) {
+  const roles = rolesOf(people).map((r) => {
+    const stats = benchOf(r)?.stats ?? null;
+    const avg = mean(r.people.map(base));
+    return { ...r, stats, avg, diff: stats && avg ? (avg - stats.median) / stats.median : null };
+  });
+  const rows = roles.flatMap((r) =>
+    r.stats
+      ? r.people
+          .map((e) => ({ e, pay: base(e) }))
+          .filter((x): x is { e: Employee; pay: number } => x.pay != null)
+          .map(({ e, pay }) => ({ e, ratio: pay / r.stats!.median, band: marketBand(pay, r.stats!) }))
+      : [],
+  );
+  const covered = roles.filter((r) => r.stats);
+  const ratio = (list: typeof rows) => (list.length ? SalaryMath.mean(list.map((x) => x.ratio)) : null);
+  const share = (b: string) => (rows.length ? (rows.filter((x) => x.band === b).length / rows.length) * 100 : null);
+  const ranked = covered.filter((r) => r.diff != null).sort((a, b) => a.diff! - b.diff!);
+  const byLevel = new Map<string, typeof rows>();
+  for (const x of rows) {
+    const k = LevelTaxonomy.displayLabel(x.e.level);
+    byLevel.set(k, [...(byLevel.get(k) ?? []), x]);
+  }
+  const levels = [...byLevel.entries()]
+    .map(([label, list]) => ({ label, n: list.length, cr: ratio(list), below: (list.filter((x) => x.band === "sotto").length / list.length) * 100 }))
+    .sort((a, b) => (a.cr ?? 0) - (b.cr ?? 0));
+  return { roles, rows, covered, cr: ratio(rows), below: share("sotto"), above: share("sopra"), lowest: ranked.slice(0, 5), highest: ranked.slice(-5).reverse(), levels };
+}
+
+/** Roles of the Ruoli tab with the filters applied, and the company's mean FTE base pay. */
+function filteredRoles(people: Employee[], f: RoleFilters) {
+  const filtered = people.filter(
+    (e) =>
+      (!f.level || (e.level != null && LevelTaxonomy.displayLabel(e.level) === f.level)) &&
+      (!f.qualification || String(e.qualification ?? "").trim() === f.qualification) &&
+      (!f.cdr || String(e.category ?? "").trim() === f.cdr) &&
+      (!f.company || String(e.company ?? "").trim() === f.company),
+  );
+  const needle = f.q.trim().toLowerCase();
+  return rolesOf(filtered)
+    .filter((r) => !needle || r.role.toLowerCase().includes(needle))
+    .map((r) => ({ ...r, avg: mean(r.people.map(base)) }));
+}
+
+const round2 = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
+
+/** Excel of the Benchmarks tabs: dashboard (KPIs, roles furthest from the market, by level), roles, categories. */
+function benchmarkSheets(people: Employee[], benchOf: BenchOf, filters: RoleFilters, scope: Parameters<typeof categoryRows>[1]): ExcelSheet[] {
+  const m = marketFigures(people, benchOf);
+  const rankColumns = [
+    { header: tr("Ruolo"), width: 36 },
+    { header: tr("Livello"), width: 14 },
+    { header: tr("Persone"), kind: "number" as const },
+    { header: tr("RAL media azienda"), kind: "money" as const },
+    { header: tr("Mediana di mercato"), kind: "money" as const },
+    { header: tr("Rispetto alla mediana"), kind: "percent" as const },
+  ];
+  const rank = (list: typeof m.lowest) => list.map((r) => [r.role, r.level ?? "", r.n, r.avg, r.stats?.median, r.diff == null ? null : r.diff * 100]);
+  const roles = filteredRoles(people, filters).map((r) => {
+    const b = benchOf(r);
+    const s = uncovered(r.role) ? null : (b?.stats ?? null);
+    const diff = s && r.avg ? (r.avg - s.median) / s.median : null;
+    const note = uncovered(r.role) || (b && !s) ? tr("Dati insufficienti per questo ruolo") : "";
+    return [r.role, r.level ?? "", r.n, r.avg, s?.min, s?.q1, s?.median, s?.q3, s?.max, s && r.avg ? round2(r.avg / s.median) : null, diff == null ? null : diff * 100, s && r.avg ? tr(BAND_LABEL[marketBand(r.avg, s)]) : "", note];
+  });
+  const categories = categoryRows(people, scope);
+  return [
+    {
+      name: tr("Dashboard"),
+      columns: [{ header: tr("Indicatore"), width: 32 }, { header: tr("Valore") }, { header: tr("Percentuale"), kind: "percent" }],
+      rows: [
+        [tr("Compa-ratio medio"), round2(m.cr)],
+        [tr("Rispetto alla mediana"), null, m.cr == null ? null : (m.cr - 1) * 100],
+        [tr("Sotto il Q1 di mercato"), null, m.below],
+        [tr("Sopra il Q3 di mercato"), null, m.above],
+        [tr("Ruoli con dati di mercato"), m.covered.length],
+        [tr("Ruoli"), m.roles.length],
+        [tr("Persone confrontate"), m.rows.length],
+      ],
+    },
+    { name: tr("Ruoli più sotto il mercato"), columns: rankColumns, rows: rank(m.lowest) },
+    { name: tr("Ruoli più sopra il mercato"), columns: rankColumns, rows: rank(m.highest) },
+    {
+      name: tr("Per livello CCNL"),
+      columns: [{ header: tr("Livello"), width: 16 }, { header: tr("Persone"), kind: "number" }, { header: tr("Compa-ratio medio") }, { header: tr("Sotto il Q1"), kind: "percent" }],
+      rows: m.levels.map((l) => [l.label, l.n, round2(l.cr), l.below]),
+    },
+    {
+      name: tr("Ruoli"),
+      columns: [
+        { header: tr("Ruolo"), width: 36 },
+        { header: tr("Livello"), width: 14 },
+        { header: tr("Persone"), kind: "number" },
+        { header: tr("RAL media azienda"), kind: "money" },
+        { header: tr("Minimo"), kind: "money" },
+        { header: tr("Q1"), kind: "money" },
+        { header: tr("Mediana"), kind: "money" },
+        { header: tr("Q3"), kind: "money" },
+        { header: tr("Massimo"), kind: "money" },
+        { header: tr("Compa-ratio") },
+        { header: tr("Rispetto alla mediana"), kind: "percent" },
+        { header: tr("Posizione"), width: 20 },
+        { header: tr("Note"), width: 34 },
+      ],
+      rows: roles,
+    },
+    {
+      name: tr("Categorie"),
+      columns: [{ header: tr("Qualifica"), width: 20 }, { header: tr("Persone"), kind: "number" }, { header: tr("Media azienda"), kind: "money" }, { header: tr("Media INPS"), kind: "money" }, { header: tr("Scostamento"), kind: "percent" }],
+      rows: categories.shown.map((r) => [tr(r.q), r.n, r.avg, r.ref?.value, r.diff]),
+    },
+  ];
+}
 
 /**
  * Compensation → Benchmarks (company default scope): a dashboard of the company's pay against the
@@ -82,6 +208,7 @@ export function BenchmarkPage({
     router.replace(`${pathname}?${q.toString()}`, { scroll: false });
   };
   const [failed, setFailed] = useState(false);
+  const [roleFilters, setRoleFilters] = useState<RoleFilters>(NO_FILTERS);
   // roles searched by hand (free plan: credits)
   const searches = useBenchmarkSearches(roleSearch);
   const [searching, setSearching] = useState<"search" | "contribute" | null>(null);
@@ -119,7 +246,7 @@ export function BenchmarkPage({
   const ghostCls = "flex items-center gap-1.5 rounded-lg border border-[#dfe3ea] bg-white px-4 py-2.5 text-[11.5px] font-extrabold uppercase tracking-[-0.02em] text-brand hover:bg-brand-soft";
   // top right: credits left, earn credits, use credits (free plan); a plain search elsewhere
   const searchButtons = roleSearch && canManage && (
-    <div className="ml-auto flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {searches.creditsLoading && <span className="h-[30px] w-[92px] animate-pulse rounded-full bg-amber-50" />}
       {searches.credits && (
         <Tooltip
@@ -174,7 +301,12 @@ export function BenchmarkPage({
             </select>
           </label>
         )}
-        {searchButtons}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {doc && (tab === "dashboard" || tab === "ruoli" || tab === "categorie") && (
+            <ExportButton name={`${tr("Benchmarks")} ${doc.name}`} sheets={() => benchmarkSheets(people, benchOf, tab === "ruoli" ? roleFilters : NO_FILTERS, scope)} />
+          )}
+          {searchButtons}
+        </div>
       </div>
 
       {(doc || searched.length > 0 || competitors) && (
@@ -291,7 +423,7 @@ export function BenchmarkPage({
           ) : tab === "categorie" ? (
             <BenchmarkCategories people={people} scope={scope} />
           ) : (
-            <RoleList people={people} benchOf={benchOf} pending={pending} roleHref={roleHref} />
+            <RoleList people={people} benchOf={benchOf} pending={pending} roleHref={roleHref} f={roleFilters} setF={setRoleFilters} />
           )}
         </>
       )}
@@ -301,39 +433,14 @@ export function BenchmarkPage({
 
 /** Company pay against the market: compa-ratio, position in the market range, by CCNL level. */
 function Dashboard({ people, benchOf, pending, roleHref }: { people: Employee[]; benchOf: BenchOf; pending: boolean; roleHref: (role: string) => string }) {
-  const roles = rolesOf(people).map((r) => {
-    const stats = benchOf(r)?.stats ?? null;
-    const avg = mean(r.people.map(base));
-    return { ...r, stats, avg, diff: stats && avg ? (avg - stats.median) / stats.median : null };
-  });
-  const rows = roles.flatMap((r) =>
-    r.stats
-      ? r.people
-          .map((e) => ({ e, pay: base(e) }))
-          .filter((x): x is { e: Employee; pay: number } => x.pay != null)
-          .map(({ e, pay }) => ({ e, ratio: pay / r.stats!.median, band: marketBand(pay, r.stats!) }))
-      : [],
-  );
-  const covered = roles.filter((r) => r.stats);
-  const ratio = (list: typeof rows) => (list.length ? SalaryMath.mean(list.map((x) => x.ratio)) : null);
-  const share = (b: string) => (rows.length ? (rows.filter((x) => x.band === b).length / rows.length) * 100 : null);
-  const cr = ratio(rows);
-  const ranked = covered.filter((r) => r.diff != null).sort((a, b) => a.diff! - b.diff!);
-  const byLevel = new Map<string, typeof rows>();
-  for (const x of rows) {
-    const k = LevelTaxonomy.displayLabel(x.e.level);
-    byLevel.set(k, [...(byLevel.get(k) ?? []), x]);
-  }
-  const levels = [...byLevel.entries()]
-    .map(([label, list]) => ({ label, n: list.length, cr: ratio(list), below: (list.filter((x) => x.band === "sotto").length / list.length) * 100 }))
-    .sort((a, b) => (a.cr ?? 0) - (b.cr ?? 0));
+  const { roles, rows, covered, cr, below, above, lowest, highest, levels } = marketFigures(people, benchOf);
 
   if (!covered.length && pending) return <div className="card h-56 animate-pulse" aria-label={tr("Caricamento…")} />;
 
   const kpis = [
     { label: "Compa-ratio medio", value: cr == null ? "–" : num(cr, 2), sub: cr == null ? undefined : tr("{0} rispetto alla mediana", [gap((cr - 1) * 100)]), tone: toneOf(cr == null ? null : cr - 1) },
-    { label: "Sotto il Q1 di mercato", value: pct(share("sotto"), 0), sub: tr("delle persone confrontate") },
-    { label: "Sopra il Q3 di mercato", value: pct(share("sopra"), 0), sub: tr("delle persone confrontate") },
+    { label: "Sotto il Q1 di mercato", value: pct(below, 0), sub: tr("delle persone confrontate") },
+    { label: "Sopra il Q3 di mercato", value: pct(above, 0), sub: tr("delle persone confrontate") },
     { label: "Copertura", value: `${covered.length}/${roles.length}`, sub: tr("ruoli · {0} persone", [rows.length]) },
   ];
 
@@ -351,8 +458,8 @@ function Dashboard({ people, benchOf, pending, roleHref }: { people: Employee[];
 
       <div className="grid gap-3 lg:grid-cols-2">
         {[
-          { title: "Ruoli più sotto il mercato", list: ranked.slice(0, 5) },
-          { title: "Ruoli più sopra il mercato", list: ranked.slice(-5).reverse() },
+          { title: "Ruoli più sotto il mercato", list: lowest },
+          { title: "Ruoli più sopra il mercato", list: highest },
         ].map((block) => (
           <div key={block.title} className="card px-4 py-3">
             <p className="text-[13px] font-semibold">{tr(block.title)}</p>
@@ -399,8 +506,21 @@ function Dashboard({ people, benchOf, pending, roleHref }: { people: Employee[];
 }
 
 /** Roles against the market, filtered by level, qualification, cost centre, company and text. */
-function RoleList({ people, benchOf, pending, roleHref }: { people: Employee[]; benchOf: BenchOf; pending: boolean; roleHref: (role: string) => string }) {
-  const [f, setF] = useState({ level: "", qualification: "", cdr: "", company: "", q: "" });
+function RoleList({
+  people,
+  benchOf,
+  pending,
+  roleHref,
+  f,
+  setF,
+}: {
+  people: Employee[];
+  benchOf: BenchOf;
+  pending: boolean;
+  roleHref: (role: string) => string;
+  f: RoleFilters;
+  setF: (f: RoleFilters) => void;
+}) {
   const options = useMemo(() => {
     const uniq = (get: (e: Employee) => string | null | undefined) =>
       [...new Set(people.map((e) => String(get(e) ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it", { numeric: true }));
@@ -411,19 +531,7 @@ function RoleList({ people, benchOf, pending, roleHref }: { people: Employee[]; 
       company: uniq((e) => e.company),
     };
   }, [people]);
-  const filtered = people.filter(
-    (e) =>
-      (!f.level || (e.level != null && LevelTaxonomy.displayLabel(e.level) === f.level)) &&
-      (!f.qualification || String(e.qualification ?? "").trim() === f.qualification) &&
-      (!f.cdr || String(e.category ?? "").trim() === f.cdr) &&
-      (!f.company || String(e.company ?? "").trim() === f.company),
-  );
-  const needle = f.q.trim().toLowerCase();
-  const roles = rolesOf(filtered)
-    .filter((r) => !needle || r.role.toLowerCase().includes(needle))
-    .map((r) => {
-      return { ...r, avg: mean(r.people.map(base)) };
-    });
+  const roles = filteredRoles(people, f);
 
   const filters: { key: "level" | "qualification" | "cdr" | "company"; label: string; all: string }[] = [
     { key: "level", label: "Livello", all: "Tutti i livelli" },

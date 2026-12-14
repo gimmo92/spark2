@@ -4,9 +4,9 @@ import { useOrg } from "@spark/core";
 import { useMemo, useState } from "react";
 import { Building2, CalendarDays } from "lucide-react";
 import { type User } from "@spark/core"
-import { CATEGORIES, SCHEDA_STATUSES, globalGateMet, YEARS, catalogById, cycleYear, hasActuals, itemDef, payoutFor, schedaScore, thresholdMet, type Scheda } from "../lib/mbo";
+import { CATEGORIES, SCHEDA_STATUSES, globalGateMet, YEARS, catalogById, cycleLabel, cycleYear, statusLabel, hasActuals, itemDef, payoutFor, schedaScore, thresholdMet, type Scheda } from "../lib/mbo";
 import { useMbo } from "../store";
-import { DashboardTabs } from "@spark/core";
+import { DashboardTabs, ExportButton, type ExcelSheet } from "@spark/core";
 import { FilterMenu, Tooltip } from "@spark/core";
 import { tr } from "@spark/core";
 
@@ -120,6 +120,7 @@ export function DashboardMbo() {
     const gateNames = [...new Set(gated.map((s) => catalogById(objectives, s.threshold!.objectiveId)?.name).filter(Boolean))];
 
     return {
+      scope,
       total: scope.length,
       measured: measured.length,
       avgPayout: avg(scores),
@@ -142,6 +143,74 @@ export function DashboardMbo() {
   const globalName = globalDef?.name;
   const globalStatus = globalGate.actual == null ? tr("da consuntivare") : globalGateMet(objectives, globalGate) ? tr("raggiunta") : tr("non raggiunta");
 
+  /** Excel: the figures and every breakdown shown with the current filters, plus the schede in scope. */
+  const exportSheets = (): ExcelSheet[] => {
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const pct = { kind: "percent" as const };
+    const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].join(", ");
+    return [
+      {
+        name: tr("Riepilogo"),
+        columns: [{ header: tr("Indicatore"), width: 36 }, { header: tr("Valore"), width: 28 }],
+        rows: [
+          [tr("Anno"), year || tr("Tutti")],
+          [tr("Società"), company || tr("Tutte")],
+          [tr("Schede nel ciclo"), data.total],
+          [tr("Schede con consuntivo"), data.measured],
+          [tr("Payout medio (%)"), data.measured ? data.avgPayout : null],
+          [tr("Approvate o consuntivate (%)"), data.advancedPct],
+          [tr("Copertura utenti (%)"), data.coverage],
+          [tr("Utenti con una scheda"), data.assignees],
+          [tr("Schede con soglia non raggiunta"), data.gatesMissed],
+          ...(globalName ? [[tr("Soglia globale"), `${globalName} (${globalStatus})`]] : []),
+        ],
+      },
+      { name: tr("Schede per stato"), columns: [{ header: tr("Stato") }, { header: tr("Schede"), kind: "number" }], rows: data.byStatus.map((r) => [tr(r.label), r.value]) },
+      { name: tr("Distribuzione del payout"), columns: [{ header: tr("Fascia di payout") }, { header: tr("Schede"), kind: "number" }], rows: data.histogram.map((r) => [r.label, r.value]) },
+      {
+        name: tr("Payout medio per società"),
+        columns: [{ header: tr("Società"), width: 28 }, { header: tr("Schede"), kind: "number" }, { header: tr("Payout medio"), ...pct }],
+        rows: data.byCompany.map((r) => [r.label, r.n, r.value]),
+      },
+      {
+        name: tr("Payout per livello obiettivo"),
+        columns: [{ header: tr("Livello") }, { header: tr("Obiettivi"), kind: "number" }, { header: tr("Payout medio"), ...pct }],
+        rows: data.byLevel.map((r) => [tr(r.label), r.n, r.value]),
+      },
+      { name: tr("Composizione dei pesi"), columns: [{ header: tr("Livello") }, { header: tr("Quota del peso"), ...pct }], rows: data.weightMix.map((r) => [tr(r.label), Math.round(r.value * 10) / 10]) },
+      { name: tr("Esito obiettivo soglia"), columns: [{ header: tr("Esito"), width: 26 }, { header: tr("Schede"), kind: "number" }], rows: data.gate.map((r) => [tr(r.label), r.value]) },
+      {
+        name: tr("Raggiungimento per obiettivo"),
+        columns: [{ header: tr("Obiettivo"), width: 40 }, { header: tr("Schede"), kind: "number" }, { header: tr("Payout medio"), ...pct }],
+        rows: data.objRank.map((r) => [r.name, r.n, r.value]),
+      },
+      {
+        name: tr("Schede"),
+        columns: [
+          { header: tr("Scheda"), width: 36 },
+          { header: tr("Persone"), width: 30 },
+          { header: tr("Team"), width: 20 },
+          { header: tr("Società"), width: 24 },
+          { header: tr("Ciclo"), width: 18 },
+          { header: tr("Stato"), width: 16 },
+          { header: tr("Payout"), ...pct },
+        ],
+        rows: data.scope.map((s) => {
+          const ps = s.assigneeIds.map((id) => byId.get(id)).filter((u): u is User => !!u);
+          return [
+            s.name,
+            ps.map((u) => `${u.firstName} ${u.lastName}`).join(", "),
+            uniq(ps.map((u) => u.team)),
+            uniq(ps.map((u) => u.company)),
+            cycleLabel(s.cycle),
+            statusLabel(s.status),
+            hasActuals(s) ? schedaScore(objectives, s, globalGate) : null,
+          ];
+        }),
+      },
+    ];
+  };
+
   return (
     <div className="space-y-4">
       <DashboardTabs />
@@ -163,6 +232,7 @@ export function DashboardMbo() {
           onChange={setCompany}
           options={COMPANIES.map((c) => ({ value: c, label: c }))}
         />
+        {hydrated && data.total > 0 && <ExportButton name={tr("Dashboard MBO")} sheets={exportSheets} className="ml-auto" />}
       </div>
 
       {!hydrated ? (

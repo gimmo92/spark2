@@ -91,4 +91,11 @@ export const EN: Record<string, string> = {
   "«{0}» non contribuirà più ad altri obiettivi.": "“{0}” will no longer contribute to other objectives.",
   "{0} obiettivi contribuiscono": "{0} objectives contribute",
   "Trascina qui per scollegarlo dall'obiettivo superiore": "Drop here to unlink it from its parent objective",
+  // Excel export
+  "Riepilogo": "Summary",
+  "Indicatore": "Indicator",
+  "Progresso medio (%)": "Average progress (%)",
+  "Atteso": "Expected",
+  "Tipo": "Type",
+  "Attuale": "Current",
 };

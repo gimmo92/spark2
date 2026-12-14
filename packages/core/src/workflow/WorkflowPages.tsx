@@ -40,6 +40,8 @@ import { DefStatusPill, KindIcon, RunStatusPill, fmtDate } from "./ui";
 import { discardDraft, workingDef } from "./approval";
 import { ApprovalsTab } from "./WorkflowApprovals";
 import { WorkflowEditor } from "./WorkflowEditor";
+import { ExportButton } from "../export/ExportButton";
+import type { ExcelSheet } from "../export/excel";
 
 export function WorkflowArea({ slug = "" }: { slug?: string }) {
   return (
@@ -293,10 +295,84 @@ function RunsList() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Cerca")} className="w-44 bg-transparent text-[12.5px] outline-none" />
           </label>
         )}
+        <ExportButton
+          name={tr("Workflow avviati")}
+          sheets={() => (view === "report" ? reportSheets(wf ? runs.filter((r) => r.workflowId === wf) : runs, nameOf) : listSheets(list, lateCount, nameOf))}
+          className={view === "report" ? "ml-auto" : ""}
+        />
       </div>
       {view === "report" ? <RunsReport runs={wf ? runs.filter((r) => r.workflowId === wf) : runs} /> : <RunsTable list={list} lateCount={lateCount} nameOf={nameOf} />}
     </div>
   );
+}
+
+const statusText = (s: WorkflowRun["status"]) => tr(RUN_STATUSES.find((x) => x.value === s)?.label ?? s);
+
+/** Excel rows of runs: the columns of the Elenco table. */
+function runsSheet(list: WorkflowRun[], nameOf: (id?: string) => string): ExcelSheet {
+  return {
+    name: tr("Workflow avviati"),
+    columns: [
+      { header: tr("Workflow"), width: 30 },
+      { header: tr("Persona"), width: 24 },
+      { header: tr("Avviato da"), width: 24 },
+      { header: tr("Avvio"), kind: "date" },
+      { header: tr("Passaggio attuale"), width: 36 },
+      { header: tr("Da completare entro"), kind: "date" },
+      { header: tr("Stato"), width: 14 },
+    ],
+    rows: list.map((r) => [r.name, r.subjectId ? nameOf(r.subjectId) : "", nameOf(r.startedBy), r.startedAt, currentLabel(r, nameOf), r.current?.due, statusText(r.status)]),
+  };
+}
+
+/** Excel of the Elenco view: its figures and the runs listed with the current filters. */
+function listSheets(list: WorkflowRun[], lateCount: number, nameOf: (id?: string) => string): ExcelSheet[] {
+  return [
+    {
+      name: tr("Riepilogo"),
+      columns: [{ header: tr("Indicatore"), width: 24 }, { header: tr("Valore"), kind: "number" }],
+      rows: [
+        [tr("Workflow"), list.length],
+        [tr("In corso"), list.filter((r) => r.status === "in_corso").length],
+        [tr("In ritardo"), lateCount],
+      ],
+    },
+    runsSheet(list, nameOf),
+  ];
+}
+
+/** Excel of the Report view: runs per status and average duration per workflow, time per step, the runs it counts. */
+function reportSheets(runs: WorkflowRun[], nameOf: (id?: string) => string): ExcelSheet[] {
+  const stats = runStats(runs, new Date().toISOString()).sort((a, b) => b.total - a.total);
+  const n = { kind: "number" as const };
+  return [
+    {
+      name: tr("Report"),
+      columns: [
+        { header: tr("Workflow"), width: 30 },
+        { header: tr("Avviati"), ...n },
+        { header: tr("In corso"), ...n },
+        { header: tr("Completati"), ...n },
+        { header: tr("Respinti"), ...n },
+        { header: tr("Annullati"), ...n },
+        { header: tr("In ritardo"), ...n },
+        { header: tr("Durata media (giorni)"), kind: "decimal" },
+      ],
+      rows: stats.map((s) => [s.name, s.total, s.open, s.completed, s.rejected, s.cancelled, s.late, s.avgDays]),
+    },
+    {
+      name: tr("Tempo per passaggio"),
+      columns: [
+        { header: tr("Workflow"), width: 30 },
+        { header: tr("Passaggio"), width: 30 },
+        { header: tr("Completati"), ...n },
+        { header: tr("Durata media (giorni)"), kind: "decimal" },
+        { header: tr("Aperti"), ...n },
+      ],
+      rows: stats.flatMap((s) => s.steps.map((st) => [s.name, st.title, st.done, st.avgDays, st.open])),
+    },
+    runsSheet([...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)), nameOf),
+  ];
 }
 
 const fmtDays = (d?: number) => (d === undefined ? "—" : d < 1 ? tr("{0} ore", [Math.max(1, Math.round(d * 24))]) : tr("{0} gg", [d.toLocaleString("it-IT", { maximumFractionDigits: 1 })]));

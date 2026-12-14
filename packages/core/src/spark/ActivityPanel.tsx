@@ -5,6 +5,8 @@ import { Activity, Loader2, RefreshCw } from "lucide-react";
 import { Switch, Tooltip, inputCls } from "../ui/ui";
 import { localeTag, tr } from "../i18n/i18n";
 import { ACTION_LABELS, COLLECTION_LABELS, type ActivityDTO } from "./activity";
+import { ExportButton } from "../export/ExportButton";
+import type { ExcelSheet } from "../export/excel";
 
 type Event = ActivityDTO["events"][number];
 
@@ -95,6 +97,54 @@ export function ActivityPanel({ multiTenant }: { multiTenant: boolean }) {
   const features = useMemo(() => topFeatures(actionsOf(events), 12), [events]);
   const timeline = useMemo(() => [...events].sort((a, b) => (b.last ?? b.at).localeCompare(a.last ?? a.at)), [events]);
 
+  /** Excel: the figures, the companies, the most used features and every event of the period with the filters chosen. */
+  const exportSheets = (): ExcelSheet[] => {
+    const companyName = (id?: string) => (id ? (data?.tenants[id] ?? id) : "");
+    const at = (iso: string) => new Date(iso).toLocaleString(localeTag(), { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const n = { kind: "number" as const };
+    const sheets: ExcelSheet[] = [
+      {
+        name: tr("Riepilogo"),
+        columns: [{ header: tr("Indicatore"), width: 30 }, { header: tr("Valore"), width: 30 }],
+        rows: [
+          [tr("Periodo"), tr("Ultimi {0} giorni", [days])],
+          ...(multiTenant ? [[tr("Azienda"), tenant ? companyName(tenant) : tr("Tutte le aziende")]] : []),
+          [tr(multiTenant ? "Includi staff e aziende di test" : "Includi staff"), withStaff ? tr("Sì") : tr("No")],
+          ...(multiTenant && !tenant ? [[tr("Aziende attive"), kpi.companies]] : []),
+          [tr("Utenti attivi"), kpi.people],
+          [tr("Accessi"), kpi.logins],
+          [tr("Azioni"), kpi.actions],
+        ],
+      },
+    ];
+    if (companies.length)
+      sheets.push({
+        name: tr("Aziende"),
+        columns: [{ header: tr("Azienda"), width: 30 }, { header: tr("Test") }, { header: tr("Utenti attivi"), ...n }, { header: tr("Accessi"), ...n }, { header: tr("Azioni"), ...n }, { header: tr("Più usato"), width: 40 }, { header: tr("Ultima attività"), width: 18 }],
+        rows: companies.map((c) => [c.name, tests.has(c.id) ? tr("Sì") : "", c.people, c.logins, c.actions, c.top.map((f) => `${f.name} (${f.n})`).join(", "), c.last ? at(c.last) : ""]),
+      });
+    sheets.push(
+      { name: tr("Funzioni più usate"), columns: [{ header: tr("Funzione"), width: 34 }, { header: tr("Azioni"), ...n }], rows: features.map((f) => [f.name, f.n]) },
+      {
+        name: tr("Eventi"),
+        columns: [
+          { header: tr("Data"), width: 18 },
+          { header: tr("Nome"), width: 24 },
+          { header: tr("Email"), width: 30 },
+          ...(multiTenant ? [{ header: tr("Azienda"), width: 26 }] : []),
+          { header: tr("Staff") },
+          { header: tr("Attività"), width: 28 },
+          { header: tr("Dettaglio"), width: 50 },
+        ],
+        rows: timeline.map((e) => {
+          const w = what(e);
+          return [at(e.last ?? e.at), e.name ?? "", e.email, ...(multiTenant ? [companyName(e.tenant)] : []), e.staff ? tr("Sì") : "", w.label, w.detail];
+        }),
+      },
+    );
+    return sheets;
+  };
+
   return (
     <section className="card space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -129,6 +179,7 @@ export function ActivityPanel({ multiTenant }: { multiTenant: boolean }) {
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           </button>
         </Tooltip>
+        <ExportButton name={tr("Attività Spark")} sheets={exportSheets} disabled={!data} />
       </div>
 
       {failed && <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-900">{tr("Attività non disponibili, riprova.")}</div>}
