@@ -609,6 +609,8 @@ export const EN: Record<string, string> = {
   "Bonus": "Bonus",
   "Soglia non raggiunta: la scheda non matura alcun payout.": "Threshold not reached: the sheet earns no payout.",
   "Lettera «{0}» inviata a {1} il {2}": "Letter “{0}” sent to {1} on {2}",
+  "Obiettivi consuntivati": "Objectives measured",
+  Totale: "Total",
   "Payout totale": "Total payout",
   "Invia lettera": "Send letter",
   "Impossibile generare la lettera di {0}": "Could not generate the letter for {0}",

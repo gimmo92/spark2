@@ -1,14 +1,16 @@
 "use client";
 
 /**
- * Scheda view (/mbo/schede/[id]/vista): the scheda laid out like a spreadsheet, as the bonus sheets HR keeps
- * in Excel. Heading with the person, a summary of the objectives (last year, target, actual, payout), then one
- * column block per objective (value / % of target / bonus / payout) with its levels around the Target row,
- * the Actual row and the total paid out. Print-friendly (A4 landscape) and **Invia lettera** (a template of
- * Gestione Lettere filled for this scheda, previewed, then emailed to the person).
+ * Scheda view (/mbo/schede/[id]/vista): the scheda as a spreadsheet, objectives one per row (vertical),
+ * with light Excel cues (column letters, row numbers, gridlines). Heading cells (person, cycle, company,
+ * role, bonus), figures (total payout, bonus earned, objectives measured, threshold), then per objective:
+ * weight, last year, its levels as a ladder (reached ones filled, target outlined), target, actual, % of
+ * target, payout, bonus and contribution; a total row. Print-friendly and **Invia lettera** (a template of
+ * Gestione Lettere filled for this scheda, previewed, then emailed to the person). A look of its own, not the
+ * column blocks of Carlo Gavazzi's Incentive Plan.
  * An app may replace this screen with its own (MBO option `schedaViewHref`, e.g. Carlo Gavazzi).
  */
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Download, FileSignature, Loader2, Pencil, Printer, Send } from "lucide-react";
@@ -24,6 +26,7 @@ import {
   payoutFor,
   relativeRows,
   thresholdMet,
+  typeLabel,
   typeOf,
   type Level,
   type ObjectiveDef,
@@ -33,13 +36,10 @@ import {
 import { useLetterTemplates, useMbo, useMboOptions } from "../store";
 import { StatusPill } from "./SchedeTable";
 
-const HEAD = "bg-[#24324a] text-white";
-const BAND = "bg-brand-soft font-bold";
-
 const nf = (n: number, digits = 0) => n.toLocaleString(localeTag(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (n: number, digits = 0) => `${nf(n, digits)}%`;
 
-/** The level paying 100% (or the closest one): the "Target" row. */
+/** The level paying 100% (or the closest one): the target. */
 function targetIndex(levels: Level[]) {
   let best = -1;
   levels.forEach((l, i) => {
@@ -48,76 +48,77 @@ function targetIndex(levels: Level[]) {
   return best;
 }
 
-interface Cell {
-  obj: string;
-  ofTarget?: string;
-  bonus?: string;
-  payout?: string;
+interface Step {
+  label: string;
+  payout: number;
+  target?: boolean;
+  reached: boolean;
 }
 
-interface Column {
+interface Row {
   item: SchedaItem;
   def: ObjectiveDef;
-  below: Cell[];
-  target?: Cell;
-  above: Cell[];
-  actual: Cell;
+  steps: Step[];
   targetValue?: string;
+  actual?: string;
+  ofTarget?: number;
   payout: number;
+  measured: boolean;
 }
 
-function columnsOf(s: Scheda, objectives: ObjectiveDef[], gateOk: boolean, money: (weight: number, payout: number) => string | undefined): Column[] {
-  return s.items.flatMap((item): Column[] => {
+function rowsOf(s: Scheda, objectives: ObjectiveDef[], gateOk: boolean): Row[] {
+  return s.items.flatMap((item): Row[] => {
     const def = itemDef(objectives, item);
     if (!def) return [];
-    const payout = gateOk && item.actual != null ? payoutFor(def, item.actual) : 0;
-    const w = item.weight;
-    const actual: Cell =
-      item.actual != null ? { obj: formatValue(def, item.actual), bonus: money(w, payout), payout: pct(payout) } : { obj: "—" };
+    const measured = item.actual != null;
+    const payout = gateOk && measured ? payoutFor(def, item.actual!) : 0;
 
-    // project with levels per activity: one row per activity under the Target row
+    // project with levels per activity: one step per activity (its weight and what it pays now)
     if (typeOf(def) === "progetto" && def.activityLevels) {
       const m = { done: item.done, values: item.values };
       return [
         {
           item,
           def,
-          below: [],
-          target: { obj: "100%", ofTarget: "100%", bonus: money(w, 100), payout: "100%" },
-          above: (def.activities ?? []).map((a) => {
+          steps: (def.activities ?? []).map((a) => {
             const p = payoutFor(activityDef(def, a), activityValue(a, m));
-            return { obj: a.title, ofTarget: pct(activityWeight(def, a), 1), bonus: money((w * activityWeight(def, a)) / 100, p), payout: pct(p) };
+            return { label: `${a.title} · ${pct(activityWeight(def, a))}`, payout: p, reached: p > 0 };
           }),
-          actual: item.actual != null ? { ...actual, obj: pct(item.actual, 1) } : actual,
-          targetValue: tr("Attività del progetto"),
+          targetValue: "100%",
+          actual: measured ? pct(item.actual!, 1) : undefined,
+          ofTarget: measured ? item.actual : undefined,
           payout,
+          measured,
         },
       ];
     }
 
     const type = typeOf(def);
-    const levels = [...def.levels].sort((a, b) => (type === "data" ? b.target - a.target : a.target - b.target));
-    // levels relative to last year's actual: the target row is the scale's target (whatever it pays)
+    const lowerIsBetter = type === "data";
+    const levels = [...def.levels].sort((a, b) => (lowerIsBetter ? b.target - a.target : a.target - b.target));
+    // levels relative to last year's actual: the target is the scale's target (whatever it pays)
     const rel = def.relative && def.levels.length ? relativeRows(def.relative, def.base ?? 0) : undefined;
     const relTarget = rel?.find((x) => x.isTarget);
     const ti = relTarget ? levels.findIndex((l) => l.target === relTarget.target) : targetIndex(levels);
     const tv = ti >= 0 ? levels[ti].target : undefined;
-    const ofTarget = (v: number) => (tv && type !== "data" && type !== "onoff" ? pct((v / tv) * 100, 1) : undefined);
-    const cell = (l: Level): Cell => ({ obj: formatValue(def, l.target), ofTarget: ofTarget(l.target), bonus: money(w, l.payout), payout: pct(l.payout) });
+    const reached = (l: Level) => measured && (lowerIsBetter ? item.actual! <= l.target : item.actual! >= l.target);
     return [
       {
         item,
         def,
-        below: levels.slice(0, Math.max(ti, 0)).map(cell),
-        target: ti >= 0 ? cell(levels[ti]) : undefined,
-        above: levels.slice(ti + 1).map(cell),
-        actual: item.actual != null ? { ...actual, ofTarget: ofTarget(item.actual) } : actual,
+        steps: levels.map((l, i) => ({ label: formatValue(def, l.target), payout: l.payout, target: i === ti, reached: reached(l) })),
         targetValue: tv != null ? formatValue(def, tv) : undefined,
+        actual: measured ? formatValue(def, item.actual!) : undefined,
+        ofTarget: measured && tv && type !== "data" && type !== "onoff" ? (item.actual! / tv) * 100 : undefined,
         payout,
+        measured,
       },
     ];
   });
 }
+
+const barTone = (p: number) => (p >= 100 ? "bg-emerald-500" : p >= 50 ? "bg-brand" : p > 0 ? "bg-amber-500" : "bg-[#d5dbe5]");
+const textTone = (p: number) => (p >= 100 ? "text-emerald-700" : p > 0 ? "text-ink" : "text-muted");
 
 export function SchedaSheet() {
   const { id } = useParams<{ id: string }>();
@@ -125,26 +126,7 @@ export function SchedaSheet() {
   const { schede, objectives, users, hydrated, globalGate, canEditScheda } = useMbo();
   const { bonusOf, bonusCurrencyOf } = useMboOptions();
   const [personId, setPersonId] = useState<string>();
-  const sheetRef = useRef<HTMLDivElement>(null);
   const s = schedeFind(schede, id);
-
-  // print: shrink the sheet so every objective block fits one landscape page
-  useEffect(() => {
-    const fit = () => {
-      const el = sheetRef.current;
-      if (!el) return;
-      el.style.zoom = "";
-      const page = 1050; // A4 landscape at 96 dpi minus the 8 mm margins
-      if (el.scrollWidth > page) el.style.zoom = String(page / el.scrollWidth);
-    };
-    const reset = () => sheetRef.current && (sheetRef.current.style.zoom = "");
-    window.addEventListener("beforeprint", fit);
-    window.addEventListener("afterprint", reset);
-    return () => {
-      window.removeEventListener("beforeprint", fit);
-      window.removeEventListener("afterprint", reset);
-    };
-  }, []);
 
   if (!hydrated) return <div className="card h-40 animate-pulse" />;
   if (!s)
@@ -162,27 +144,20 @@ export function SchedaSheet() {
   const person = people.find((p) => p.id === personId) ?? people[0];
   const amount = person && bonusOf ? bonusOf(person) : undefined;
   const currency = (person && bonusCurrencyOf?.(person)) || "€";
-  const gateOk = globalGateMet(objectives, globalGate) && thresholdMet(objectives, s);
-  const money = (weight: number, payout: number) => (amount != null ? nf((amount * weight * payout) / 10000) : undefined);
-  const columns = columnsOf(s, objectives, gateOk, money);
   const withBonus = amount != null;
-  const span = withBonus ? 4 : 3;
-  const maxBelow = Math.max(0, ...columns.map((c) => c.below.length));
-  const maxAbove = Math.max(0, ...columns.map((c) => c.above.length));
-  const measured = columns.some((c) => c.item.actual != null);
-  const totalPayout = columns.reduce((sum, c) => sum + (c.item.weight * c.payout) / 100, 0);
+  const hasGate = !!s.threshold || !!globalGate?.objectiveId;
+  const gateOk = globalGateMet(objectives, globalGate) && thresholdMet(objectives, s);
+  const rows = rowsOf(s, objectives, gateOk);
+  const measuredCount = rows.filter((r) => r.measured).length;
+  const totalWeight = rows.reduce((n, r) => n + r.item.weight, 0);
+  const totalPayout = rows.reduce((n, r) => n + (r.item.weight * r.payout) / 100, 0);
+  const money = (v: number) => `${nf(v)} ${currency}`;
   const sent = (s.letters ?? []).slice(-3).reverse();
 
-  const td = "border-[#e3e7ee] px-2 py-[3px] text-right tabular-nums whitespace-nowrap";
-  const blockStart = "border-l-2 border-l-[#24324a]";
-  const cells = (c: Cell | undefined, band = false) => (
-    <>
-      <td className={`${td} ${blockStart} ${c && c.ofTarget === undefined && c.obj.length > 14 ? "text-left" : ""}`}>{c?.obj ?? ""}</td>
-      <td className={`${td} ${band ? "" : "text-[11px] text-muted"}`}>{c?.ofTarget ?? ""}</td>
-      {withBonus && <td className={td}>{c?.bonus ?? ""}</td>}
-      <td className={`${td} ${band ? "" : "text-[11px]"}`}>{c?.payout ?? ""}</td>
-    </>
-  );
+  const cols = ["#", tr("Obiettivo"), tr("Peso"), tr("Anno precedente"), tr("Livelli"), tr("Target"), tr("Consuntivo"), tr("% target"), tr("Payout"), ...(withBonus ? [tr("Bonus")] : []), tr("Contributo")];
+  const letters = cols.slice(1).map((_, i) => String.fromCharCode(65 + i));
+  const cell = "border-b border-r border-[#e8ecf2] px-2.5 py-2 align-middle";
+  const num = `${cell} text-right tabular-nums whitespace-nowrap`;
 
   return (
     <div className="space-y-3">
@@ -205,176 +180,179 @@ export function SchedaSheet() {
         </div>
       </div>
 
-      <style>{"@media print { @page { size: A4 landscape; margin: 8mm; } html, body { background: #fff !important; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"}</style>
-      <div ref={sheetRef} className="card overflow-hidden p-5 text-[12.5px] print:overflow-visible print:rounded-none print:border-0 print:p-0 print:!shadow-none">
-        {/* heading + summary */}
-        <div className="flex flex-wrap items-start justify-between gap-5">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[17px] font-bold leading-tight">{s.name}</h1>
-              <StatusPill status={s.status} />
-            </div>
-            <dl className="mt-3 grid grid-cols-[110px_1fr] gap-x-4 gap-y-1 text-[12.5px]">
-              <dt className="text-muted">{tr("Ciclo")}</dt>
-              <dd className="font-semibold">{tr(cycleLabel(s.cycle))}</dd>
-              <dt className="text-muted">{tr("Persona")}</dt>
-              <dd className="font-semibold">
-                {people.length > 1 ? (
-                  <>
-                    <select
-                      className="h-6 rounded border border-line bg-white px-1 text-[12.5px] font-semibold outline-none focus:border-brand print:hidden"
-                      value={person?.id}
-                      onChange={(e) => setPersonId(e.target.value)}
-                      aria-label={tr("Persona della scheda")}
-                    >
-                      {people.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {fullName(p)}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="hidden print:inline">{person ? fullName(person) : "—"}</span>
-                  </>
-                ) : person ? (
-                  fullName(person)
-                ) : (
-                  "—"
-                )}
-              </dd>
-              <dt className="text-muted">{tr("Società")}</dt>
-              <dd className="font-semibold">{person?.company || "—"}</dd>
-              {person?.role && (
-                <>
-                  <dt className="text-muted">{tr("Ruolo")}</dt>
-                  <dd className="font-semibold">{person.role}</dd>
-                </>
-              )}
-              {withBonus && (
-                <>
-                  <dt className="text-muted">{tr("Bonus target")}</dt>
-                  <dd className="font-semibold tabular-nums">{tr("{0} al 100%", [`${nf(amount)} ${currency}`])}</dd>
-                </>
-              )}
-            </dl>
-          </div>
-
-          <table className="border border-[#c9d1de] text-[12px]">
-            <thead>
-              <tr className={HEAD}>
-                <th className="px-2.5 py-1 text-left font-semibold">{tr("Obiettivo")}</th>
-                <th className="border-l border-white/20 px-2.5 py-1 font-semibold">{tr("Peso")}</th>
-                <th className="border-l border-white/20 px-2.5 py-1 font-semibold">{tr("Anno precedente")}</th>
-                <th className="border-l border-white/20 px-2.5 py-1 font-semibold">{tr("Target")}</th>
-                <th className="border-l border-white/20 px-2.5 py-1 font-semibold">{tr("Consuntivo")}</th>
-                <th className="border-l border-white/20 px-2.5 py-1 font-semibold">{tr("Payout")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {columns.map((c) => (
-                <tr key={c.item.id} className="border-t border-[#e3e7ee]">
-                  <td className="max-w-[240px] truncate px-2.5 py-0.5 font-semibold">{c.def.name}</td>
-                  <td className="border-l border-[#e3e7ee] px-2.5 py-0.5 text-right tabular-nums">{pct(c.item.weight)}</td>
-                  <td className="border-l border-[#e3e7ee] px-2.5 py-0.5 text-right tabular-nums">{c.def.base != null && c.def.base > 0 ? formatValue(c.def, c.def.base) : "—"}</td>
-                  <td className="border-l border-[#e3e7ee] px-2.5 py-0.5 text-right tabular-nums">{c.targetValue ?? "—"}</td>
-                  <td className="border-l border-[#e3e7ee] px-2.5 py-0.5 text-right font-semibold tabular-nums">{c.item.actual != null ? c.actual.obj : "—"}</td>
-                  <td className="border-l border-[#e3e7ee] px-2.5 py-0.5 text-right font-semibold tabular-nums">{c.item.actual != null ? pct(c.payout) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <style>{"@media print { @page { size: A4 landscape; margin: 10mm; } html, body { background: #fff !important; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"}</style>
+      <div className="card overflow-hidden text-[12.5px] print:rounded-none print:border-0 print:!shadow-none">
+        {/* sheet title + heading cells */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#e8ecf2] px-5 pb-3 pt-4">
+          <h1 className="text-[16px] font-bold leading-tight">{s.name}</h1>
+          <StatusPill status={s.status} />
+        </div>
+        <div className="grid grid-cols-2 border-b border-[#e8ecf2] sm:grid-cols-3 lg:grid-cols-5">
+          <InfoCell label={tr("Persona")}>
+            {people.length > 1 ? (
+              <>
+                <select
+                  className="-ml-1 h-6 max-w-full rounded border border-transparent bg-transparent px-0.5 text-[13px] font-semibold outline-none hover:border-line focus:border-brand print:hidden"
+                  value={person?.id}
+                  onChange={(e) => setPersonId(e.target.value)}
+                  aria-label={tr("Persona della scheda")}
+                >
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {fullName(p)}
+                    </option>
+                  ))}
+                </select>
+                <span className="hidden print:inline">{person ? fullName(person) : "—"}</span>
+              </>
+            ) : person ? (
+              fullName(person)
+            ) : (
+              "—"
+            )}
+          </InfoCell>
+          <InfoCell label={tr("Ciclo")}>{tr(cycleLabel(s.cycle))}</InfoCell>
+          <InfoCell label={tr("Società")}>{person?.company || "—"}</InfoCell>
+          <InfoCell label={tr("Ruolo")}>{person?.role || "—"}</InfoCell>
+          <InfoCell label={tr("Bonus target")}>{withBonus ? tr("{0} al 100%", [money(amount)]) : "—"}</InfoCell>
         </div>
 
-        {/* calculation grid */}
-        {columns.length === 0 ? (
-          <p className="mt-6 text-center text-[12.5px] text-muted">{tr("La scheda non ha ancora obiettivi.")}</p>
+        {/* figures */}
+        <div className={`grid gap-3 px-5 py-4 sm:grid-cols-2 ${withBonus ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          <Figure label={tr("Payout totale")} value={measuredCount ? pct(totalPayout, 1) : "—"}>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eef1f5]">
+              <div className={`h-full rounded-full ${barTone(totalPayout)}`} style={{ width: `${Math.min(totalPayout, 100)}%` }} />
+            </div>
+          </Figure>
+          {withBonus && <Figure label={tr("Bonus maturato")} value={measuredCount ? money((amount * totalPayout) / 100) : "—"} />}
+          <Figure label={tr("Obiettivi consuntivati")} value={`${measuredCount} / ${rows.length}`} />
+          <Figure
+            label={tr("Soglia")}
+            value={!hasGate ? tr("Nessuna") : gateOk ? tr("Raggiunta") : tr("Non raggiunta")}
+            tone={!hasGate ? undefined : gateOk ? "text-emerald-700" : "text-red-600"}
+          />
+        </div>
+
+        {/* the sheet */}
+        {rows.length === 0 ? (
+          <p className="border-t border-[#e8ecf2] px-5 py-8 text-center text-[12.5px] text-muted">{tr("La scheda non ha ancora obiettivi.")}</p>
         ) : (
-          <div className="thin-scroll mt-5 overflow-x-auto print:overflow-visible">
-            <table className="w-full min-w-max border-collapse border border-[#c9d1de] text-[12px]">
+          <div className="thin-scroll overflow-x-auto border-t border-[#e8ecf2] print:overflow-visible">
+            <table className="w-full min-w-[1080px] border-separate border-spacing-0 text-[12.5px]">
               <thead>
-                <tr className={HEAD}>
-                  <th className="w-[96px] px-2 py-2" />
-                  {columns.map((c) => (
-                    <th key={c.item.id} colSpan={span} className={`${blockStart} px-3 py-1.5 text-center text-[12.5px] font-semibold leading-tight`}>
-                      {pct(c.item.weight)}
-                      <span className="block max-w-[320px] truncate">{c.def.name}</span>
+                <tr className="text-[10px] font-semibold text-faint print:hidden">
+                  <th className="w-9 border-b border-r border-[#e8ecf2] bg-[#f6f8fb]" />
+                  {letters.map((l) => (
+                    <th key={l} className="border-b border-r border-[#e8ecf2] bg-[#f6f8fb] py-0.5 text-center font-semibold last:border-r-0">
+                      {l}
                     </th>
                   ))}
                 </tr>
-                <tr className="border-b border-[#c9d1de] bg-canvas text-[10.5px] font-bold uppercase tracking-wide text-muted">
-                  <th />
-                  {columns.map((c) => (
-                    <Fragment key={c.item.id}>
-                      <th className={`${blockStart} px-2 py-1 text-center`}>{tr("Valore")}</th>
-                      <th className="px-2 py-1 text-center">{tr("% target")}</th>
-                      {withBonus && <th className="px-2 py-1 text-center">{tr("Bonus")}</th>}
-                      <th className="px-2 py-1 text-center">{tr("Payout")}</th>
-                    </Fragment>
+                <tr className="text-[10.5px] font-bold uppercase tracking-wide text-muted">
+                  {cols.map((c, i) => (
+                    <th
+                      key={c}
+                      className={`whitespace-nowrap border-b border-r border-[#e8ecf2] bg-white px-2.5 py-2 last:border-r-0 ${i === 0 ? "w-9 bg-[#f6f8fb] text-center text-faint" : i === 1 || i === 4 ? "text-left" : "text-right"}`}
+                    >
+                      {c}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {Array.from({ length: maxBelow }, (_, r) => (
-                  <tr key={`b${r}`} className="border-t border-[#eef1f5]">
-                    <td />
-                    {columns.map((c) => {
-                      const k = r - (maxBelow - c.below.length);
-                      return <Fragment key={c.item.id}>{cells(k >= 0 ? c.below[k] : undefined)}</Fragment>;
-                    })}
+                {rows.map((r, n) => (
+                  <tr key={r.item.id} className="group">
+                    <td className="w-9 border-b border-r border-[#e8ecf2] bg-[#f6f8fb] text-center text-[11px] font-semibold tabular-nums text-faint">{n + 1}</td>
+                    <td className={`${cell} min-w-[220px] group-hover:bg-[#f8fafd]`}>
+                      <span className="block font-semibold leading-snug">{r.def.name}</span>
+                      <span className="block text-[11px] text-muted">
+                        {tr(typeLabel(r.def))}
+                        {typeOf(r.def) !== "onoff" && ` · ${r.def.calc === "lineare" ? tr("Lineare") : tr("A scaglioni")}`}
+                      </span>
+                    </td>
+                    <td className={`${num} font-semibold group-hover:bg-[#f8fafd]`}>{pct(r.item.weight)}</td>
+                    <td className={`${num} text-muted group-hover:bg-[#f8fafd]`}>{r.def.base != null && r.def.base > 0 ? formatValue(r.def, r.def.base) : "—"}</td>
+                    <td className={`${cell} group-hover:bg-[#f8fafd]`}>
+                      <div className="flex max-w-[340px] flex-wrap gap-1">
+                        {r.steps.map((st, i) => (
+                          <span
+                            key={i}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                              st.reached ? "bg-brand text-white" : "bg-[#f1f4f8] text-ink/80"
+                            } ${st.target ? "ring-1 ring-brand ring-offset-1" : ""}`}
+                          >
+                            {st.label}
+                            <span className={st.reached ? "text-white/75" : "text-muted"}>→ {pct(st.payout)}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className={`${num} group-hover:bg-[#f8fafd]`}>{r.targetValue ?? "—"}</td>
+                    <td className={`${num} font-semibold group-hover:bg-[#f8fafd]`}>{r.actual ?? <span className="font-normal text-faint">—</span>}</td>
+                    <td className={`${num} text-muted group-hover:bg-[#f8fafd]`}>{r.ofTarget != null ? pct(r.ofTarget, 1) : "—"}</td>
+                    <td className={`${num} group-hover:bg-[#f8fafd]`}>
+                      {r.measured ? (
+                        <span className="inline-flex items-center gap-2">
+                          <span className="h-1.5 w-12 overflow-hidden rounded-full bg-[#eef1f5]">
+                            <span className={`block h-full rounded-full ${barTone(r.payout)}`} style={{ width: `${Math.min(r.payout, 100)}%` }} />
+                          </span>
+                          <span className={`w-11 font-semibold ${textTone(r.payout)}`}>{pct(r.payout)}</span>
+                        </span>
+                      ) : (
+                        <span className="text-faint">{tr("Da consuntivare")}</span>
+                      )}
+                    </td>
+                    {withBonus && <td className={`${num} group-hover:bg-[#f8fafd]`}>{r.measured ? money((amount * r.item.weight * r.payout) / 10000) : "—"}</td>}
+                    <td className={`${num} border-r-0 font-semibold group-hover:bg-[#f8fafd]`}>{r.measured ? pct((r.item.weight * r.payout) / 100, 1) : "—"}</td>
                   </tr>
                 ))}
-                <tr className={`${BAND} border-y border-[#c9d1de]`}>
-                  <td className="px-2 py-1 text-center">{tr("Target")}</td>
-                  {columns.map((c) => (
-                    <Fragment key={c.item.id}>{cells(c.target, true)}</Fragment>
-                  ))}
-                </tr>
-                {Array.from({ length: maxAbove }, (_, r) => (
-                  <tr key={`a${r}`} className="border-t border-[#eef1f5]">
-                    <td />
-                    {columns.map((c) => (
-                      <Fragment key={c.item.id}>{cells(c.above[r])}</Fragment>
-                    ))}
-                  </tr>
-                ))}
-                <tr className="h-2">
-                  <td colSpan={1 + columns.length * span} />
-                </tr>
-                <tr className="border-y-2 border-[#24324a] bg-[#eef2f8] font-bold">
-                  <td className="px-2 py-1 text-center">{tr("Consuntivo")}</td>
-                  {columns.map((c) => (
-                    <Fragment key={c.item.id}>{cells(c.actual, true)}</Fragment>
-                  ))}
+                <tr className="bg-brand-soft/50 font-bold">
+                  <td className="w-9 border-r border-[#e8ecf2] bg-[#f6f8fb]" />
+                  <td className="border-r border-[#e8ecf2] px-2.5 py-2.5">{tr("Totale")}</td>
+                  <td className={`border-r border-[#e8ecf2] px-2.5 py-2.5 text-right tabular-nums ${totalWeight !== 100 ? "text-amber-700" : ""}`}>{pct(totalWeight)}</td>
+                  <td className="border-r border-[#e8ecf2]" colSpan={5} />
+                  <td className="border-r border-[#e8ecf2] px-2.5 py-2.5 text-right tabular-nums">{measuredCount ? pct(totalPayout, 1) : "—"}</td>
+                  {withBonus && <td className="border-r border-[#e8ecf2] px-2.5 py-2.5 text-right tabular-nums">{measuredCount ? money((amount * totalPayout) / 100) : "—"}</td>}
+                  <td className="px-2.5 py-2.5 text-right tabular-nums">{measuredCount ? pct(totalPayout, 1) : "—"}</td>
                 </tr>
               </tbody>
             </table>
           </div>
         )}
 
-        {!gateOk && <p className="mt-3 text-[12px] font-semibold text-red-600">{tr("Soglia non raggiunta: la scheda non matura alcun payout.")}</p>}
-
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
-          <div className="text-[11.5px] text-muted print:hidden">
-            {sent.map((l) => (
-              <p key={`${l.template}${l.userId}${l.at}`}>
-                {tr("Lettera «{0}» inviata a {1} il {2}", [
-                  l.template,
-                  (() => {
-                    const u = users.find((x) => x.id === l.userId);
-                    return u ? fullName(u) : "—";
-                  })(),
-                  new Date(l.at).toLocaleDateString(localeTag()),
-                ])}
-              </p>
-            ))}
+        {(!gateOk || sent.length > 0) && (
+          <div className="space-y-1 border-t border-[#e8ecf2] px-5 py-3">
+            {!gateOk && <p className="text-[12px] font-semibold text-red-600">{tr("Soglia non raggiunta: la scheda non matura alcun payout.")}</p>}
+            {sent.map((l) => {
+              const u = users.find((x) => x.id === l.userId);
+              return (
+                <p key={`${l.template}${l.userId}${l.at}`} className="text-[11.5px] text-muted print:hidden">
+                  {tr("Lettera «{0}» inviata a {1} il {2}", [l.template, u ? fullName(u) : "—", new Date(l.at).toLocaleDateString(localeTag())])}
+                </p>
+              );
+            })}
           </div>
-          <div className="inline-flex items-center gap-4 border-2 border-[#24324a] px-3 py-1.5 text-[13px] font-bold">
-            <span>{tr("Payout totale")}</span>
-            <span className="tabular-nums">{measured ? pct(totalPayout, 1) : "—"}</span>
-            {withBonus && <span className="tabular-nums">{measured ? `${nf((amount * totalPayout) / 100)} ${currency}` : "—"}</span>}
-          </div>
-        </div>
+        )}
       </div>
+    </div>
+  );
+}
 
+function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 border-r border-[#e8ecf2] px-5 py-2.5 last:border-r-0">
+      <span className="block text-[10.5px] font-bold uppercase tracking-wide text-muted">{label}</span>
+      <span className="mt-0.5 block truncate text-[13px] font-semibold">{children}</span>
+    </div>
+  );
+}
+
+function Figure({ label, value, tone = "", children }: { label: string; value: string; tone?: string; children?: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-[#e8ecf2] bg-[#fbfcfe] px-3.5 py-2.5">
+      <span className="block text-[10.5px] font-bold uppercase tracking-wide text-muted">{label}</span>
+      <span className={`mt-0.5 block text-[18px] font-bold tabular-nums leading-tight ${tone}`}>{value}</span>
+      {children}
     </div>
   );
 }
