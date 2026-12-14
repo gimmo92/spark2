@@ -3,18 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CalendarRange, ChevronDown, ChevronRight, Clock, Layers, Plus, Search, Users } from "lucide-react";
+import { CalendarRange, Clock, Layers, Plus, Search, Users } from "lucide-react";
 import { FilterMenu, PrimaryButton, Switch, Tooltip, inputCls, tr } from "@spark/core";
-import { LEVELS, LEVEL_LABEL, currentCycle, expectedProgress, healthOf, isStale, newOkr, okrProgress, okrStats, okrTree, type Okr, type OkrNode } from "../lib/okr";
+import { LEVELS, LEVEL_LABEL, currentCycle, expectedProgress, healthOf, isStale, newOkr, okrProgress, okrStats, type Okr } from "../lib/okr";
 import { sampleOkrs } from "../lib/sample";
 import { useOkrs } from "../store";
 import { OkrEditor } from "./OkrEditor";
+import { OkrTreeView } from "./OkrTreeView";
 import { HealthPill, Progress, Tabs, Tile, cycleLabel, pct, td, th } from "./parts";
 
-type View = "elenco" | "allineamento" | "andamento";
+type View = "elenco" | "albero" | "andamento";
 const href = (id: string) => `/okr/dettaglio?id=${encodeURIComponent(id)}`;
 
-/** OKR: the list of objectives, how they support each other, how they are going. */
+/** OKR: the list of objectives, their alignment as a tree, how they are going. */
 export function OkrPage() {
   const t = useOkrs();
   const router = useRouter();
@@ -44,7 +45,7 @@ export function OkrPage() {
           onChange={setView}
           options={[
             { value: "elenco", label: "Elenco" },
-            { value: "allineamento", label: "Allineamento" },
+            { value: "albero", label: "Albero" },
             { value: "andamento", label: "Andamento" },
           ]}
         />
@@ -97,12 +98,8 @@ export function OkrPage() {
         </div>
       ) : view === "elenco" ? (
         <List list={list} />
-      ) : view === "allineamento" ? (
-        <div className="card p-3">
-          {okrTree(list).map((n) => (
-            <TreeRow key={n.okr.id} node={n} depth={0} />
-          ))}
-        </div>
+      ) : view === "albero" ? (
+        <OkrTreeView list={list} />
       ) : (
         <Trend list={list} />
       )}
@@ -160,35 +157,6 @@ function List({ list }: { list: Okr[] }) {
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function TreeRow({ node, depth }: { node: OkrNode; depth: number }) {
-  const t = useOkrs();
-  const [open, setOpen] = useState(depth < 1);
-  const o = node.okr;
-  return (
-    <div>
-      <div className="flex items-center gap-2 rounded-lg py-1.5 pr-2 hover:bg-canvas" style={{ paddingLeft: depth * 24 + 4 }}>
-        {node.children.length ? (
-          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? tr("Chiudi") : tr("Apri")} className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted hover:text-ink">
-            {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          </button>
-        ) : (
-          <span className="w-6 shrink-0" />
-        )}
-        <span className="min-w-0 flex-1">
-          <Link href={href(o.id)} className="block truncate text-[13px] font-semibold hover:text-brand">
-            {o.title}
-          </Link>
-          <span className="block truncate text-[11.5px] text-muted">
-            {o.level === "team" ? o.team : tr(LEVEL_LABEL[o.level])} · {t.ownerName(o)}
-          </span>
-        </span>
-        <Progress value={okrProgress(o)} health={healthOf(o)} className="w-[190px] shrink-0" />
-      </div>
-      {open && node.children.map((c) => <TreeRow key={c.okr.id} node={c} depth={depth + 1} />)}
     </div>
   );
 }
