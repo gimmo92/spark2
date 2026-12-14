@@ -1,5 +1,5 @@
 // Demo of the locked modules: the answers to the app's own /api (which the demo never calls).
-import { demoWorkflow, tr, type AskQuery, type DemoAnswer, type DemoRequest, type SparkModule, type User } from "@spark/core";
+import { demoWorkflow, demoWorkflowAssistant, tr, type AskQuery, type DemoAnswer, type DemoRequest, type SparkModule, type User } from "@spark/core";
 import { buildReport, reportList, type Appraisal, type AppraisalForm, type Calibration } from "@spark/appraisal";
 import { demoCompensationApi } from "@spark/transparency";
 import { DEFAULT_SKILL_SETTINGS, defaultBehaviours, type Skill } from "@spark/skills";
@@ -143,8 +143,8 @@ export const demoApi =
       case "/api/workflow":
         return demoWorkflow(r, modules, COMPANY);
       case "/api/workflow/assistant":
-        // the AI assistant isn't part of the demo: its panel opens empty
-        return get ? { body: { chat: null, ai: true } } : undefined;
+        // answered in the browser by simple rules: no AI call in the demo
+        return demoWorkflowAssistant(r, modules);
       case "/api/appraisal/report":
         return appraisalReport(r);
       case "/api/skills/generate":

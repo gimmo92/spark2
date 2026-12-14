@@ -172,7 +172,11 @@ export function ObiettiviTable() {
     const out = new Set<string>();
     for (const s of schede) {
       if (!s.assigneeIds.some((id) => ids.has(id))) continue;
-      for (const it of s.items) if (it.objectiveId) out.add(it.objectiveId);
+      // personalized copies count under their catalog objective
+      for (const it of s.items) {
+        const id = it.custom ? it.custom.originId : it.objectiveId;
+        if (id) out.add(id);
+      }
       if (s.threshold?.objectiveId) out.add(s.threshold.objectiveId);
     }
     return out;

@@ -33,6 +33,7 @@ export * from "./ask/sources";
 export * from "./ask/AskMyData";
 export * from "./demo/demo";
 export * from "./demo/workflow";
+export * from "./demo/workflowAssistant";
 export * from "./people/MyProfile";
 export * from "./people/invites";
 export * from "./people/tenants";
