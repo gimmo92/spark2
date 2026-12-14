@@ -11,7 +11,7 @@ import { MultiSelect } from "@spark/core";
 import { RelativeLevelsEditor, Block, ChoiceButtons, CustomObjectiveEditor, LevelsEditor, PresetPicker, SectionTitle, baseError, customError, levelsError } from "./SchedaEditor";
 import { CATEGORY_ICON } from "./ObiettiviTable";
 import { StatusPill } from "./SchedeTable";
-import { GhostButton, PrimaryButton, inputCls } from "@spark/core";
+import { GhostButton, Modal, PrimaryButton, inputCls } from "@spark/core";
 import { useLinkableAppraisals, type AppraisalLink, type LinkableAppraisal } from "../lib/appraisalLink";
 import { tr } from "@spark/core";
 
@@ -53,17 +53,7 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
   const options = useMboOptions();
   const byUser = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
-  const [draft, setDraft] = useState<ObjectiveDef>(
-    def ?? {
-      id: "draft",
-      name: "",
-      description: "",
-      category: CATEGORIES[0],
-      cycle: "2026",
-      type: "quantitativo",
-      ...typeDefaults("quantitativo"),
-    },
-  );
+  const [draft, setDraft] = useState<ObjectiveDef>(def ?? newObjectiveDraft());
   // initial assignments = schede that already contain this objective as a weighted item
   const [assignments, setAssignments] = useState<Record<string, Assignment>>(() => {
     const out: Record<string, Assignment> = {};
@@ -116,8 +106,7 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
   };
   const patchAssignment = (id: string, p: Partial<Assignment>) => setAssignments((a) => ({ ...a, [id]: { ...a[id], ...p } }));
 
-  const appraisals = useLinkableAppraisals();
-  const draftError = customError(draft) ?? (typeOf(draft) === "valutazione" && !draft.appraisal?.ids.length ? "Scegli almeno una valutazione" : null);
+  const draftError = objectiveError(draft);
   // levels per activity: per-scheda target/payout overrides don't apply
   const perActivity = typeOf(draft) === "progetto" && !!draft.activityLevels;
   // levels in % of last year / of the target / fixed (relativeLevels option): no per-scheda levels;
@@ -125,7 +114,6 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
   const relative = typeOf(draft) === "quantitativo" && (!!options.relativeLevels || !!draft.relative);
   const scaled: ObjectiveDef = relative ? { ...draft, relative: draft.relative ?? toRelative(draft.levels) } : draft;
   const withBase = !!scaled.relative && needsBase(scaled.relative);
-  const nameError = submitted && !draft.name.trim() ? "Inserisci la descrizione dell'obiettivo" : null;
   const rowErrors: Record<string, string> = {};
   for (const [id, a] of Object.entries(assignments)) {
     if (!(a.weight > 0 && a.weight <= 100)) rowErrors[id] = "Il peso deve essere tra 1 e 100%";
@@ -153,22 +141,7 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
       notify(tr("Controlla i campi evidenziati"));
       return;
     }
-    const data = {
-      name: draft.name.trim(),
-      description: draft.description?.trim() ?? "",
-      type: typeOf(draft),
-      activities: typeOf(draft) === "progetto" ? (draft.activities ?? []).map((x) => ({ ...x, title: x.title.trim() })).filter((x) => x.title) : undefined,
-      weightedActivities: typeOf(draft) === "progetto" && draft.weightedActivities ? true : undefined,
-      activityLevels: typeOf(draft) === "progetto" && draft.activityLevels ? true : undefined,
-      relative: relative ? scaled.relative : undefined,
-      lastYear: draft.lastYear != null && draft.lastYear > 0 ? draft.lastYear : undefined,
-      appraisal: typeOf(draft) === "valutazione" ? draft.appraisal : undefined,
-      category: draft.category,
-      cycle: draft.cycle,
-      unit: draft.unit.trim(),
-      calc: draft.calc,
-      levels: [...draft.levels].sort((a, b) => a.target - b.target),
-    };
+    const data = objectiveData(draft, !!options.relativeLevels);
     let objectiveId: string;
     if (def) {
       updateObjective(def.id, data);
@@ -243,47 +216,7 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
         </div>
       </div>
 
-      <section className="card p-5">
-        <SectionTitle n={1} title={tr("Obiettivo")} />
-        <div className="grid gap-4">
-          <Block label={tr("Descrizione obiettivo")} error={nameError ?? undefined}>
-            <input
-              autoFocus
-              className={inputCls}
-              value={draft.name}
-              onChange={(e) => patch({ name: e.target.value })}
-              placeholder={tr("es. Lancio nuova linea prodotto")}
-            />
-          </Block>
-          <Block label={tr("Livello")}>
-            <ChoiceButtons
-              label={tr("Livello")}
-              options={CATEGORIES.map((c) => ({
-                value: c,
-                label: c,
-                icon: CATEGORY_ICON[c] ?? Layers,
-              }))}
-              value={draft.category ?? CATEGORIES[0]}
-              onChange={(category) => patch({ category })}
-            />
-          </Block>
-          <Block label={tr("Dettagli")}>
-            <textarea
-              rows={2}
-              className={`${inputCls} resize-y`}
-              value={draft.description ?? ""}
-              onChange={(e) => patch({ description: e.target.value })}
-              placeholder={tr("es. Ricavi netti da controllo di gestione, consuntivati a fine anno")}
-            />
-          </Block>
-        </div>
-      </section>
-
-      <section className="card p-5">
-        <SectionTitle n={2} title={tr("Misurazione e livelli standard")} />
-        <CustomObjectiveEditor def={draft} onChange={patch} showName={false} lastYearField appraisalType={!!appraisals} error={submitted && !nameError ? (draftError ?? undefined) : undefined} />
-        {typeOf(draft) === "valutazione" && <AppraisalLinkEditor list={appraisals ?? []} value={draft.appraisal} onChange={(appraisal) => patch({ appraisal })} />}
-      </section>
+      <ObjectiveFields draft={draft} patch={patch} submitted={submitted} />
 
       <section className="card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -506,6 +439,166 @@ function ObiettivoEditor({ def }: { def?: ObjectiveDef }) {
 
       <div className="flex justify-end">{actions}</div>
     </div>
+  );
+}
+
+/** Error of an objective's definition (name, levels, appraisal link). */
+export const objectiveError = (draft: ObjectiveDef) =>
+  customError(draft) ?? (typeOf(draft) === "valutazione" && !draft.appraisal?.ids.length ? "Scegli almeno una valutazione" : null);
+
+/** Catalog record fields of an objective being saved (with the `relativeLevels` option quantitative ones keep a scale). */
+export function objectiveData(draft: ObjectiveDef, relativeOption: boolean) {
+  const type = typeOf(draft);
+  const relative = type === "quantitativo" && (relativeOption || !!draft.relative);
+  return {
+    name: draft.name.trim(),
+    description: draft.description?.trim() ?? "",
+    type,
+    activities: type === "progetto" ? (draft.activities ?? []).map((x) => ({ ...x, title: x.title.trim() })).filter((x) => x.title) : undefined,
+    weightedActivities: type === "progetto" && draft.weightedActivities ? true : undefined,
+    activityLevels: type === "progetto" && draft.activityLevels ? true : undefined,
+    relative: relative ? (draft.relative ?? toRelative(draft.levels)) : undefined,
+    lastYear: draft.lastYear != null && draft.lastYear > 0 ? draft.lastYear : undefined,
+    appraisal: type === "valutazione" ? draft.appraisal : undefined,
+    category: draft.category,
+    cycle: draft.cycle,
+    unit: draft.unit.trim(),
+    calc: draft.calc,
+    levels: [...draft.levels].sort((a, b) => a.target - b.target),
+  };
+}
+
+export const newObjectiveDraft = (cycle = "2026"): ObjectiveDef => ({
+  id: "draft",
+  name: "",
+  description: "",
+  category: CATEGORIES[0],
+  cycle,
+  type: "quantitativo",
+  ...typeDefaults("quantitativo"),
+});
+
+/**
+ * The fields of a catalog objective (description, level, details, measurement and standard levels): the page
+ * Obiettivi → Nuovo / Modifica and the popup of the scheda editor show the same ones. `inModal` adds the cycle
+ * (the page has it in its header) and drops the cards.
+ */
+export function ObjectiveFields({
+  draft,
+  patch,
+  submitted,
+  inModal = false,
+}: {
+  draft: ObjectiveDef;
+  patch: (p: Partial<ObjectiveDef>) => void;
+  submitted: boolean;
+  inModal?: boolean;
+}) {
+  const appraisals = useLinkableAppraisals();
+  const nameError = submitted && !draft.name.trim() ? "Inserisci la descrizione dell'obiettivo" : null;
+  const draftError = objectiveError(draft);
+  const box = inModal ? "" : "card p-5";
+  return (
+    <>
+      <section className={box}>
+        <SectionTitle n={1} title={tr("Obiettivo")} />
+        <div className="grid gap-4">
+          <div className={inModal ? "grid gap-4 sm:grid-cols-[1fr_200px]" : ""}>
+            <Block label={tr("Descrizione obiettivo")} error={nameError ?? undefined}>
+              <input
+                autoFocus
+                className={inputCls}
+                value={draft.name}
+                onChange={(e) => patch({ name: e.target.value })}
+                placeholder={tr("es. Lancio nuova linea prodotto")}
+              />
+            </Block>
+            {inModal && (
+              <Block label={tr("Anno o periodo di riferimento")}>
+                <select className={inputCls} value={draft.cycle ?? "2026"} onChange={(e) => patch({ cycle: e.target.value })}>
+                  {CYCLES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {tr(c.label)}
+                    </option>
+                  ))}
+                </select>
+              </Block>
+            )}
+          </div>
+          <Block label={tr("Livello")}>
+            <ChoiceButtons
+              label={tr("Livello")}
+              options={CATEGORIES.map((c) => ({
+                value: c,
+                label: c,
+                icon: CATEGORY_ICON[c] ?? Layers,
+              }))}
+              value={draft.category ?? CATEGORIES[0]}
+              onChange={(category) => patch({ category })}
+            />
+          </Block>
+          <Block label={tr("Dettagli")}>
+            <textarea
+              rows={2}
+              className={`${inputCls} resize-y`}
+              value={draft.description ?? ""}
+              onChange={(e) => patch({ description: e.target.value })}
+              placeholder={tr("es. Ricavi netti da controllo di gestione, consuntivati a fine anno")}
+            />
+          </Block>
+        </div>
+      </section>
+
+      <section className={inModal ? "mt-6 border-t border-line pt-5" : box}>
+        <SectionTitle n={2} title={tr("Misurazione e livelli standard")} />
+        <CustomObjectiveEditor def={draft} onChange={patch} showName={false} lastYearField appraisalType={!!appraisals} error={submitted && !nameError ? (draftError ?? undefined) : undefined} />
+        {typeOf(draft) === "valutazione" && <AppraisalLinkEditor list={appraisals ?? []} value={draft.appraisal} onChange={(appraisal) => patch({ appraisal })} />}
+      </section>
+    </>
+  );
+}
+
+/**
+ * Popup of the scheda editor: creates a catalog objective (same fields as the Obiettivi page) or edits one.
+ * `onSaved` gets the objective's id (a new one goes into the scheda).
+ */
+export function ObjectiveModal({ def, cycle, onClose, onSaved }: { def?: ObjectiveDef; cycle: string; onClose: () => void; onSaved: (id: string) => void }) {
+  const { addObjective, updateObjective, notify } = useMbo();
+  const options = useMboOptions();
+  const [draft, setDraft] = useState<ObjectiveDef>(() => def ?? newObjectiveDraft(cycle));
+  const [submitted, setSubmitted] = useState(false);
+  const patch = (p: Partial<ObjectiveDef>) => setDraft((d) => ({ ...d, ...p }));
+  const save = () => {
+    setSubmitted(true);
+    if (objectiveError(draft)) {
+      notify(tr("Controlla i campi evidenziati"));
+      return;
+    }
+    const data = objectiveData(draft, !!options.relativeLevels);
+    if (def) {
+      updateObjective(def.id, data);
+      notify(tr("Obiettivo salvato"));
+      onSaved(def.id);
+    } else {
+      const obj = addObjective(data);
+      notify(tr("Obiettivo creato"));
+      onSaved(obj.id);
+    }
+  };
+  return (
+    <Modal
+      title={def ? "Modifica obiettivo" : "Nuovo obiettivo"}
+      onClose={onClose}
+      width="max-w-[860px]"
+      footer={
+        <div className="flex justify-end gap-2">
+          <GhostButton onClick={onClose}>{tr("Annulla")}</GhostButton>
+          <PrimaryButton onClick={save}>{def ? tr("Salva obiettivo") : tr("Crea obiettivo")}</PrimaryButton>
+        </div>
+      }
+    >
+      <ObjectiveFields draft={draft} patch={patch} submitted={submitted} inModal />
+    </Modal>
   );
 }
 

@@ -9,10 +9,10 @@ import {
   ChevronDown,
   Hash,
   ListChecks,
+  Pencil,
   Percent,
   Plus,
   RotateCcw,
-  Sparkles,
   Star,
   ToggleRight,
   Trash2,
@@ -64,6 +64,7 @@ import {
   type SchedaStatus,
 } from "../lib/mbo";
 import { useMbo, useMboOptions } from "../store";
+import { ObjectiveModal } from "./ObiettivoEditor";
 import { MultiSelect } from "@spark/core";
 import { GhostButton, PrimaryButton, Switch, Tooltip, inputCls } from "@spark/core";
 import { localeTag, tr } from "@spark/core";
@@ -171,22 +172,16 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
   const updateCustom = (id: string, patch: Partial<ObjectiveDef>) =>
     setItems((p) => p.map((i) => (i.id === id && i.custom ? { ...i, custom: { ...i.custom, ...patch } } : i)));
 
-  const addCustom = () => {
-    const id = uid("it");
-    setItems((p) => [
-      ...p,
-      {
-        id,
-        weight: 0,
-        custom: {
-          id: uid("cu"),
-          name: "",
-          type: "quantitativo",
-          ...typeDefaults("quantitativo"),
-        },
-      },
-    ]);
-    setExpanded(id);
+  // popup to create a catalog objective (it goes into this scheda) or edit one; the rows only edit target / payout
+  const [objModal, setObjModal] = useState<{ id?: string } | null>(null);
+  const canCatalog = allowed("mbo.catalog.manage");
+  const objectiveSaved = (id: string) => {
+    if (!objModal?.id) {
+      const itemId = uid("it");
+      setItems((p) => [...p, { id: itemId, objectiveId: id, weight: 0 }]);
+      setExpanded(itemId);
+    }
+    setObjModal(null);
   };
   /** The scheda's own levels become the objective's defaults (schede without levels of their own follow them). */
   const setAsDefault = (it: SchedaItem) => {
@@ -389,12 +384,19 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
               searchPlaceholder={tr("Cerca obiettivo…")}
             />
           </Block>
-          <button
-            type="button"
-            onClick={addCustom}
-            className="flex h-[38px] items-center justify-center gap-1.5 rounded-lg border border-dashed border-brand/50 px-3.5 text-[12.5px] font-bold text-brand transition-colors hover:bg-brand-soft"
-          >
-            <Sparkles className="h-3.5 w-3.5" />{" "}{tr("Crea nuovo obiettivo")}</button>
+          {canCatalog ? (
+            <button
+              type="button"
+              onClick={() => setObjModal({})}
+              className="flex h-[38px] items-center justify-center gap-1.5 rounded-lg border border-dashed border-brand/50 px-3.5 text-[12.5px] font-bold text-brand transition-colors hover:bg-brand-soft"
+            >
+              <Plus className="h-3.5 w-3.5" />{" "}{tr("Crea nuovo obiettivo")}</button>
+          ) : (
+            <Tooltip label={tr("Serve il permesso di gestire il catalogo obiettivi")}>
+              <span className="flex h-[38px] cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-dashed border-line px-3.5 text-[12.5px] font-bold text-muted">
+                <Plus className="h-3.5 w-3.5" />{" "}{tr("Crea nuovo obiettivo")}</span>
+            </Tooltip>
+          )}
         </div>
         {err("items") && (
           <p className="mt-3 flex items-center gap-1.5 text-[12px] font-semibold text-red-600">
@@ -454,6 +456,18 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                         <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-muted">%</span>
                       </span>
                     </label>
+                    {!it.custom && canCatalog && (
+                      <Tooltip label={tr("Modifica obiettivo")}>
+                        <button
+                          type="button"
+                          aria-label={tr("Modifica obiettivo")}
+                          onClick={() => setObjModal({ id: it.objectiveId })}
+                          className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-canvas hover:text-ink"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      </Tooltip>
+                    )}
                     <button
                       type="button"
                       aria-label={tr("Rimuovi obiettivo")}
@@ -495,6 +509,15 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
         <GhostButton onClick={() => router.push("/mbo/schede")}>{tr("Annulla")}</GhostButton>
         <PrimaryButton onClick={save}>{scheda ? tr("Salva scheda") : tr("Crea scheda")}</PrimaryButton>
       </div>
+      {objModal && (
+        <ObjectiveModal
+          key={objModal.id ?? "new"}
+          def={objModal.id ? catalogById(objectives, objModal.id) : undefined}
+          cycle={cycle}
+          onClose={() => setObjModal(null)}
+          onSaved={objectiveSaved}
+        />
+      )}
     </div>
   );
 }

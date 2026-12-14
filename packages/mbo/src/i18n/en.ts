@@ -645,4 +645,5 @@ export const EN: Record<string, string> = {
   "Personalizzati": "Customized",
   "Ripristina i livelli standard": "Restore the standard levels",
   "Solo in questa scheda": "Only in this sheet",
+  "Serve il permesso di gestire il catalogo obiettivi": "You need the permission to manage the objectives catalog",
 };
