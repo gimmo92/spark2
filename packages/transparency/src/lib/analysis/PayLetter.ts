@@ -2,7 +2,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { Employee } from "../models/Employee";
 import { PAY_LETTER_MIN_PER_GENDER, SALARY_METRICS } from "../models/constants";
-import { defaultRgaSelection, personPay } from "./RgaComponents";
+import { RGA_COMPONENTS, RGA_LABELS, defaultRgaSelection, personPay } from "./RgaComponents";
 import { LevelTaxonomy } from "./LevelTaxonomy";
 import { yearsOfService } from "./RoleAnalyzer";
 import { SalaryMath } from "./SalaryMath";
@@ -56,14 +56,6 @@ export type PayLetterAssessment =
       avgMenHourly: number | null;
       avgWomenHourly: number | null;
       gapHourlyPct: number | null;
-      vsMenPct: number | null;
-      vsWomenPct: number | null;
-      vsMenText: string;
-      vsWomenText: string;
-      vsMenHourlyPct: number | null;
-      vsWomenHourlyPct: number | null;
-      vsMenHourlyText: string;
-      vsWomenHourlyText: string;
       qualification: string;
       jobFamily: string;
       grade: string;
@@ -76,7 +68,47 @@ export type PayLetterAssessment =
       components: PayLetterComponent[];
       /** Quartile of the requester's base pay in the category (1 = lowest 25%). */
       quartile: 1 | 2 | 3 | 4;
+      /** Requester's gender and the two rows of "Posizionamento del richiedente". */
+      gender: "M" | "F";
+      placement: PayLetterPlacement[];
+      /** Voices counted as variable pay in section 3 (Italian, lower case). */
+      variableVoices: string[];
     };
+
+/**
+ * One row of "Posizionamento del richiedente": the other gender's mean (main comparison) or the
+ * requester's own gender without the requester (reference). Deviation on the RAL FTE only.
+ */
+export interface PayLetterPlacement {
+  kind: "altro" | "stesso";
+  label: string;
+  /** People the means are computed on. */
+  n: number;
+  /** false = under the privacy threshold: no figures shown. */
+  available: boolean;
+  meanFte: number | null;
+  meanHourly: number | null;
+  deviationPct: number | null;
+  text: string;
+}
+
+/** "delle donne" / "degli uomini". */
+const ofGender = (g: "M" | "F") => (g === "F" ? "delle donne" : "degli uomini");
+
+/** Placement text written out, e.g. "Sopra la media delle donne della categoria del 30,00%". */
+export function placementText(pct: number | null, gender: "M" | "F"): string {
+  if (pct == null || !Number.isFinite(pct)) return "n/d";
+  const ref = `la media ${ofGender(gender)} della categoria`;
+  if (Math.abs(pct) < 1) return `In linea con ${ref}`;
+  return `${pct < 0 ? "Sotto" : "Sopra"} ${ref} del ${Math.abs(pct).toFixed(2).replace(".", ",")}%`;
+}
+
+/** Signed deviation with 2 decimals: "+30,00%", "-5,12%" (ASCII minus: the PDF font has no U+2212). */
+export function signedPct(pct: number | null): string {
+  if (pct == null || !Number.isFinite(pct)) return "n/d";
+  const text = Math.abs(pct).toFixed(2).replace(".", ",");
+  return `${pct > 0 ? "+" : pct < 0 ? "-" : ""}${text}%`;
+}
 
 function ccnlOf(person: Employee): string {
   return String(person?.ccnl || "").trim();
@@ -169,17 +201,6 @@ function mean(values: number[]): number | null {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function placement(own: number, reference: number | null): { pct: number | null; text: string } {
-  if (!Number.isFinite(own) || reference == null || reference <= 0) return { pct: null, text: "n/d" };
-  const pct = ((own - reference) / reference) * 100;
-  if (Math.abs(pct) < 0.005) {
-    return { pct: 0, text: "In linea con la media di riferimento" };
-  }
-  const abs = Math.abs(pct).toFixed(2).replace(".", ",");
-  const direction = pct < 0 ? "Sotto" : "Sopra";
-  return { pct, text: `${direction} la media di riferimento del ${abs}%` };
-}
-
 export function assessPayLetter(
   person: Employee,
   peers: Employee[] = [],
@@ -232,10 +253,6 @@ export function assessPayLetter(
     );
   const avgMenHourly = hourlyOf("M");
   const avgWomenHourly = hourlyOf("F");
-  const versusMen = placement(ownFte, avgMen);
-  const versusWomen = placement(ownFte, avgWomen);
-  const versusMenHourly = placement(ownHourly ?? Number.NaN, avgMenHourly);
-  const versusWomenHourly = placement(ownHourly ?? Number.NaN, avgWomenHourly);
   const gapHourlyPct = avgMenHourly == null || avgWomenHourly == null
     ? null
     : SalaryMath.genderPayGapPct(avgMenHourly, avgWomenHourly);
@@ -273,6 +290,32 @@ export function assessPayLetter(
       vsMedianPct: own != null && own > 0 && median ? ((own - median) / median) * 100 : null,
     };
   });
+  // placement: the other gender (main comparison), then the own gender without the requester
+  const own = person.gender === "F" ? "F" : "M";
+  const otherG = own === "F" ? "M" : "F";
+  const row = (kind: "altro" | "stesso", people: Employee[], g: "M" | "F"): PayLetterPlacement => {
+    const fte = people.map(pay).filter((v): v is number => v != null);
+    const available = people.length >= minPerGender && fte.length > 0;
+    const meanFte = available ? mean(fte) : null;
+    const meanHourly = available ? mean(people.map(hourly).filter((v): v is number => v != null)) : null;
+    const deviationPct = meanFte ? ((ownFte - meanFte) / meanFte) * 100 : null;
+    return {
+      kind,
+      label: kind === "altro" ? "Altro genere (confronto principale)" : "Stesso genere (riferimento)",
+      n: people.length,
+      available,
+      meanFte,
+      meanHourly,
+      deviationPct,
+      text: available ? placementText(deviationPct, g) : "Non disponibile (numerosità inferiore alla soglia privacy)",
+    };
+  };
+  const placementRows = [
+    row("altro", others.filter((p) => p.gender === otherG), otherG),
+    row("stesso", others.filter((p) => p.gender === own), own),
+  ];
+  const variableVoices = RGA_COMPONENTS.filter((c) => c.id !== "ral" && rga[c.id]).map((c) => RGA_LABELS[c.id].replace(/^[A-Z](?![A-Z])/, (x) => x.toLowerCase()));
+
   const sortedBase = compared.map(pay).filter((value): value is number => value != null).sort((a, b) => a - b);
   const below = sortedBase.filter((value) => value < ownFte).length;
   const quartile = (Math.min(4, Math.floor((below / Math.max(1, sortedBase.length)) * 4) + 1) as 1 | 2 | 3 | 4);
@@ -296,14 +339,6 @@ export function assessPayLetter(
     avgMenHourly,
     avgWomenHourly,
     gapHourlyPct,
-    vsMenPct: versusMen.pct,
-    vsWomenPct: versusWomen.pct,
-    vsMenText: versusMen.text,
-    vsWomenText: versusWomen.text,
-    vsMenHourlyPct: versusMenHourly.pct,
-    vsWomenHourlyPct: versusWomenHourly.pct,
-    vsMenHourlyText: versusMenHourly.text,
-    vsWomenHourlyText: versusWomenHourly.text,
     qualification: person.qualification || "—",
     jobFamily: person.jobFamily || "—",
     grade: person.grade || "—",
@@ -314,6 +349,9 @@ export function assessPayLetter(
     minPerGender,
     components,
     quartile,
+    gender: own,
+    placement: placementRows,
+    variableVoices,
   };
 }
 
@@ -333,6 +371,12 @@ function stamp(date: Date): string {
 }
 
 export function downloadPayLetter(letter: Exclude<PayLetterAssessment, { ok: false }>): void {
+  const safeName = letter.personName.replace(/[^\w.-]+/g, "-");
+  buildPayLetter(letter).save(`comunicazione-retributiva-${safeName}.pdf`);
+}
+
+/** The letter as a PDF document (not saved). */
+export function buildPayLetter(letter: Exclude<PayLetterAssessment, { ok: false }>): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   doc.setFontSize(9);
@@ -376,12 +420,10 @@ export function downloadPayLetter(letter: Exclude<PayLetterAssessment, { ok: fal
     body: [
       ["RAL annua (FTE)", euro(letter.ownFte)],
       ["Retribuzione oraria", letter.ownHourly == null ? "n/d" : euro(letter.ownHourly)],
-      [
-        "Anzianità di servizio (dati di origine)",
-        letter.seniorityYears == null
-          ? "—"
-          : `${String(letter.seniorityYears).replace(".", ",")} anni`,
-      ],
+      // no row when the file has no seniority
+      ...(letter.seniorityYears == null
+        ? []
+        : [["Anzianità di servizio (dati di origine)", `${String(letter.seniorityYears).replace(".", ",")} anni`]]),
     ],
     styles: { fontSize: 9 },
     headStyles: { fillColor: [45, 62, 80] },
@@ -407,7 +449,7 @@ export function downloadPayLetter(letter: Exclude<PayLetterAssessment, { ok: fal
     || (letter.scope === "group" && environmentalAnnex(letter.ccnl));
   const contractText = dropsContract ? "" : `, stesso CCNL («${letter.ccnl}»)`;
   const category = doc.splitTextToSize(
-    `Categoria di riferimento ${letter.perimeterText}: stesso livello di inquadramento («${letter.levelLabel}»)${contractText}, inclusa la retribuzione del richiedente. Numerosità: ${letter.categorySize} (uomini: ${letter.nMen}, donne: ${letter.nWomen}). Soglia privacy: ${letter.minPerGender} persone per genere, escluso il richiedente. Le medie di categoria includono il richiedente.`,
+    `Categoria di riferimento ${letter.perimeterText}: stesso livello di inquadramento («${letter.levelLabel}»)${contractText}, inclusa la retribuzione del richiedente. Numerosità: ${letter.categorySize} (uomini: ${letter.nMen}, donne: ${letter.nWomen}). Soglia privacy: ${letter.minPerGender} persone per genere, escluso il richiedente. Le medie di categoria per genere includono il richiedente; nel posizionamento del richiedente, la media del suo stesso genere è calcolata escludendolo.`,
     pageWidth - MARGIN * 2
   );
   doc.text(category, MARGIN, y);
@@ -435,37 +477,25 @@ export function downloadPayLetter(letter: Exclude<PayLetterAssessment, { ok: fal
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN, right: MARGIN },
-    head: [["Riferimento", "Media categoria", "Scostamento %", "Posizionamento"]],
-    body: [
-      [
-        "Media RAL donne",
-        euro(letter.avgWomen),
-        deviation(letter.vsWomenPct),
-        letter.vsWomenText,
-      ],
-      [
-        "Media RAL uomini",
-        euro(letter.avgMen),
-        deviation(letter.vsMenPct),
-        letter.vsMenText,
-      ],
-      [
-        "Media oraria donne",
-        letter.avgWomenHourly == null ? "n/d" : euro(letter.avgWomenHourly),
-        deviation(letter.vsWomenHourlyPct),
-        letter.vsWomenHourlyText,
-      ],
-      [
-        "Media oraria uomini",
-        letter.avgMenHourly == null ? "n/d" : euro(letter.avgMenHourly),
-        deviation(letter.vsMenHourlyPct),
-        letter.vsMenHourlyText,
-      ],
-    ],
+    head: [["Riferimento", "Media RAL FTE", "Media oraria", "Scostamento %", "Posizionamento"]],
+    body: letter.placement.map((r) =>
+      r.available
+        ? [r.label, euro(r.meanFte ?? 0), r.meanHourly == null ? "n/d" : euro(r.meanHourly), signedPct(r.deviationPct), r.text]
+        : [r.label, { content: r.text, colSpan: 4, styles: { fontStyle: "italic" as const } }],
+    ),
     styles: { fontSize: 8 },
     headStyles: { fillColor: [45, 62, 80] },
+    columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 26, halign: "right" }, 2: { cellWidth: 22, halign: "right" }, 3: { cellWidth: 25, halign: "right" } },
   });
-  y = (doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+  y = (doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  const placementNote = doc.splitTextToSize(
+    "Il confronto con l'altro genere è quello rilevante ai fini della parità retributiva. La media dello stesso genere è calcolata escludendo il richiedente ed è riportata come riferimento per distinguere differenze individuali da differenze di genere.",
+    pageWidth - MARGIN * 2
+  );
+  doc.text(placementNote, MARGIN, y);
+  y += placementNote.length * 3.4 + 6;
 
   const amount = (value: number | null) => (value == null ? "n/d" : euro(value));
   if (y > 230) {
@@ -480,7 +510,7 @@ export function downloadPayLetter(letter: Exclude<PayLetterAssessment, { ok: fal
   doc.setFontSize(9);
   const quartileText = ["nel 25% con la retribuzione base più bassa", "tra il 25% e il 50%", "tra il 50% e il 75%", "nel 25% con la retribuzione base più alta"][letter.quartile - 1];
   const position = doc.splitTextToSize(
-    `La retribuzione base del richiedente si colloca nel ${letter.quartile}° quartile della categoria (${quartileText}). Medie e mediane per genere della categoria, per componente retributiva:`,
+    `La retribuzione base del richiedente si colloca nel ${letter.quartile}° quartile della categoria (${quartileText}). Le componenti variabili non rientrano nel livello retributivo definito nella sezione 1 e sono riportate a titolo informativo. Medie e mediane per genere della categoria, per componente retributiva:`,
     pageWidth - MARGIN * 2
   );
   doc.text(position, MARGIN, y);
@@ -508,7 +538,7 @@ export function downloadPayLetter(letter: Exclude<PayLetterAssessment, { ok: fal
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   const gapNote = doc.splitTextToSize(
-    "Gap = (valore uomini − valore donne) / valore uomini: positivo se gli uomini percepiscono di più. Retribuzione totale: base FTE più componenti variabili e voci annue continuative.",
+    `Gap = (valore uomini - valore donne) / valore uomini: positivo se gli uomini percepiscono in media di più, negativo se percepiscono di meno. Le componenti variabili comprendono ${letter.variableVoices.length ? letter.variableVoices.join(", ") : "le voci annue non comprese nella retribuzione base"}. Retribuzione totale: base FTE più componenti variabili.`,
     pageWidth - MARGIN * 2
   );
   doc.text(gapNote, MARGIN, y);
@@ -529,6 +559,5 @@ export function downloadPayLetter(letter: Exclude<PayLetterAssessment, { ok: fal
     doc.text(`Pag. ${page}`, pageWidth - MARGIN, height - 10, { align: "right" });
   }
 
-  const safeName = letter.personName.replace(/[^\w.-]+/g, "-");
-  doc.save(`comunicazione-retributiva-${safeName}.pdf`);
+  return doc;
 }
