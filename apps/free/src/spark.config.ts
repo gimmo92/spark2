@@ -43,9 +43,9 @@ const config: SparkConfig = defineConfig({
       icon: WorkflowIcon,
       module: "workflow",
       children: [
-        { label: "Le mie attività", href: "/workflow" },
-        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
         { label: "Configura", href: "/workflow/configura", permission: "workflow.manage" },
+        { label: "Avviati", href: "/workflow/avviati", permission: "workflow.manage" },
+        { label: "Le mie attività", href: "/workflow" },
       ],
     },
     {

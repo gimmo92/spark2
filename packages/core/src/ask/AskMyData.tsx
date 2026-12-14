@@ -261,9 +261,18 @@ export function AskMyDataPage() {
                 </div>
                 {t.query && t.result && <ExportAnswer title={t.query.titolo} question={t.question} query={t.query} table={t.table!} result={t.result} />}
                 {t.query && t.result && (
-                  <IconButton label={saved(t.id) ? "Togli dalle viste salvate" : "Salva vista"} onClick={() => toggle(t)}>
-                    <Bookmark className={`h-4 w-4 ${saved(t.id) ? "fill-brand text-brand" : ""}`} />
-                  </IconButton>
+                  <Tooltip label={saved(t.id) ? "Togli dalle viste salvate" : "Salva tra le viste"}>
+                    <button
+                      type="button"
+                      onClick={() => toggle(t)}
+                      className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors ${
+                        saved(t.id) ? "border-brand/30 bg-brand-soft text-brand" : "border-line text-ink hover:border-brand hover:text-brand"
+                      }`}
+                    >
+                      <Bookmark className={`h-3.5 w-3.5 ${saved(t.id) ? "fill-brand" : ""}`} />
+                      {saved(t.id) ? tr("Vista salvata") : tr("Salva vista")}
+                    </button>
+                  </Tooltip>
                 )}
               </div>
               {t.query && t.result && (

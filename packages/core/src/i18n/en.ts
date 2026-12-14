@@ -1129,4 +1129,7 @@ export const EN: Record<string, string> = {
   "Staff": "Staff",
   "Dettaglio": "Detail",
   "Attività Spark": "Spark activity",
+  // ask my data
+  "Vista salvata": "View saved",
+  "Salva tra le viste": "Save to your views",
 };

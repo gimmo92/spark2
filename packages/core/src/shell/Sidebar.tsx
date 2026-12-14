@@ -100,7 +100,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                               </li>
                             );
                           }
-                          const active = pathname.startsWith(c.href);
+                          // the most specific entry wins ("/workflow" isn't active on "/workflow/configura")
+                          const matches = (h: string) => pathname === h || pathname.startsWith(`${h}/`);
+                          const best = item.children.filter((x) => !x.locked && matches(x.href)).sort((a, b) => b.href.length - a.href.length)[0];
+                          const active = best ? best.href === c.href : pathname.startsWith(c.href);
                           return (
                             <li key={c.href}>
                               <Link
