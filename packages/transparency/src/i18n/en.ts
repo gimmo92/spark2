@@ -902,4 +902,8 @@ export const EN: Record<string, string> = {
   "Oltre il 5%": "Above 5%",
   "Tra 4% e 5%": "Between 4% and 5%",
   "Sotto il 4%": "Below 4%",
+  // Superminimi filter
+  "Superminimi": "Supplements",
+  "Superminimi inclusi": "Supplements included",
+  "Superminimi esclusi": "Supplements excluded",
 };

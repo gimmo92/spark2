@@ -8,6 +8,7 @@ import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import { GapGroupAnalyzer, type ComparisonRow } from "../lib/analysis/GapGroupAnalyzer";
 import { downloadGapReportPdf } from "../lib/analysis/GapReportPdf";
 import { LevelTaxonomy } from "../lib/analysis/LevelTaxonomy";
+import { hasSuperminimi, withoutSuperminimi } from "../lib/analysis/superminimi";
 import { RGA_COMPONENTS, RGA_LABELS, defaultRgaSelection, personPay, type RgaSelection } from "../lib/analysis/RgaComponents";
 import type { Employee } from "../lib/models/Employee";
 import { SALARY_METRICS, type SalaryMetric } from "../lib/models/constants";
@@ -43,7 +44,10 @@ interface Props {
 
 /** Results of one analysis: EU dashboard, gaps by CCNL level / qualification / cost centre, employees. */
 export function Results({ analysis, name, jobGradingHref = "/job-grading", analysisId, employeeHref = "/trasparenza/dipendente", initialView, onView, demo }: Props) {
-  const all = analysis.employees;
+  // superminimi included (default) or taken out of base and total pay
+  const [noSuperminimi, setNoSuperminimi] = useState(false);
+  const withSm = useMemo(() => hasSuperminimi(analysis.employees), [analysis]);
+  const all = useMemo(() => (noSuperminimi && withSm ? analysis.employees.map(withoutSuperminimi) : analysis.employees), [analysis, noSuperminimi, withSm]);
   const [view, setViewState] = useState<View>(initialView ?? "dashboard");
   const setView = (v: View) => {
     setViewState(v);
@@ -95,6 +99,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
     { id: "dipendenti", label: "Dipendenti" },
   ];
   const metricDef = METRICS.find((m) => m.id === metric)!;
+  const smExcluded = noSuperminimi && withSm && metric !== SALARY_METRICS.variabile;
 
   // Excel: the indicators and every table of the page, with the filters chosen (metric, voices, company)
   const exportSheets = (): ExcelSheet[] => {
@@ -110,6 +115,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
         [tr("Dati"), name],
         [tr("Metrica"), tr(metricDef.label)],
         ...(voices ? [[tr("Voci incluse"), voices]] : []),
+        ...(withSm && metric !== SALARY_METRICS.variabile ? [[tr("Superminimi"), noSuperminimi ? tr("Superminimi esclusi") : tr("Superminimi inclusi")]] : []),
         [tr("Società"), company || tr("Tutte le società")],
         [tr("Esclusi con giustificazione"), Object.keys(excluded).length],
       ],
@@ -254,6 +260,17 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
         {view !== "dipendenti" && metric !== SALARY_METRICS.base && hasVoices && (
           <VoicesPicker variable={metric === SALARY_METRICS.variabile} value={selection} onChange={setSelection} />
         )}
+        {withSm && metric !== SALARY_METRICS.variabile && (
+          <select
+            value={noSuperminimi ? "esclusi" : "inclusi"}
+            onChange={(e) => setNoSuperminimi(e.target.value === "esclusi")}
+            aria-label={tr("Superminimi")}
+            className="rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand"
+          >
+            <option value="inclusi">{tr("Superminimi inclusi")}</option>
+            <option value="esclusi">{tr("Superminimi esclusi")}</option>
+          </select>
+        )}
         {companies.length > 1 && (
           <select value={company} onChange={(e) => setCompany(e.target.value)} className="rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand">
             <option value="">{tr("Tutte le società")}</option>
@@ -288,7 +305,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
         <Dashboard
           dash={dash}
           critical={critical}
-          metricLabel={metricDef.label}
+          metricLabel={smExcluded ? `${metricDef.label} senza superminimi` : metricDef.label}
           ccnl={ccnl}
           costCenters={costCenters}
           bands={equal.bands}
