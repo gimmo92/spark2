@@ -36,7 +36,7 @@ const config: SparkConfig = defineConfig({
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn, locked: true },
-    companyNav([{ label: "Organigramma", href: "/azienda/organigramma", locked: true }], { open: ["modifica", "utenti"] }),
+    companyNav([], { open: ["modifica", "utenti"] }),
     {
       id: "workflow",
       label: "Workflow",

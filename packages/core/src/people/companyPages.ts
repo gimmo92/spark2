@@ -7,6 +7,7 @@ import type { NavItem, NavLeaf } from "../config";
  * `azienda/utenti/[id]`, and its menu uses `companyNav()`: a page added here reaches every app.
  */
 export const COMPANY_PAGES: { slug: string; label: string; title: string; permission?: string; badge?: string }[] = [
+  { slug: "organigramma", label: "Organigramma", title: "Organigramma", permission: "people.view" },
   { slug: "societa", label: "Lista Società", title: "Lista Società", permission: "people.view" },
   { slug: "team", label: "Lista Team", title: "Lista Team", permission: "people.view" },
   { slug: "bu", label: "Business Unit", title: "Business Unit", permission: "people.view" },

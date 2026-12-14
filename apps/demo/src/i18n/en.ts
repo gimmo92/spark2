@@ -3,7 +3,6 @@ export const EN: Record<string, string> = {
   "Modifica azienda": "Edit company",
   "Gestione Società": "Company management",
   "Gestione Ruoli": "Role management",
-  Organigramma: "Org chart",
   Competenze: "Skills",
   Valutazioni: "Reviews",
   OKR: "OKR",

@@ -1,6 +1,7 @@
 "use client";
 
 import { LettersPage } from "../letters/LettersPage";
+import { OrgChart } from "./OrgChart";
 import { tr } from "../i18n/i18n";
 import { BusinessUnitsGrid } from "./BusinessUnitsGrid";
 import { CompaniesList } from "./CompaniesList";
@@ -9,6 +10,7 @@ import { RolesList } from "./RolesList";
 import { TeamsGrid } from "./TeamsGrid";
 
 const PAGES: Record<string, () => React.ReactNode> = {
+  organigramma: () => <OrgChart />,
   societa: () => <CompaniesList />,
   team: () => <TeamsGrid />,
   bu: () => <BusinessUnitsGrid />,

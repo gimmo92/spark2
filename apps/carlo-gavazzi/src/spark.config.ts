@@ -57,7 +57,7 @@ export default defineConfig({
   nav: [
     { label: "Profilo", href: "/profilo", icon: Info },
     { label: "Dashboard", href: "/dashboard", icon: ChartColumn },
-    companyNav([{ label: "Organigramma", href: "/azienda/organigramma", locked: true }]),
+    companyNav(),
     {
       id: "workflow",
       label: "Workflow",

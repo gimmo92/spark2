@@ -2,7 +2,6 @@
  * English copy specific to Pellemoda, keyed by the Italian text (core and MBO bring their own).
  */
 export const EN: Record<string, string> = {
-  Organigramma: "Org chart",
   Competenze: "Skills",
   Valutazioni: "Reviews",
   OKR: "OKR",

@@ -1,6 +1,6 @@
 import { COMPANY_PAGES } from "@spark/core";
 
-/** Menu entries with a demo. Not built yet, so without one: Organigramma, Piani di carriera. */
+/** Menu entries with a demo. Not built yet, so without one: Piani di carriera. */
 export const DEMO_PAGES = [
   "/dashboard",
   "/azienda/utenti",
