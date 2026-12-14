@@ -3,28 +3,27 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { tr, inputCls } from "@spark/core";
-import { NINE_BOX, POTENTIALS, performanceBand, potentialBand, type Potential } from "../lib/appraisal";
+import { POTENTIALS, type Potential } from "../lib/appraisal";
 import type { ReportDTO } from "../lib/report";
 import { useAppraisal } from "../store";
 import { ReportFrame } from "./ReportFrame";
 import { idx, sc } from "./ui";
 
-type Tab = "9box" | "distribuzione" | "heatmap" | "calibra";
+type Tab = "distribuzione" | "heatmap" | "calibra";
 
-/** Valutazioni → Calibrazione: 9-box, distribution (bell curve), managers' heatmap, calibration table. */
+/** Valutazioni → Calibrazione: distribution (bell curve), managers' heatmap, calibration table (the 9-box is its own report, NineBoxPage). */
 export function CalibrationPage() {
   const [refresh, setRefresh] = useState(0);
-  const [tab, setTab] = useState<Tab>("9box");
+  const [tab, setTab] = useState<Tab>("distribuzione");
   return (
     <ReportFrame view="calibrazione" refresh={refresh}>
       {(r) => {
         const tabs: { key: Tab; label: string }[] = [
-          { key: "9box", label: "9-box" },
           { key: "distribuzione", label: "Distribuzione" },
           ...(r.managers ? [{ key: "heatmap" as Tab, label: "Heatmap manager" }] : []),
           ...(r.canCalibrate ? [{ key: "calibra" as Tab, label: "Calibra" }] : []),
         ];
-        const current = tabs.some((t) => t.key === tab) ? tab : "9box";
+        const current = tabs.some((t) => t.key === tab) ? tab : "distribuzione";
         return (
           <div className="space-y-4">
             <div className="inline-flex rounded-lg bg-white p-1 shadow-[0_1px_2px_rgb(16_24_40/0.06)]" role="tablist">
@@ -41,7 +40,6 @@ export function CalibrationPage() {
                 </button>
               ))}
             </div>
-            {current === "9box" && <NineBox r={r} />}
             {current === "distribuzione" && <Distribution r={r} />}
             {current === "heatmap" && <ManagerHeatmap r={r} />}
             {current === "calibra" && <CalibrateTable r={r} onSaved={() => setRefresh((x) => x + 1)} />}
@@ -53,52 +51,6 @@ export function CalibrationPage() {
 }
 
 const reportLink = (r: ReportDTO, id: string) => `/valutazioni/report?id=${r.appraisal.id}&persona=${id}`;
-
-function NineBox({ r }: { r: ReportDTO }) {
-  const placed = r.people.filter((p) => p.result.final != null && p.result.potential);
-  const missing = r.people.length - placed.length;
-  const cell = (pot: number, perf: number) => placed.filter((p) => potentialBand(p.result.potential) === pot && performanceBand(p.result.final!) === perf);
-  const tone = (pot: number, perf: number) => (pot + perf >= 3 ? "bg-emerald-50 border-emerald-100" : pot + perf <= 1 ? "bg-amber-50/70 border-amber-100" : "bg-white border-line");
-  return (
-    <div className="card p-5">
-      <div className="grid grid-cols-[28px_1fr] gap-2">
-        <div className="flex items-center justify-center">
-          <span className="-rotate-90 whitespace-nowrap text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Potenziale")}</span>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {[2, 1, 0].map((pot) =>
-            [0, 1, 2].map((perf) => {
-              const list = cell(pot, perf);
-              return (
-                <div key={`${pot}-${perf}`} className={`min-h-[118px] rounded-xl border p-2.5 ${tone(pot, perf)}`}>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-[12px] font-bold">{tr(NINE_BOX[pot][perf])}</p>
-                    <span className="text-[18px] font-extrabold tabular-nums">{list.length}</span>
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {list.slice(0, 8).map((p) => (
-                      <Link key={p.id} href={reportLink(r, p.id)} className="rounded-full bg-white/80 px-2 py-[1px] text-[11px] font-semibold text-ink ring-1 ring-line hover:text-brand">
-                        {p.name}
-                      </Link>
-                    ))}
-                    {list.length > 8 && <span className="text-[11px] text-muted">+{list.length - 8}</span>}
-                  </div>
-                </div>
-              );
-            }),
-          )}
-        </div>
-        <div />
-        <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-muted">
-          <span>{tr("Performance bassa (< 50)")}</span>
-          <span>{tr("Performance media (50–75)")}</span>
-          <span>{tr("Performance alta (> 75)")}</span>
-        </div>
-      </div>
-      {missing > 0 && <p className="mt-3 text-[12px] text-muted">{tr("{0} persone non sono nella 9-box: manca l'indice o il potenziale.", [missing])}</p>}
-    </div>
-  );
-}
 
 function Distribution({ r }: { r: ReportDTO }) {
   const xs = r.people.map((p) => p.result.final).filter((x): x is number => x != null);

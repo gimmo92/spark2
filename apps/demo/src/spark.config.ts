@@ -76,6 +76,7 @@ export default defineConfig({
         { label: "Lista Valutazioni", href: "/valutazioni", permission: "appraisal.manage" },
         { label: "Da compilare", href: "/valutazioni/compila", permission: "appraisal.fill" },
         { label: "Report Individuale", href: "/valutazioni/report", permission: "appraisal.reports.view" },
+        { label: "9-box", href: "/valutazioni/9-box", permission: "appraisal.reports.view" },
         { label: "Calibrazione", href: "/valutazioni/calibrazione", permission: "appraisal.reports.view" },
         { label: "Skill Matrix", href: "/valutazioni/skill-matrix", permission: "appraisal.reports.view" },
       ],
@@ -120,8 +121,8 @@ export default defineConfig({
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
   ],
   dashboardTabs: [
-    { label: "Chiedi all'AI", href: "/dashboard/ask", permission: "dashboard.view" },
-    { label: "Generale", href: "/dashboard", exact: true, permission: "dashboard.view" },
+    { label: "Chiedi all'AI", href: "/dashboard", exact: true, permission: "dashboard.view" },
+    { label: "Generale", href: "/dashboard/generale", permission: "dashboard.view" },
     { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
   ],
   settingsTabs: [

@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { AskMyDataPage } from "@spark/core";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Chiedi all'AI · Spark" };
-
-export default function AskPage() {
-  return <AskMyDataPage />;
+// Chiedi all'AI is the dashboard's home: old links to /dashboard/ask land there
+export default function AskRedirect() {
+  redirect("/dashboard");
 }

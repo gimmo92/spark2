@@ -78,6 +78,7 @@ const config: SparkConfig = defineConfig({
         { label: "Lista Valutazioni", href: "/valutazioni", locked: true },
         { label: "Da compilare", href: "/valutazioni/compila", locked: true },
         { label: "Report Individuale", href: "/valutazioni/report", locked: true },
+        { label: "9-box", href: "/valutazioni/9-box", locked: true },
         { label: "Calibrazione", href: "/valutazioni/calibrazione", locked: true },
         { label: "Skill Matrix", href: "/valutazioni/skill-matrix", locked: true },
       ],

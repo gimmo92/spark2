@@ -14,7 +14,7 @@ const ERRORS: Record<string, string> = {
   missing: "Valutazione non trovata",
 };
 
-type View = "report" | "calibrazione" | "skill-matrix";
+type View = "report" | "9box" | "calibrazione" | "skill-matrix";
 
 /**
  * Header of the report pages: the appraisal picker (those the caller can see reports of), the tabs,
@@ -36,6 +36,7 @@ export function ReportFrame({ view, refresh = 0, children }: { view: View; refre
   const tabs = [
     ...(manage ? [{ key: "avanzamento", label: "Avanzamento", href: `/valutazioni/avanzamento?id=${id}` }] : []),
     { key: "report", label: "Report individuale", href: `/valutazioni/report?id=${id}` },
+    { key: "9box", label: "9-box", href: `/valutazioni/9-box?id=${id}` },
     { key: "calibrazione", label: manage ? "Calibrazione" : "Distribuzione", href: `/valutazioni/calibrazione?id=${id}` },
     { key: "skill-matrix", label: "Skill matrix", href: `/valutazioni/skill-matrix?id=${id}` },
   ];

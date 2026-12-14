@@ -273,4 +273,7 @@ export const EN: Record<string, string> = {
   "Ruolo": "Role",
   "Persona": "Person",
   "Valutazione di esempio: nessuna email inviata": "Sample appraisal: no email sent",
+  // 9-box report
+  "Riquadro": "Box",
+  "{0} persone": "{0} people",
 };

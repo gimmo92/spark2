@@ -28,8 +28,8 @@ export function demoCompany(app: SparkConfig): DemoCompany {
       org: { name: COMPANY, emailDomains: [EMAIL_DOMAIN], companies: [COMPANY, SERVICE], businessUnits: BUSINESS_UNITS, teams: TEAMS },
       modules: MODULES,
       dashboardTabs: [
-        { label: "Chiedi all'AI", href: "/dashboard/ask", permission: "dashboard.view" },
-        { label: "Generale", href: "/dashboard", exact: true, permission: "dashboard.view" },
+        { label: "Chiedi all'AI", href: "/dashboard", exact: true, permission: "dashboard.view" },
+        { label: "Generale", href: "/dashboard/generale", permission: "dashboard.view" },
         { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
       ],
       nav: unlockNav(app.nav, DEMO_PAGES),

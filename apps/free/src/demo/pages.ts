@@ -18,6 +18,7 @@ export const DEMO_PAGES = [
   "/valutazioni",
   "/valutazioni/compila",
   "/valutazioni/report",
+  "/valutazioni/9-box",
   "/valutazioni/calibrazione",
   "/valutazioni/skill-matrix",
   "/okr",

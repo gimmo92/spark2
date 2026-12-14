@@ -138,7 +138,7 @@ export interface SparkConfig {
    * contracts), used to tailor AI analyses and benchmarks (default false; on in `apps/free`).
    */
   onboarding?: boolean;
-  /** Ask my data (default false); needs the app routes `/api/ask` and `/dashboard/ask` (`AskMyDataPage`) and its dashboard tab. */
+  /** Ask my data (default false); needs the app routes `/api/ask` and `/dashboard` (`AskMyDataPage`, the dashboard's home; Generale at `/dashboard/generale`) and its dashboard tab. */
   askMyData?: boolean;
   /** "Carica modello" in Gestione Lettere, an uploaded letter read by AI (default false); needs the app route `/api/letters/import`. */
   letterImport?: boolean;

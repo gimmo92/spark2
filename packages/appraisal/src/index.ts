@@ -11,4 +11,5 @@ export * from "./components/ProgressPanel";
 export * from "./components/FillPage";
 export * from "./components/IndividualReport";
 export * from "./components/CalibrationPage";
+export * from "./components/NineBoxPage";
 export * from "./components/SkillMatrix";

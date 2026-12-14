@@ -116,8 +116,8 @@ export default defineConfig({
     { label: "Impostazioni", href: "/impostazioni", icon: Settings },
   ],
   dashboardTabs: [
-    { label: "Chiedi all'AI", href: "/dashboard/ask", permission: "dashboard.view" },
-    { label: "Generale", href: "/dashboard", exact: true, permission: "dashboard.view" },
+    { label: "Chiedi all'AI", href: "/dashboard", exact: true, permission: "dashboard.view" },
+    { label: "Generale", href: "/dashboard/generale", permission: "dashboard.view" },
     { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
   ],
   settingsTabs: [
