@@ -221,4 +221,6 @@ export const EN: Record<string, string> = {
   "Carriera e successione": "Career and succession",
   "1-2 anni": "1-2 years",
   "3+ anni": "3+ years",
+  // Person page permissions
+  "Vedere piani di carriera e successione": "See career and succession plans",
 };

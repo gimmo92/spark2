@@ -33,3 +33,15 @@ export interface PersonContext extends AskContext {
 }
 
 export type PersonSource = (ctx: PersonContext) => PersonSection[] | Promise<PersonSection[]>;
+
+/** A module's sections of the person page and the permission (scoped on the person) needed to see them. */
+export interface PersonPlugin {
+  /** Usually in the group `PROFILE_GROUP` of Impostazioni → Permessi. */
+  permission: string;
+  sections: PersonSource;
+}
+
+/** Group of the permissions that say what a person page shows beyond personal and organisational data. */
+export const PROFILE_GROUP = "Pagina della persona";
+/** Default of those permissions: managers see it for themselves and their reports, users not even for themselves. */
+export const PROFILE_DEFAULTS = { MANAGER: ["self", "reports"] as ("self" | "reports")[] };

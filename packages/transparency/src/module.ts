@@ -1,5 +1,5 @@
 import { transparencyPerson } from "./lib/person";
-import type { Doc, PermissionDef, SparkModule } from "@spark/core";
+import { PROFILE_GROUP, SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { transparencyAsk } from "./lib/ask";
 
@@ -7,6 +7,7 @@ const G = "Trasparenza retributiva";
 
 /** Permissions of the pay transparency module (Impostazioni → Permessi). Ids are stored in levels: never rename. */
 export const TRANSPARENCY_PERMISSIONS: PermissionDef[] = [
+  { id: "transparency.profile.view", group: PROFILE_GROUP, label: "Vedere la retribuzione", hint: "Nella pagina della persona", scopes: SCOPES },
   {
     id: "transparency.view",
     group: G,
@@ -65,7 +66,7 @@ export const transparencyModule: SparkModule = {
   permissions: TRANSPARENCY_PERMISSIONS,
   messages: { en: EN },
   ask: transparencyAsk,
-  person: transparencyPerson,
+  person: { permission: "transparency.profile.view", sections: transparencyPerson },
   // pay data: readable and writable only with the module's permissions (enforced by /api/data)
   // benchmark scope chosen by the company (Benchmarks page)
   settingsAccess: { benchmark: ["transparency.manage"], jobGrading: ["transparency.manage"], salaryBands: ["transparency.manage"] },

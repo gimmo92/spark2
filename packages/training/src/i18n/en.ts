@@ -192,4 +192,6 @@ export const EN: Record<string, string> = {
   // Person page
   "Rilasciato il {0}": "Issued on {0}",
   "Formazione nel {0}": "Training in {0}",
+  // Person page permissions
+  "Vedere formazione e attestati": "See training and certificates",
 };

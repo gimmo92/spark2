@@ -1,5 +1,5 @@
 import { mboPerson } from "./lib/person";
-import { OTHERS_SCOPES, SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
+import { PROFILE_DEFAULTS, PROFILE_GROUP, OTHERS_SCOPES, SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { mboLetters } from "./lib/letters";
 import { mboWorkflow } from "./lib/workflowPlugin";
 import type { MboOptions } from "./lib/mbo";
@@ -10,6 +10,7 @@ const G = "MBO";
 
 /** Permissions of the MBO module (Impostazioni → Permessi). Ids are stored in levels: never rename. */
 export const MBO_PERMISSIONS: PermissionDef[] = [
+  { id: "mbo.profile.view", group: PROFILE_GROUP, label: "Vedere schede MBO, obiettivi e bonus", hint: "Nella pagina della persona", scopes: SCOPES, defaults: PROFILE_DEFAULTS, },
   {
     id: "mbo.schede.view",
     group: G,
@@ -76,7 +77,7 @@ const baseModule: SparkModule = {
   permissions: MBO_PERMISSIONS,
   messages: { en: EN },
   ask: mboAsk,
-  person: mboPerson,
+  person: { permission: "mbo.profile.view", sections: mboPerson },
   // enforced by /api/data on the server
   access: {
     schede: {

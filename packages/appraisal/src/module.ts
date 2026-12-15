@@ -1,5 +1,5 @@
 import { appraisalPerson } from "./lib/person";
-import { SCOPES, OTHERS_SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
+import { PROFILE_DEFAULTS, PROFILE_GROUP, SCOPES, OTHERS_SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { appraisalAsk } from "./lib/ask";
 
@@ -7,6 +7,7 @@ const G = "Valutazioni";
 
 /** Permissions of the appraisal module (Impostazioni → Permessi). Ids are stored in levels: never rename. */
 export const APPRAISAL_PERMISSIONS: PermissionDef[] = [
+  { id: "appraisal.profile.view", group: PROFILE_GROUP, label: "Vedere i risultati delle valutazioni", hint: "Nella pagina della persona", scopes: SCOPES, defaults: PROFILE_DEFAULTS, },
   {
     id: "appraisal.fill",
     group: G,
@@ -44,7 +45,7 @@ export const appraisalModule: SparkModule = {
   permissions: APPRAISAL_PERMISSIONS,
   messages: { en: EN },
   ask: appraisalAsk,
-  person: appraisalPerson,
+  person: { permission: "appraisal.profile.view", sections: appraisalPerson },
   access: {
     appraisals: { edit: ["appraisal.manage"] },
     appraisalForms: {

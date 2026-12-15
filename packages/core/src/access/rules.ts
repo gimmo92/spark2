@@ -28,7 +28,7 @@ const CORE_ACCESS: Record<string, CollectionAccess> = {
   letters: { view: "letters.manage", edit: ["letters.manage"] },
   askViews: { own: (d) => (d as AskView).owner, edit: ["dashboard.view"] },
   // history of employee data: read like the person's record; written only by /api/data (see `writable`)
-  userHistory: { owners: (d) => [(d as Doc & { userId: string }).userId], view: "people.view", edit: [] },
+  userHistory: { owners: (d) => [(d as Doc & { userId: string }).userId], view: "people.profile.history", edit: [] },
 };
 // "org" holds companies (companies.manage) and teams / business units (teams.manage): one document, either permission saves it
 const CORE_SETTINGS: SettingsAccess = { access: ["access.manage"], org: ["companies.manage", "teams.manage"] };

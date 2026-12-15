@@ -1,5 +1,5 @@
 import { skillsPerson } from "./lib/person";
-import { SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
+import { PROFILE_DEFAULTS, PROFILE_GROUP, SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { skillsAsk } from "./lib/ask";
 
@@ -7,6 +7,7 @@ const G = "Competenze";
 
 /** Permissions of the skills module (Impostazioni → Permessi). Ids are stored in levels: never rename. */
 export const SKILL_PERMISSIONS: PermissionDef[] = [
+  { id: "skills.profile.view", group: PROFILE_GROUP, label: "Vedere piani di carriera e successione", hint: "Nella pagina della persona", scopes: SCOPES, defaults: PROFILE_DEFAULTS, },
   { id: "skills.manage", group: G, label: "Gestire la libreria competenze", hint: "Creare, assegnare e generare con AI le competenze; categorie e scala" },
   { id: "skills.succession", group: G, label: "Gestire i piani di successione", hint: "Vedere e valutare i livelli di competenza delle persone, designare i successori dei ruoli" },
   {
@@ -41,7 +42,7 @@ export const skillsModule: SparkModule = {
   permissions: SKILL_PERMISSIONS,
   messages: { en: EN },
   ask: skillsAsk,
-  person: skillsPerson,
+  person: { permission: "skills.profile.view", sections: skillsPerson },
   access: {
     skills: { edit: ["skills.manage"] },
     // people's levels and successors: only who manages succession

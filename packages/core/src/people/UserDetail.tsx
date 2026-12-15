@@ -190,7 +190,7 @@ export function UserDetail() {
 
       <PersonSections user={u} />
 
-      <UserHistory user={u} />
+      {allowed("people.profile.history", u) && <UserHistory user={u} />}
 
       {deleting && <DeleteUserModal user={u} onClose={() => setDeleting(false)} onDeleted={() => router.push("/azienda/utenti")} />}
       {editing && <UserFormModal user={u} onClose={() => setEditing(false)} />}

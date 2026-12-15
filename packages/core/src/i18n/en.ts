@@ -1148,4 +1148,9 @@ export const EN: Record<string, string> = {
   "creazione": "created",
   // Person page
   "Vedi tutto": "See all",
+  // Person page permissions
+  "Pagina della persona": "Person page",
+  "Vedere lo storico delle modifiche ai dati": "See the history of data changes",
+  "Sezione Storico: chi ha cambiato cosa e quando, dati a una data": "History section: who changed what and when, data on a date",
+  "Nella pagina della persona": "On the person page",
 };

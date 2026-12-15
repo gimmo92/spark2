@@ -948,4 +948,6 @@ export const EN: Record<string, string> = {
   "Inquadramento": "Grade",
   "Livello {0}": "Level {0}",
   "Retribuzione · {0}": "Pay · {0}",
+  // Person page permissions
+  "Vedere la retribuzione": "See pay",
 };

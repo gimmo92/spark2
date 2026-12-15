@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useData } from "../data/DataProvider";
 import { useCore, useSparkConfig } from "../shell/SparkProvider";
+import { useAccess } from "../access/useAccess";
 import { tr } from "../i18n/i18n";
 import type { User } from "./data";
 import type { PersonItem, PersonSection } from "./personData";
@@ -21,20 +22,25 @@ export function PersonSections({ user }: { user: User }) {
   const { data } = useData();
   const { users, hydrated } = useCore();
   const [sections, setSections] = useState<PersonSection[] | null>(null);
+  const { allowed } = useAccess();
+  // personal and organisational data are always shown; the rest only with the module's permission on this person
+  const plugins = modules.filter((m) => m.person && allowed(m.person.permission, user));
 
   useEffect(() => {
     if (!hydrated) return;
     let live = true;
     const today = new Date().toISOString().slice(0, 10);
-    void Promise.allSettled(modules.filter((m) => m.person).map(async (m) => m.person!({ data, users, today, user, options: m.options }))).then((all) => {
+    void Promise.allSettled(plugins.map(async (m) => m.person!.sections({ data, users, today, user, options: m.options }))).then((all) => {
       if (live) setSections(all.flatMap((r) => (r.status === "fulfilled" ? r.value : [])).filter((s) => s.items.length));
     });
     return () => {
       live = false;
     };
-  }, [modules, data, users, user, hydrated]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `plugins` is derived from modules + permissions
+  }, [plugins.map((m) => m.id).join(","), data, users, user, hydrated]);
 
-  if (!sections) return hydrated && modules.some((m) => m.person) ? <div className="card h-28 animate-pulse" /> : null;
+  if (!plugins.length) return null;
+  if (!sections) return hydrated ? <div className="card h-28 animate-pulse" /> : null;
   if (!sections.length) return null;
   return (
     <div className="grid gap-4 md:grid-cols-2">

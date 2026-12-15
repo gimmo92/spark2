@@ -279,4 +279,6 @@ export const EN: Record<string, string> = {
   // Person page
   "Potenziale {0}": "Potential {0}",
   "{0}/{1} schede completate": "{0}/{1} forms completed",
+  // Person page permissions
+  "Vedere i risultati delle valutazioni": "See appraisal results",
 };

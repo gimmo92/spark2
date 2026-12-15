@@ -652,4 +652,6 @@ export const EN: Record<string, string> = {
   "Bonus maturato · {0}": "Bonus earned · {0}",
   "consuntivo {0}": "actual {0}",
   "Obiettivi · {0}": "Objectives · {0}",
+  // Person page permissions
+  "Vedere schede MBO, obiettivi e bonus": "See MBO sheets, objectives and bonus",
 };

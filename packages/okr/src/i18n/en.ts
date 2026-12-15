@@ -98,4 +98,6 @@ export const EN: Record<string, string> = {
   "Atteso": "Expected",
   "Tipo": "Type",
   "Attuale": "Current",
+  // Person page permissions
+  "Vedere gli OKR": "See OKRs",
 };
