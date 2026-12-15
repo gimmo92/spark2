@@ -60,6 +60,8 @@ export function DataProvider({ collections, seed, migrate, storagePrefix, onSave
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onError = useRef(onSaveError);
   const onRefused = useRef(onRejected);
+  /** Set below (`applyServer` is declared after `flush`, which uses it). */
+  const applyServerRef = useRef<(c: string, docs: Doc[]) => void>(() => {});
   useEffect(() => {
     onError.current = onSaveError;
     onRefused.current = onRejected;
@@ -168,8 +170,10 @@ export function DataProvider({ collections, seed, migrate, storagePrefix, onSave
           keepalive,
         });
         if (!r.ok) throw new Error(String(r.status));
-        const result = (await r.json().catch(() => ({}))) as { rejected?: number };
+        const result = (await r.json().catch(() => ({}))) as { rejected?: number; server?: Record<string, Doc[]> };
         if (result.rejected) onRefused.current?.(result.rejected);
+        // records the server wrote itself (e.g. the history of employee data)
+        for (const [c, docs] of Object.entries(result.server ?? {})) applyServerRef.current(c, docs);
       } catch {
         // put the changes back in the queue: they are retried with the next save
         if (synced.current === now) synced.current = before;
@@ -212,6 +216,10 @@ export function DataProvider({ collections, seed, migrate, storagePrefix, onSave
     if (synced.current) synced.current = { ...synced.current, [c]: merge(synced.current[c]) };
     setData((d) => ({ ...d, [c]: merge(d[c]) }));
   }, []);
+
+  useEffect(() => {
+    applyServerRef.current = applyServer;
+  }, [applyServer]);
 
   useEffect(() => {
     if (demoViewer) setDemoStore({ read: () => current.current, write: applyServer });

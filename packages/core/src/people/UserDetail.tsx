@@ -11,6 +11,7 @@ import { Badge, PrimaryButton } from "../ui/ui";
 import { DeleteUserModal } from "./DeleteUserModal";
 import { UserFormModal } from "./UserForm";
 import { RegistrationCard } from "./InviteAction";
+import { UserHistory } from "./UserHistory";
 import { localeTag, tr } from "../i18n/i18n";
 import { impersonate } from "../spark/impersonate";
 
@@ -147,6 +148,8 @@ export function UserDetail() {
           </div>
         </div>
       </div>
+
+      <UserHistory user={u} />
 
       {deleting && <DeleteUserModal user={u} onClose={() => setDeleting(false)} onDeleted={() => router.push("/azienda/utenti")} />}
       {editing && <UserFormModal user={u} onClose={() => setEditing(false)} />}

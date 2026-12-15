@@ -87,6 +87,8 @@ export interface AskView extends Doc {
   /** People's names in clear (it never goes back to the model). */
   query: AskQuery;
   createdAt: string;
+  /** Added to a dashboard page (e.g. "assetto") instead of the saved views of Chiedi all'AI. */
+  board?: string;
 }
 
 export interface AskResult {

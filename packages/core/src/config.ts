@@ -199,7 +199,7 @@ export function moduleFeatures(config: Pick<SparkConfig, "nav" | "dashboardTabs"
 }
 
 /** Collections owned by the core. */
-export const CORE_COLLECTIONS = ["users", "settings", "letters", "askViews"] as const;
+export const CORE_COLLECTIONS = ["users", "settings", "letters", "askViews", "userHistory"] as const;
 
 export const collectionsOf = (c: Pick<SparkConfig, "modules">) => [...CORE_COLLECTIONS, ...c.modules.flatMap((m) => m.collections)];
 

@@ -1132,4 +1132,18 @@ export const EN: Record<string, string> = {
   // ask my data
   "Vista salvata": "View saved",
   "Salva tra le viste": "Save to your views",
+  // Ask my data: views added to dashboard pages
+  "Aggiungi vista": "Add view",
+  "Aggiungi alla pagina": "Add to the page",
+  "Cosa vuoi vedere? es. persone per società e team": "What do you want to see? e.g. people by company and team",
+  "Cosa vuoi vedere?": "What do you want to see?",
+  "Crea": "Create",
+  "Viste aggiunte": "Added views",
+  // Employee history
+  "utente non più presente": "user no longer present",
+  "Storico": "History",
+  "Dati al": "Data as of",
+  "A quella data la persona non era ancora registrata.": "On that date the person was not registered yet.",
+  "Nessuna modifica registrata.": "No changes recorded.",
+  "creazione": "created",
 };

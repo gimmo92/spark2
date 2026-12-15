@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Bookmark, FileSpreadsheet, Loader2, Pencil, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUp, Bookmark, FileSpreadsheet, Loader2, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useCore, useOrg, useSparkConfig } from "../shell/SparkProvider";
 import { useCollection, useData } from "../data/DataProvider";
-import { fullName } from "../people/data";
+import { fullName, type User } from "../people/data";
+import type { Doc } from "../config";
 import { localeTag, tr } from "../i18n/i18n";
 import { DashboardTabs } from "../shell/PageTabs";
 import { Field, GhostButton, Modal, PrimaryButton, Tooltip, inputCls } from "../ui/ui";
@@ -124,6 +125,146 @@ function ExportAnswer({ title, question, query, table, result }: { title: string
   );
 }
 
+type Answer = Omit<Turn, "id" | "question">;
+
+/**
+ * One question: the model gets the tables' shape and the question with people's names masked (`names`
+ * collects them, so follow-ups use the same [P1]…) and returns a query run here on the records.
+ */
+async function askOnce(
+  question: string,
+  ctx: { sources: AskSource[]; data: Record<string, Doc[]>; users: User[] },
+  names: string[],
+  history: { question: string; query?: AskQuery }[] = [],
+): Promise<Answer> {
+  let masked = "";
+  try {
+    const tables = await askTables(ctx.sources, { data: ctx.data, users: ctx.users, today: new Date().toISOString().slice(0, 10) });
+    const people = new Set(ctx.users.map(fullName));
+    for (const t of tables) for (const c of t.columns) if (c.type === "persona") for (const r of t.rows) if (r[c.key]) people.add(String(r[c.key]));
+    masked = maskNames(question, [...people], names);
+    const res = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: masked, lang: localeTag().slice(0, 2), tables: tables.map(tableShape), history }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { messaggio?: string | null; query?: AskQuery | null; error?: string };
+    if (!res.ok) return { masked, message: tr(ERRORS[body.error ?? ""] ?? "Non sono riuscito a rispondere: riprova.") };
+    if (!body.query) return { masked, message: body.messaggio ? unmask(body.messaggio, names) : tr("Non ho trovato dati per rispondere a questa domanda.") };
+    const table = checkQuery(body.query, tables);
+    if (!table) return { masked, message: tr("Non sono riuscito a rispondere: prova a riformulare la domanda.") };
+    const query = unmaskQuery(body.query, names);
+    return { masked, raw: body.query, query, table, result: runQuery(query, table) };
+  } catch {
+    return { masked, message: tr("Non sono riuscito a rispondere: riprova.") };
+  }
+}
+
+/**
+ * Views added with AI to a dashboard page (`board`, e.g. "assetto"): "Aggiungi vista" asks a question,
+ * the answer is kept on the page as a card (collection `askViews` with `board`, personal like the saved views).
+ */
+export function AskBoard({ board }: { board: string }) {
+  const config = useSparkConfig();
+  const org = useOrg();
+  const { users, hydrated } = useCore();
+  const { data, viewer } = useData();
+  const [views, setViews] = useCollection<AskView>("askViews");
+  const owner = viewer?.userId ?? viewer?.email ?? "local";
+  const mine = useMemo(() => views.filter((v) => v.owner === owner && v.board === board).sort((a, b) => a.createdAt.localeCompare(b.createdAt)), [views, owner, board]);
+  const sources = useMemo(() => askSources(config, org), [config, org]);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState<(Answer & { question: string }) | null>(null);
+  const names = useRef<string[]>([]);
+  const close = () => {
+    setOpen(false);
+    setText("");
+    setAnswer(null);
+    names.current = [];
+  };
+  const ask = async () => {
+    const question = text.trim();
+    if (!question || busy || !hydrated) return;
+    setBusy(true);
+    try {
+      setAnswer({ question, ...(await askOnce(question, { sources, data, users }, names.current)) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const add = () => {
+    if (!answer?.query) return;
+    setViews((prev) => [
+      ...prev,
+      { id: `av-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, owner, board, name: answer.query!.titolo, question: answer.question, query: answer.query!, createdAt: new Date().toISOString() },
+    ]);
+    close();
+  };
+  return (
+    <>
+      {mine.length > 0 && <SavedViews views={mine} sources={sources} setViews={setViews} title="Viste aggiunte" />}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand/50 py-3 text-[12.5px] font-bold text-brand transition-colors hover:bg-brand-soft"
+      >
+        <Plus className="h-3.5 w-3.5" /> {tr("Aggiungi vista")}
+      </button>
+      {open && (
+        <Modal
+          title="Aggiungi vista"
+          onClose={close}
+          width="max-w-2xl"
+          footer={
+            <>
+              <GhostButton onClick={close}>{tr("Annulla")}</GhostButton>
+              <PrimaryButton onClick={add} disabled={!answer?.query}>
+                {tr("Aggiungi alla pagina")}
+              </PrimaryButton>
+            </>
+          }
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask();
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={500}
+              placeholder={tr("Cosa vuoi vedere? es. persone per società e team")}
+              aria-label={tr("Cosa vuoi vedere?")}
+              className={inputCls}
+            />
+            <PrimaryButton type="submit" disabled={!text.trim() || busy || !hydrated}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : tr("Crea")}
+            </PrimaryButton>
+          </form>
+          {busy && <div className="mt-3 h-10 w-1/2 animate-pulse rounded-lg bg-canvas" />}
+          {!busy && answer && (
+            <div className="mt-3 rounded-xl border border-line p-3">
+              {answer.message && <p className="text-[13px]">{answer.message}</p>}
+              {answer.query && answer.result && (
+                <>
+                  <h3 className="mb-2 text-[13.5px] font-semibold">{answer.query.titolo}</h3>
+                  <Result result={answer.result} max={VIEW_ROWS} />
+                  <Chips query={answer.query} table={answer.table!} />
+                </>
+              )}
+            </div>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 /** Ask my data (tab of the dashboard): questions in natural language on the records the user may read, and the views saved. */
 export function AskMyDataPage() {
   const config = useSparkConfig();
@@ -132,7 +273,8 @@ export function AskMyDataPage() {
   const { data, viewer } = useData();
   const [views, setViews] = useCollection<AskView>("askViews");
   const owner = viewer?.userId ?? viewer?.email ?? "local";
-  const mine = useMemo(() => views.filter((v) => v.owner === owner).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [views, owner]);
+  // views added to other dashboard pages (`board`) stay there
+  const mine = useMemo(() => views.filter((v) => v.owner === owner && !v.board).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [views, owner]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -152,31 +294,13 @@ export function AskMyDataPage() {
       // cleared while waiting: the answer is dropped
       if (session.current === started) setTurns((prev) => [{ id, question, ...t }, ...prev]);
     };
-    let masked = "";
     try {
-      const tables = await askTables(sources, { data, users, today: new Date().toISOString().slice(0, 10) });
-      const people = new Set(users.map(fullName));
-      for (const t of tables) for (const c of t.columns) if (c.type === "persona") for (const r of t.rows) if (r[c.key]) people.add(String(r[c.key]));
-      masked = maskNames(question, [...people], names.current);
       const history = turns
         .filter((t) => t.raw)
         .slice(0, HISTORY)
         .reverse()
         .map((t) => ({ question: t.masked, query: t.raw }));
-      const res = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: masked, lang: localeTag().slice(0, 2), tables: tables.map(tableShape), history }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { messaggio?: string | null; query?: AskQuery | null; error?: string };
-      if (!res.ok) return done({ masked, message: tr(ERRORS[body.error ?? ""] ?? "Non sono riuscito a rispondere: riprova.") });
-      if (!body.query) return done({ masked, message: body.messaggio ? unmask(body.messaggio, names.current) : tr("Non ho trovato dati per rispondere a questa domanda.") });
-      const table = checkQuery(body.query, tables);
-      if (!table) return done({ masked, message: tr("Non sono riuscito a rispondere: prova a riformulare la domanda.") });
-      const query = unmaskQuery(body.query, names.current);
-      done({ masked, raw: body.query, query, table, result: runQuery(query, table) });
-    } catch {
-      done({ masked, message: tr("Non sono riuscito a rispondere: riprova.") });
+      done(await askOnce(question, { sources, data, users }, names.current, history));
     } finally {
       if (session.current === started) setBusy(null);
     }
@@ -315,7 +439,17 @@ function Chips({ query, table }: { query: AskQuery; table: AskTable }) {
 }
 
 /** The user's saved views, computed on the current records (no AI call). */
-function SavedViews({ views, sources, setViews }: { views: AskView[]; sources: AskSource[]; setViews: (fn: (prev: AskView[]) => AskView[]) => void }) {
+function SavedViews({
+  views,
+  sources,
+  setViews,
+  title = "Viste salvate",
+}: {
+  views: AskView[];
+  sources: AskSource[];
+  setViews: (fn: (prev: AskView[]) => AskView[]) => void;
+  title?: string;
+}) {
   const { users, hydrated } = useCore();
   const { data } = useData();
   const [tables, setTables] = useState<AskTable[] | null>(null);
@@ -339,7 +473,7 @@ function SavedViews({ views, sources, setViews }: { views: AskView[]; sources: A
 
   return (
     <section>
-      <h2 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">{tr("Viste salvate")}</h2>
+      <h2 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">{tr(title)}</h2>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {views.map((v) => {
           const table = tables && checkQuery(v.query, tables);

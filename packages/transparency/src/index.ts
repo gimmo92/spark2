@@ -14,6 +14,7 @@ export { ExampleBenchmarks } from "./components/ExampleBenchmarks";
 export { BenchmarkSearchPage } from "./components/BenchmarkSearch";
 export * from "./components/SalaryBandsPage";
 export * from "./components/CcnlPage";
+export * from "./components/OrgStructurePage";
 export * from "./components/SalaryReview";
 export * from "./lib/salaryReview";
 export type { BenchmarkDoc, BenchmarkStats } from "./lib/benchmark";

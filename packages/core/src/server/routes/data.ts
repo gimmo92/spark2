@@ -6,6 +6,8 @@ import { requireCaller, type Caller, type CallerConfig } from "../caller";
 import type { DataChanges, ViewerDTO } from "../../data/sync";
 import { getSupabaseAdmin } from "../../supabase/admin";
 import { logDataChanges, logVisit, type CollectionChanges } from "../activity";
+import { USER_HISTORY, userChanges, type UserHistoryEntry } from "../../people/history";
+import type { User } from "../../people/data";
 
 const PAGE = 1000;
 const CHUNK = 500;
@@ -55,6 +57,8 @@ export function createDataRoute(config: AppConfig) {
 
   function writable(rules: ReturnType<typeof accessRulesOf>, v: Viewer, c: string, before: Doc | undefined, after: Doc | undefined) {
     if (notMine(rules, v, c, before, after)) return false;
+    // the history of employee data is written here only, never by the browser (admins included)
+    if (c === USER_HISTORY) return false;
     if (v.isAdmin) return true;
     if (c === "settings") {
       const perms = rules.settings[(before ?? after)!.id];
@@ -171,15 +175,23 @@ export function createDataRoute(config: AppConfig) {
 
     const now = new Date().toISOString();
     const rows: Array<{ collection: string; id: string; data: Doc; updated_at: string; updated_by: string; tenant?: string }> = [];
+    const history: UserHistoryEntry[] = [];
     const toDelete: Array<[string, string[]]> = [];
     try {
       for (const [c, items] of upserts) {
-        const trusted = v.isAdmin && !rules.collections[c]?.own;
+        // users: the stored versions are needed for the history, admins included
+        const trusted = v.isAdmin && !rules.collections[c]?.own && c !== "users";
         const before = trusted ? new Map<string, Doc>() : await stored(c, items.map((x) => x.id));
         const had = trusted ? await existing(c, items.map((x) => x.id)) : new Set(before.keys());
         for (const item of items) {
           if (writable(rules, v, c, before.get(item.id), item)) {
             rows.push({ collection: c, id: item.id, data: item, updated_at: now, updated_by: v.email, ...(tenant !== undefined && { tenant }) });
+            if (c === "users") {
+              const old = before.get(item.id) as User | undefined;
+              const diff = userChanges(old, item as User);
+              if (diff)
+                history.push({ id: `${item.id}:${now}:${history.length}`, userId: item.id, at: now, by: v.email, ...(!old && { created: true }), changes: diff });
+            }
             const ch = change(c);
             if (had.has(item.id)) ch.updated++;
             else {
@@ -210,6 +222,13 @@ export function createDataRoute(config: AppConfig) {
       const { error } = await table().upsert(rows.slice(i, i + CHUNK), { onConflict: tenant === undefined ? "collection,id" : "tenant,collection,id" });
       if (error) return NextResponse.json({ error: "table", detail: error.code }, { status: 503 });
     }
+    if (history.length) {
+      const { error } = await table().upsert(
+        history.map((h) => ({ collection: USER_HISTORY, id: h.id, data: h, updated_at: now, updated_by: v.email, ...(tenant !== undefined && { tenant }) })),
+        { onConflict: tenant === undefined ? "collection,id" : "tenant,collection,id" },
+      );
+      if (error) return NextResponse.json({ error: "table", detail: error.code }, { status: 503 });
+    }
     for (const [c, ids] of toDelete) {
       for (let i = 0; i < ids.length; i += CHUNK) {
         const { error } = await remove().eq("collection", c).in("id", ids.slice(i, i + CHUNK));
@@ -218,7 +237,8 @@ export function createDataRoute(config: AppConfig) {
     }
 
     logDataChanges({ tenant, email: v.email, staff: v.staff }, changes);
-    return NextResponse.json({ ok: true, saved: rows.length, rejected });
+    // records written by the server: the browser stores them as they are (`applyServer`)
+    return NextResponse.json({ ok: true, saved: rows.length, rejected, ...(history.length && { server: { [USER_HISTORY]: history } }) });
   }
 
   return { GET, POST };

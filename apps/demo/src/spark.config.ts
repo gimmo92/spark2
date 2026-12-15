@@ -124,6 +124,7 @@ export default defineConfig({
     { label: "Chiedi all'AI", href: "/dashboard", exact: true, permission: "dashboard.view" },
     { label: "Generale", href: "/dashboard/generale", permission: "dashboard.view" },
     { label: "MBO", href: "/dashboard/mbo", permission: "mbo.dashboard.view", module: "mbo" },
+    { label: "Assetto organizzativo", href: "/dashboard/organizzazione", permission: "transparency.view", module: "transparency" },
   ],
   settingsTabs: [
     { label: "Permessi", href: "/impostazioni/permessi", permission: "access.manage" },
