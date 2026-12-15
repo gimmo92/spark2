@@ -26,6 +26,8 @@ import {
   type RoleWeightDoc,
 } from "../lib/roleWeights";
 import { useCriteriaWeights, useRoleProfiles, useRoleWeights } from "../store";
+import { JOB_FAMILIES, STD_LEVELS, STD_LEVEL_HINTS, type Confidence, type RoleLevelDoc } from "../lib/leveling";
+import { useLeveling } from "./levelRunner";
 import { eur, gap, gapTone } from "./format";
 import { ExpandToggle, GroupPeople, type PersonOpener } from "./GroupPeople";
 import type { RgaSelection } from "../lib/analysis/RgaComponents";
@@ -221,6 +223,30 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
   };
   const proposals = rows.filter((r) => r.status === "ai");
 
+  // standard leveling (family + level shared by every company): proposals, review, confirmation
+  const leveling = useLeveling();
+  const levelInputs = leveling.inputs;
+  const levelRows = useMemo(() => new Map(levelInputs(people).map((r) => [r.role, r])), [levelInputs, people]);
+  const levelProposals = rows.map((r) => leveling.levels.get(r.role)).filter((d): d is RoleLevelDoc => !!d && !d.confirmed);
+  const sureProposals = levelProposals.filter((d) => d.confidence === "alta");
+  const unleveled = rows.filter((r) => !leveling.levels.get(r.role));
+  const confirmLevels = (docs: RoleLevelDoc[]) => leveling.upsert(docs.map((d) => ({ ...d, confirmed: true, updatedAt: new Date().toISOString(), updatedBy: email })));
+  const setLevel = (role: string, patch: { family?: string; level?: string }) => {
+    const cur = leveling.levelOf(levelRows.get(role) ?? { role });
+    leveling.upsert([
+      { id: roleId(role), role, family: patch.family ?? cur.family, level: patch.level ?? cur.level, confidence: "alta", source: "manuale", confirmed: true, updatedAt: new Date().toISOString(), updatedBy: email },
+    ]);
+  };
+  const proposeLevels = async () => {
+    setMessage(null);
+    const res = await leveling.propose(people, unleveled.length ? undefined : rows.filter((r) => !leveling.levels.get(r.role)?.confirmed).map((r) => r.role));
+    setMessage(
+      res.ok
+        ? { text: tr("{0} ruoli livellati: rivedi family e livello e conferma.", [res.count]), tone: "ok" }
+        : { text: tr(AI_ERRORS[res.error] ?? AI_ERRORS.ai), tone: "warn" },
+    );
+  };
+
   const propose = async () => {
     const todo = pending.length ? pending : rows;
     setBusy(true);
@@ -257,10 +283,20 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
           <p className="mt-1 text-[12px] font-semibold">
             {tr("{0} ruoli · {1} confermati · {2} da rivedere", [rows.length, rows.length - pending.length, pending.length])}
             <span className="font-normal text-muted"> · {tr("{0} con profilo", [rows.length - withoutProfile.length])}</span>
+            <span className="font-normal text-muted"> · {tr("{0} livelli confermati", [rows.filter((r) => leveling.levels.get(r.role)?.confirmed).length])}</span>
           </p>
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
+            {sureProposals.length > 0 && (
+              <GhostButton onClick={() => confirmLevels(sureProposals)} className="flex items-center gap-1.5">
+                <CheckCheck className="h-3.5 w-3.5" /> {tr("Conferma i livelli ad alta confidenza ({0})", [sureProposals.length])}
+              </GhostButton>
+            )}
+            <GhostButton disabled={leveling.busy} onClick={() => void proposeLevels()} className="flex items-center gap-1.5">
+              {leveling.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {unleveled.length ? tr("Proponi i livelli con AI ({0})", [unleveled.length]) : tr("Rilivella con AI")}
+            </GhostButton>
             {proposals.length > 0 && (
               <GhostButton
                 onClick={() => upsert(proposals.map((r) => ({ ...r.doc!, confirmed: true, updatedAt: new Date().toISOString(), updatedBy: email })))}
@@ -288,7 +324,7 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
       <WeightsEditor canManage={canManage} />
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[860px] border-collapse text-left">
+        <table className="w-full min-w-[1120px] border-collapse text-left">
           <thead>
             <tr className="border-b border-line text-[11px] font-bold uppercase text-[#9aa2b1]">
               <th aria-sort={ariaSort("ruolo")} className="px-3 py-2.5 pl-4">{head("ruolo", "Ruolo")}</th>
@@ -301,7 +337,9 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
               ))}
               <th aria-sort={ariaSort("punti")} className="px-3 py-2.5 text-right">{head("punti", "Punti")}</th>
               <th aria-sort={ariaSort("fascia")} className="px-3 py-2.5 text-center">{head("fascia", "Fascia")}</th>
-              <th aria-sort={ariaSort("stato")} className="px-3 py-2.5 pr-4">{head("stato", "Stato")}</th>
+              <th aria-sort={ariaSort("stato")} className="px-3 py-2.5">{head("stato", "Stato")}</th>
+              <th className="px-3 py-2.5">{tr("Family")}</th>
+              <th className="px-3 py-2.5 pr-4">{tr("Livello standard")}</th>
             </tr>
           </thead>
           <tbody>
@@ -364,10 +402,17 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
                       </button>
                     )}
                   </td>
+                  <LevelCells
+                    role={r.role}
+                    value={leveling.levelOf(levelRows.get(r.role) ?? r)}
+                    canManage={canManage}
+                    onChange={(patch) => setLevel(r.role, patch)}
+                    onConfirm={(d) => confirmLevels([d])}
+                  />
                 </tr>
                 {openProfile === r.role && (
                   <tr className="border-b border-line bg-[#fafbfd]">
-                    <td colSpan={CRITERIA.length + 4} className="px-4 py-3">
+                    <td colSpan={CRITERIA.length + 6} className="px-4 py-3">
                       <ProfileEditor
                         key={r.role}
                         role={r.role}
@@ -388,6 +433,70 @@ export function RoleWeightsView({ people, canManage }: { people: Employee[]; can
         </table>
       </div>
     </div>
+  );
+}
+
+const LEVEL_STATUS: Record<"stima" | "ai" | "confermato", { label: string; tone: "grey" | "blue" | "navy"; hint: string }> = {
+  stima: { label: "Stima automatica", tone: "grey", hint: "Dedotto da qualifica, titolo e riporti: fallo proporre all'AI o correggilo." },
+  ai: { label: "Proposta AI", tone: "blue", hint: "Da rivedere e confermare." },
+  confermato: { label: "Confermato", tone: "navy", hint: "Livello validato dall'azienda: usato nei benchmark per livello." },
+};
+const CONFIDENCE_LABEL: Record<Confidence, string> = { alta: "Confidenza alta", media: "Confidenza media", bassa: "Confidenza bassa" };
+
+/** Family and standard level of a role: selects, status and one-click confirmation. */
+function LevelCells({
+  role,
+  value,
+  canManage,
+  onChange,
+  onConfirm,
+}: {
+  role: string;
+  value: { family: string; level: string; doc?: RoleLevelDoc };
+  canManage: boolean;
+  onChange: (patch: { family?: string; level?: string }) => void;
+  onConfirm: (d: RoleLevelDoc) => void;
+}) {
+  const d = value.doc;
+  const status = !d ? "stima" : d.confirmed ? "confermato" : "ai";
+  const s = LEVEL_STATUS[status];
+  const sel = "rounded-md border border-[#dfe3ea] bg-white px-1.5 py-1 text-[12.5px] outline-none focus:border-brand disabled:bg-transparent";
+  return (
+    <>
+      <td className="px-3 py-2">
+        <select aria-label={`${tr("Family")} · ${role}`} disabled={!canManage} value={value.family} onChange={(e) => onChange({ family: e.target.value })} className={`${sel} max-w-[150px]`}>
+          {JOB_FAMILIES.map((f) => (
+            <option key={f} value={f}>
+              {tr(f)}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td className="px-3 py-2 pr-4">
+        <Tooltip label={tr(STD_LEVEL_HINTS[value.level] ?? "")}>
+          <select aria-label={`${tr("Livello standard")} · ${role}`} disabled={!canManage} value={value.level} onChange={(e) => onChange({ level: e.target.value })} className={`${sel} tabular-nums`}>
+            {STD_LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Tooltip>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <Tooltip label={[tr(s.hint), d?.reason].filter(Boolean).join(" · ")}>
+            <span>
+              <Badge tone={s.tone}>{tr(s.label)}</Badge>
+            </span>
+          </Tooltip>
+          {d && !d.confirmed && <span className="text-[11px] text-muted">{tr(CONFIDENCE_LABEL[d.confidence])}</span>}
+          {canManage && d && !d.confirmed && (
+            <button type="button" onClick={() => onConfirm(d)} className="text-[11.5px] font-semibold text-brand hover:underline">
+              {tr("Conferma")}
+            </button>
+          )}
+        </div>
+      </td>
+    </>
   );
 }
 

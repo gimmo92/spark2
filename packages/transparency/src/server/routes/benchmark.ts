@@ -6,7 +6,8 @@ import { AI_MODEL, Anthropic, aiConfigured, claude, getSupabaseAdmin, requireCal
 import { libraryMinimum } from "../../lib/ccnl";
 import { INPS_QUALIFICHE, inpsReference, istatReference, sesReference } from "../../lib/inps";
 import { SES_OCCUPATIONS, SES_SECTIONS } from "../../lib/sesData";
-import { ALL_SECTORS, SENIORITIES, SIZES, cleanScope, cleanStats, geoLabel, type BenchmarkInput, type BenchmarkScope, type BenchmarkStats } from "../../lib/benchmark";
+import { ALL_SECTORS, SENIORITIES, SIZES, cleanScope, cleanStats, geoLabel, type BenchmarkInput, type BenchmarkScope, type BenchmarkStats, type StdLevel } from "../../lib/benchmark";
+import { cleanLevel } from "../../lib/leveling";
 
 const MAX_ROLES = 400;
 const BATCH = 40;
@@ -21,6 +22,7 @@ Ti do infine la struttura delle retribuzioni Eurostat per gruppo professionale: 
 Non sovrastimare. Le retribuzioni italiane reali sono più basse di quelle delle guide salariali delle società di selezione e dei siti di annunci, che descrivono soprattutto candidati ricollocati, grandi aziende e Milano: non usarle come riferimento di livello. I titoli in inglese sono inflazionati: "manager", "lead", "specialist" nel titolo non indicano da soli un livello dirigenziale o quadro (un project manager in un'azienda italiana è spesso un impiegato di 5°–7° livello, con RAL tipica tra 33.000 e 48.000 €). Se la qualifica non è indicata, ipotizza la più comune per quel ruolo in Italia, non la più alta. Gli effetti di settore, area e dimensione si applicano con moderazione: anche nei settori che pagano di più, un ruolo impiegatizio resta vicino alla media INPS degli impiegati. Per la seniority usa età e anzianità Eurostat: junior (0–3 anni) vicino a "sotto i 30" e "1–5 anni", intermedio (3–8 anni) vicino a "30–49", senior (oltre 8 anni) tra "30–49" e "50 e oltre" / "10–19 anni"; con seniority dal livello CCNL deducila dal livello.
 Se il settore non è indicato, riconoscilo dall'insieme dei ruoli e dei contratti (es. assicurativo, tecnologia, servizi ambientali), usalo per le stime e restituiscilo in "settore" (due o tre parole, in italiano).
 Per ogni ruolo restituisci anche "gruppo_isco": il codice del gruppo professionale Eurostat che hai usato (OC1, OC2, OC3, OC4, OC5, OC7, OC8 o OC9; stringa vuota se nessuno). In Italia OC1 (manager e direttori) è quasi solo personale dirigente: usalo solo per dirigenti e direttori generali o di funzione con qualifica di dirigente; i responsabili di funzione o di ufficio non dirigenti (quadri, impiegati direttivi) vanno in OC2 o OC3 secondo il contenuto del lavoro. Restituisci anche "qualifica_inps": la qualifica (Operai, Impiegati, Quadri, Dirigenti o Apprendisti) indicata per il ruolo o, se non indicata, quella che hai ipotizzato per la stima. In "sezione_ateco" restituisci la lettera della sezione ATECO del settore usato (B…S; stringa vuota se tutti i settori o non chiaro).
+Se un ruolo ha "livello_standard" (job family e livello della scala comune: Support S1–S3, Professional P1–P5, Manager M1–M4, Executive E1–E3), stima il mercato di quel livello in quella family, non del solo titolo: il titolo è solo un indizio del contenuto.
 Restituisci un elemento per ogni ruolo ricevuto, con lo stesso "index".`;
 
 const Answer = z.object({
@@ -42,6 +44,13 @@ const Answer = z.object({
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
 
+/** A valid family + standard level from untrusted input. */
+export function cleanStd(v: unknown): StdLevel | undefined {
+  const o = (v && typeof v === "object" ? v : {}) as { family?: unknown; level?: unknown };
+  const c = cleanLevel(o);
+  return c && { family: c.family, level: c.level };
+}
+
 /** The scope as the model reads it. */
 function scopeText(s: BenchmarkScope, sector?: string) {
   const find = <T extends { id: string; label: string }>(list: readonly T[], id: string) => list.find((x) => x.id === id)?.label ?? id;
@@ -62,6 +71,7 @@ async function estimate(client: ReturnType<typeof claude>, roles: BenchmarkInput
     ...(r.ccnl && { ccnl: r.ccnl }),
     ...(libraryMinimum(r.ccnl, r.level) && { minimo_ccnl_annuo: libraryMinimum(r.ccnl, r.level)!.annual }),
     ...(r.qualification && { qualifica: r.qualification }),
+    ...(r.std && { livello_standard: `${r.std.family} ${r.std.level}` }),
   }));
   const message = await client.beta.messages.parse({
     model: AI_MODEL,
@@ -133,7 +143,8 @@ export function createBenchmarkRoute(config: CallerConfig, opts: { onlyUploadedR
       const role = text(raw?.role, 120);
       if (!role) return NextResponse.json({ error: "body" }, { status: 400 });
       const aliases = Array.isArray(raw.aliases) ? raw.aliases.map((a) => text(a, 120)).filter((a): a is string => !!a).slice(0, 30) : undefined;
-      roles.push({ role, ...(aliases?.length && { aliases }), level: text(raw.level, 60), ccnl: text(raw.ccnl, 80), qualification: text(raw.qualification, 60) });
+      const std = cleanStd(raw.std);
+      roles.push({ role, ...(aliases?.length && { aliases }), level: text(raw.level, 60), ccnl: text(raw.ccnl, 80), qualification: text(raw.qualification, 60), ...(std && { std }) });
     }
     const scope = cleanScope(body.scope);
     const given = text(body.sector, 60);

@@ -5,7 +5,7 @@ import { ChevronDown, Eye, EyeOff, ExternalLink, Loader2, RefreshCw, Search } fr
 import { Badge, GhostButton, Tooltip, localeTag, tr, useAccess } from "@spark/core";
 import type { BenchmarkScope } from "../lib/benchmark";
 import { jobAdsKey, jobAdsStats, type JobAd, type JobAdsResult } from "../lib/jobAds";
-import { eur, gap } from "./format";
+import { eur, gap, kEur } from "./format";
 
 const ERRORS: Record<string, string> = {
   ai_config: "Servizio non configurato",
@@ -159,7 +159,7 @@ export function JobAds({ data, marketMedian }: { data: JobAdsData; marketMedian?
                 value: stats ? eur(stats.median) : "–",
                 sub: stats && marketMedian ? tr("{0} sul mercato", [gap(((stats.median - marketMedian) / marketMedian) * 100)]) : undefined,
               },
-              { label: "Range", value: stats ? `${Math.round(stats.low / 1000)}–${Math.round(stats.high / 1000)}k` : "–" },
+              { label: "Range", value: stats ? `${kEur(stats.low).slice(0, -1)}–${kEur(stats.high)}` : "–" },
             ].map((k) => (
               <div key={k.label} className="rounded-xl border border-line px-2.5 py-1.5">
                 <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">{tr(k.label)}</p>

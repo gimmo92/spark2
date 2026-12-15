@@ -51,16 +51,13 @@ export interface BenchmarkScope {
 
 export const DEFAULT_SCOPE: BenchmarkScope = { area: "italia", size: "", seniority: "auto" };
 
-/**
- * Default scope of a company from its profile (welcome wizard / Modifica azienda): its region and
- * city, its size (large companies: any size, no market data for them yet).
- */
+/** Default scope of a company from its profile (welcome wizard / Modifica azienda): its region, city and size. */
 export function profileScope(p: CompanyProfileData | undefined): BenchmarkScope {
   return cleanScope({
     area: p?.region ? "regione" : "italia",
     region: p?.region,
     city: p?.city,
-    size: p?.size === "grande" ? "" : (p?.size ?? ""),
+    size: p?.size ?? "",
     seniority: "auto",
   });
 }
@@ -115,6 +112,8 @@ export interface BenchmarkDoc extends Doc {
   scope: BenchmarkScope;
   /** Sector used: the scope's, or the one recognised from the analysis' roles. */
   sector?: string;
+  /** Compared by family + standard level instead of the job title. */
+  std?: StdLevel;
   stats: BenchmarkStats | null;
   /** Eurostat occupation group (ISCO, "OC2"…) and ATECO section the estimate used (Eurostat reference). */
   isco?: string;
@@ -163,11 +162,17 @@ export function fnv(s: string) {
   return h >>> 0;
 }
 
-/** Cache key of a role's benchmark in a scope with an effective sector. */
-export function benchmarkKey(r: { role: string; level?: string; ccnl?: string; aliases?: string[] }, scope: BenchmarkScope, sector?: string) {
+/** Family + standard level a comparison is made at ("Confronta per livello"). */
+export interface StdLevel {
+  family: string;
+  level: string;
+}
+
+/** Cache key of a role's benchmark in a scope with an effective sector (and standard level, when compared by level). */
+export function benchmarkKey(r: { role: string; level?: string; ccnl?: string; aliases?: string[]; std?: StdLevel }, scope: BenchmarkScope, sector?: string) {
   const s = cleanScope(scope);
   const aliases = [...new Set((r.aliases ?? []).map(norm).filter(Boolean))].sort().join(",");
-  const parts = [r.role, r.level, r.ccnl, sector, s.area, s.region, s.city, s.size, s.seniority, ...(aliases ? [`aka:${aliases}`] : [])].map(norm);
+  const parts = [r.role, r.level, r.ccnl, sector, s.area, s.region, s.city, s.size, s.seniority, ...(aliases ? [`aka:${aliases}`] : []), ...(r.std ? [`std:${r.std.family}|${r.std.level}`] : [])].map(norm);
   return `bm-${fnv(parts.join("|")).toString(36)}-${norm(r.role).replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`;
 }
 
@@ -195,6 +200,8 @@ export interface BenchmarkSearch {
   sector?: string;
   /** The sector typed in the search (not the one recognised): also narrows the job ads. */
   sectorAsked?: string;
+  /** Compared by family + standard level ("Confronta per livello"). */
+  std?: StdLevel;
   stats: BenchmarkStats;
   /** Eurostat occupation group (ISCO, "OC2"…) and ATECO section the estimate used (Eurostat reference). */
   isco?: string;
@@ -231,6 +238,8 @@ export interface BenchmarkInput {
   level?: string;
   ccnl?: string;
   qualification?: string;
+  /** Compare at this family + standard level (the title is only a hint). */
+  std?: StdLevel;
 }
 
 /** Five figures in increasing order, rounded to 100 €, within a plausible range; null if unusable. */

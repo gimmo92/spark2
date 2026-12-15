@@ -10,15 +10,18 @@ import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
-import { BenchmarkSource } from "./BenchmarkSource";
-import { AdLegend, AdMarks, AdTooltip, JobAds, jobAdsReady, useJobAds } from "./JobAds";
+import { BenchmarkSource, ComparePerimeter, CompareMode } from "./BenchmarkSource";
+import { AdLegend, AdMarks, AdTooltip, JobAds, useJobAds } from "./JobAds";
 import type { JobAd } from "../lib/jobAds";
-import { benchmarkKey, effectiveSector, familyId, marketBand, scopeParts, uncovered, type BenchmarkScope, type BenchmarkStats, type MarketBand, type RoleFamilyDoc } from "../lib/benchmark";
+import { benchmarkKey, effectiveSector, familyId, marketBand, uncovered, type BenchmarkScope, type BenchmarkStats, type MarketBand, type RoleFamilyDoc, type StdLevel } from "../lib/benchmark";
+import type { MarketResult } from "../lib/leveling";
+import { useLeveling } from "./levelRunner";
+import { useSparkMarket } from "./marketData";
 import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
 import { useBenchmarkRunner } from "./benchmarkRunner";
 import type { Employee } from "../lib/models/Employee";
 import { SALARY_METRICS } from "../lib/models/constants";
-import { eur, gap, num } from "./format";
+import { eur, gap, kEur, num } from "./format";
 
 /** Categorical slots 1–2 of the validated reference palette (blue / orange, CVD-safe on white). */
 /** Categorical slot 1 of the validated reference palette. */
@@ -43,7 +46,7 @@ function niceStep(span: number, target = 5) {
  * saved by the user; used on the market side: estimate today, market search later) and its own
  * comparison scope (starts from the company default). The route needs <Suspense>.
  */
-export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkDataDoor = false }: { backHref?: string; /** Smoke test: locked "Dati Spark" badge on some roles (free). */ sparkDataDoor?: boolean }) {
+export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", gradingHref = "/job-grading" }: { backHref?: string; /** Job grading page (standard levels). */ gradingHref?: string }) {
   const params = useSearchParams();
   const { analyses } = usePayAnalyses();
   const { get, sectorOf, familyOf, setFamily } = useBenchmarks();
@@ -86,17 +89,26 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
   const aliases = useMemo(() => ({ [roleName]: titles }), [roleName, titles]);
   const org = useOrg();
   const sector = effectiveSector(scope, org.sector, doc ? sectorOf(doc.id) : undefined);
+  // by family + standard level when the role is leveled, else by job title (the user may switch)
+  const { levels, levelOf } = useLeveling();
+  const saved = info ? levels.get(info.role) : undefined;
+  const [ownMode, setMode] = useState<"livello" | "titolo" | null>(null);
+  const mode = ownMode ?? (saved ? "livello" : "titolo");
+  const lv = info ? levelOf(info) : undefined;
+  const std: StdLevel | undefined = mode === "livello" && lv ? { family: lv.family, level: lv.level } : undefined;
+  const stdMap = useMemo(() => (std ? { [roleName]: std } : undefined), [roleName, std?.family, std?.level]); // eslint-disable-line react-hooks/exhaustive-deps
   const none = !!info && uncovered(info.role);
-  const cached = info && sector && !none ? get(benchmarkKey({ ...info, aliases: titles }, scope, sector)) : undefined;
-  const loading = !!doc && isRunning(doc.id, scope, aliases);
+  const cached = info && sector && !none ? get(benchmarkKey({ ...info, aliases: titles, std }, scope, sector)) : undefined;
+  const loading = !!doc && isRunning(doc.id, scope, aliases, stdMap);
+  const market = useSparkMarket(info ? { mode, std, titles: [info.role, ...titles], scope, sector } : undefined);
   const jobAds = useJobAds(info && cached?.stats ? info.role : undefined, titles, scope);
 
   // this role (with its titles) in this scope not computed yet: compute it (short pause while editing)
   const need = !!doc && !!info && familyReady && !none && !cached && canManage && !loading && !failed;
-  const needKey = need ? `${JSON.stringify(scope)}|${titlesKey}` : "";
+  const needKey = need ? `${JSON.stringify(scope)}|${titlesKey}|${JSON.stringify(std ?? null)}` : "";
   useEffect(() => {
     if (!needKey || !doc || !info) return;
-    const t = setTimeout(() => void run(doc.id, info.people, scope, aliases).then((r) => setFailed(r === "error")), 700);
+    const t = setTimeout(() => void run(doc.id, info.people, scope, aliases, stdMap).then((r) => setFailed(r === "error")), 700);
     return () => clearTimeout(t);
     // the key covers analysis, role, titles and scope
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,7 +133,26 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
       )}
       {info && (
         <div className="card px-4 py-3">
-          <p className="mb-2 text-[12.5px] font-semibold">{tr("Perimetro del confronto")}</p>
+          <div className="mb-2 flex flex-wrap items-center gap-3">
+            <p className="text-[12.5px] font-semibold">{tr("Perimetro del confronto")}</p>
+            <CompareMode
+              mode={mode}
+              onChange={(m) => {
+                setMode(m);
+                setFailed(false);
+              }}
+            />
+            {mode === "livello" && lv && !lv.doc && (
+              <Link href={gradingHref} className="text-[12px] font-semibold text-amber-800 hover:underline">
+                {tr("Livello stimato: confermalo nel Job grading")}
+              </Link>
+            )}
+            {mode === "livello" && lv?.doc && !lv.doc.confirmed && (
+              <Link href={gradingHref} className="text-[12px] font-semibold text-brand hover:underline">
+                {tr("Livello proposto: confermalo nel Job grading")}
+              </Link>
+            )}
+          </div>
           <BenchmarkScopeControls
             scope={scope}
             disabled={!canManage}
@@ -145,8 +176,9 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", sparkD
             isco={cached.isco}
             section={cached.section}
             scope={scope}
-            door={sparkDataDoor ? { role: info.role, seed: `${info.role.toLowerCase()}|${JSON.stringify(scope)}`, median: cached.stats.median, ads: jobAdsReady(jobAds) } : undefined}
-            scopeText={[doc!.name, ...scopeParts(scope, sector).map((p) => tr(p))].join(" · ")}
+            spark={market}
+            perimeter={<ComparePerimeter role={info.role} std={std} scope={scope} sector={sector} />}
+            dataName={doc!.name}
             ads={jobAds.included}
             aside={<JobAds data={jobAds} marketMedian={cached.stats.median} />}
           />
@@ -269,10 +301,11 @@ export function BenchmarkDetail({
   isco,
   section,
   scope,
-  door,
+  spark,
   people,
   stats,
-  scopeText,
+  perimeter,
+  dataName,
   ads = [],
   aside,
 }: {
@@ -283,10 +316,14 @@ export function BenchmarkDetail({
   isco?: string;
   section?: string;
   scope: BenchmarkScope;
-  door?: { role: string; seed: string; median: number; ads?: JobAd[] };
+  /** Dati Spark of the comparison (undefined while loading). */
+  spark: MarketResult | null | undefined;
   people: Employee[];
   stats: BenchmarkStats;
-  scopeText: string;
+  /** "Confronto: Engineering P3 · …". */
+  perimeter: React.ReactNode;
+  /** Name of the uploaded data. */
+  dataName: string;
   /** Job ads included in the analysis: drawn on their own row. */
   ads?: JobAd[];
   /** Shown below the chart (the job ads panel). */
@@ -326,11 +363,12 @@ export function BenchmarkDetail({
         <h1 className="text-[14px] font-semibold">{role}</h1>
         <p className="mt-0.5 text-[12.5px] text-muted">
           {tr("{0} persone", [rows.length])}
-          {level && ` · ${level}`} · {scopeText}
+          {level && ` · ${level}`} · {dataName}
         </p>
       </div>
       <div className="card space-y-4 p-4">
-        <BenchmarkSource ccnl={ccnl} level={level} qualification={qualification} isco={isco} section={section} scope={scope} door={door} />
+        {perimeter}
+        <BenchmarkSource role={role} ccnl={ccnl} level={level} qualification={qualification} isco={isco} section={section} scope={scope} spark={{ result: spark }} ads={ads} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: "Mediana di mercato", value: eur(stats.median) },
@@ -368,7 +406,7 @@ export function BenchmarkDetail({
               <g key={t}>
                 <line x1={x(t)} x2={x(t)} y1={20} y2={H - 22} stroke="#eef0f4" />
                 <text x={x(t)} y={H - 6} textAnchor="middle" fontSize="10.5" fill="#8a93a3">
-                  {`${Math.round(t / 1000)}k`}
+                  {kEur(t)}
                 </text>
               </g>
             ))}
@@ -377,7 +415,7 @@ export function BenchmarkDetail({
             <rect x={x(stats.q1)} y={20} width={Math.max(2, x(stats.q3) - x(stats.q1))} height={H - 42} rx={4} fill="#e3ecfb" />
             <line x1={x(stats.median)} x2={x(stats.median)} y1={8} y2={H - 22} stroke="#191919" strokeWidth={2} />
             <text x={x(stats.median)} y={7} textAnchor="middle" fontSize="10.5" fontWeight={700} fill="#191919">
-              {tr("mediana {0}", [`${Math.round(stats.median / 1000)}k`])}
+              {tr("mediana {0}", [kEur(stats.median)])}
             </text>
             {/* people */}
             <text x={PAD_L - 10} y={rowY(0) + 4} textAnchor="end" fontSize="11.5" fill="#666666">

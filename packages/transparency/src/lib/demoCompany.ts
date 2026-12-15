@@ -1,6 +1,6 @@
 import type { CompanyProfileData, DemoAnswer, DemoRequest, Doc, User } from "@spark/core";
 import type { PayAnalysisDoc } from "../store";
-import { BENCHMARKS, CCNL_TABLES, PAY_ANALYSES, ROLE_PROFILES, ROLE_WEIGHTS, SR_CYCLES, SR_HISTORY, SR_SHEETS } from "../module";
+import { BENCHMARKS, CCNL_TABLES, PAY_ANALYSES, ROLE_LEVELS, ROLE_PROFILES, ROLE_WEIGHTS, SR_CYCLES, SR_HISTORY, SR_SHEETS } from "../module";
 import { CompensationAnalysis } from "./analysis/CompensationAnalysis";
 import { Employee, type TeaSalaryInput } from "./models/Employee";
 import { benchmarkKey, cleanScope, familyId, fnv, profileScope, type BenchmarkDoc, type BenchmarkSearch, type BenchmarkStats, type RoleFamilyDoc } from "./benchmark";
@@ -8,6 +8,7 @@ import { libraryFor, type CcnlTableDoc } from "./ccnl";
 import { jobAdsKey, type JobAd, type JobAdsResult } from "./jobAds";
 import type { CompetitorResult } from "./competitors";
 import { estimateScores, roleId, rolesOf, type RoleProfileDoc, type RoleWeightDoc } from "./roleWeights";
+import { estimateLevel, type RoleLevelDoc } from "./leveling";
 import { GENERIC_BAND, deriveBand, guide, type Cycle, type Sheet } from "./salaryReview";
 import { newCycle, perimeterFrom, syncSheets } from "./salaryReviewData";
 
@@ -68,6 +69,15 @@ export function demoCompensation(o: { users: User[]; payroll: TeaSalaryInput[]; 
     confirmed: rnd(`ok${r.role}`) < 0.7,
     updatedAt: now,
   }));
+  const levels: RoleLevelDoc[] = found.map((r) => ({
+    id: roleId(r.role),
+    role: r.role,
+    ...estimateLevel(r),
+    confidence: rnd(`lc${r.role}`) < 0.6 ? "alta" : "media",
+    source: "ai",
+    confirmed: rnd(`lv${r.role}`) < 0.6,
+    updatedAt: now,
+  }));
   const profiles: RoleProfileDoc[] = o.roles.map((r) => ({ id: roleId(r.role), role: r.role, description: r.description, skills: r.skills, source: "ai", updatedAt: now }));
 
   const scope = profileScope(o.profile);
@@ -115,6 +125,7 @@ export function demoCompensation(o: { users: User[]; payroll: TeaSalaryInput[]; 
   return {
     [PAY_ANALYSES]: [analysis],
     [ROLE_WEIGHTS]: weights,
+    [ROLE_LEVELS]: levels,
     [ROLE_PROFILES]: profiles,
     [BENCHMARKS]: benchmarks,
     [CCNL_TABLES]: ccnl,
@@ -193,6 +204,14 @@ export function demoCompensationApi(r: DemoRequest, company: { sector: string; p
       const asked = (body.roles ?? []) as { role: string }[];
       return { body: { sector: company.sector, section: "C", source: "demo", roles: asked.map((x) => ({ role: x.role, stats: rangeOf(marketOf(x.role)) })) } };
     }
+    case "leveling": {
+      // rules in the browser (no AI in the demo)
+      const asked = (body.roles ?? []) as { role: string; level?: string; qualification?: string; directReports?: number; indirectReports?: number }[];
+      return { body: { roles: asked.map((x) => ({ role: x.role, ...estimateLevel(x), confidence: "media", reason: "" })) } };
+    }
+    case "market":
+      // no customer companies in the demo: never invented counts
+      return { body: { companies: 0, pays: 0, stats: null, reliability: null } };
     case "equivalents":
       return { body: { titles: roles.get(role)?.synonyms ?? [] } };
     case "job-ads": {

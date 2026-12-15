@@ -4,7 +4,8 @@ import { Anthropic, aiConfigured, getSupabaseAdmin, logActivity, requireCaller, 
 import { ALL_SECTORS, cleanScope, type BenchmarkCredits, type BenchmarkSearch } from "../../lib/benchmark";
 import { adsRange } from "../../lib/adsRange";
 import { jobAdsKey, type JobAdsResult } from "../../lib/jobAds";
-import { estimateRoles } from "./benchmark";
+import { cleanStd, estimateRoles } from "./benchmark";
+import { sizeOf, type CompanyProfileData } from "@spark/core";
 import { ensureExampleBenchmarks } from "./exampleBenchmarks";
 
 /** Searches of a company (server-only collection: never served by /api/data, written only here). */
@@ -124,7 +125,8 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     const role = text(body?.role, 120);
     if (!role) return NextResponse.json({ error: "body" }, { status: 400 });
     if (!caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-    const input = { role, level: text(body?.level, 60) || undefined, ccnl: text(body?.ccnl, 80) || undefined, qualification: text(body?.qualification, 60) || undefined };
+    const std = cleanStd(body?.std);
+    const input = { role, level: text(body?.level, 60) || undefined, ccnl: text(body?.ccnl, 80) || undefined, qualification: text(body?.qualification, 60) || undefined, ...(std && { std }) };
     const sector = text(body?.sector, 60) || undefined;
     const scope = cleanScope(body?.scope);
     // "Guadagna crediti": the company's own pay for the role earns one credit and the role's benchmark
@@ -158,10 +160,26 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
       if (own) {
         // kept whatever the estimate gives: it is the company's data (staff tests are flagged)
         const id = `bc${Date.now()}`;
-        const contribution = { id, ...input, sector, scope, ...own, createdAt: now, createdBy: caller.email, ...(caller.staff && { byStaff: true }) };
-        const rows: { collection: string; id: string; data: unknown; updated_at: string; updated_by: string }[] = [{ collection: CONTRIBUTIONS, id, data: contribution, updated_at: now, updated_by: caller.email, ...tenant }];
-        if (before) rows.push({ collection: CREDITS, id: CREDITS_ID, data: { id: CREDITS_ID, used: before.used, extra: before.extra + 1 }, updated_at: now, updated_by: caller.email, ...tenant });
-        const { error } = await db().upsert(rows, { onConflict });
+        // aggregated market data keep, for every pay, the family + standard level and the company's size, sector and region
+        const { data: orgRow } = await rows(caller, "settings").eq("id", "org").maybeSingle();
+        const org = (orgRow?.data ?? {}) as { sector?: string; profile?: CompanyProfileData };
+        const size = org.profile?.size ?? (org.profile?.employees ? sizeOf(org.profile.employees) : undefined);
+        const contribution = {
+          id,
+          ...input,
+          ...(std && { family: std.family, stdLevel: std.level }),
+          sector: org.sector || sector,
+          ...(size && { size }),
+          ...(org.profile?.region && { region: org.profile.region }),
+          scope,
+          ...own,
+          createdAt: now,
+          createdBy: caller.email,
+          ...(caller.staff && { byStaff: true }),
+        };
+        const upserts: { collection: string; id: string; data: unknown; updated_at: string; updated_by: string }[] = [{ collection: CONTRIBUTIONS, id, data: contribution, updated_at: now, updated_by: caller.email, ...tenant }];
+        if (before) upserts.push({ collection: CREDITS, id: CREDITS_ID, data: { id: CREDITS_ID, used: before.used, extra: before.extra + 1 }, updated_at: now, updated_by: caller.email, ...tenant });
+        const { error } = await db().upsert(upserts, { onConflict });
         if (error) throw new Error(error.message);
         if (before) before = { ...before, extra: before.extra + 1 };
       }
@@ -176,6 +194,7 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         scope,
         ...((sector || recognised) && { sector: sector || recognised }),
         ...(sector && sector !== ALL_SECTORS && { sectorAsked: sector }),
+        ...(std && { std }),
         stats,
         ...(roles[0]?.isco && { isco: roles[0].isco }),
         ...(roles[0]?.qualifica && { inpsQualifica: roles[0].qualifica }),

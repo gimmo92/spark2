@@ -4,7 +4,7 @@ import { SES_BY_AGE, SES_BY_SECTION, SES_BY_SIZE, SES_BY_TENURE, SES_DISTRIBUTIO
 import { AREAS, type BenchmarkScope } from "./benchmark";
 
 /** Regions of each macro-area (INPS / ISTAT split). */
-const MACRO_AREAS: Record<string, string[]> = {
+export const MACRO_AREAS: Record<string, string[]> = {
   "nord-ovest": ["Piemonte", "Valle d'Aosta", "Liguria", "Lombardia"],
   "nord-est": ["Trentino-Alto Adige", "Veneto", "Friuli-Venezia Giulia", "Emilia-Romagna"],
   centro: ["Toscana", "Umbria", "Marche", "Lazio"],

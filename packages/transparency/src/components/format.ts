@@ -5,6 +5,9 @@ import { SalaryMath } from "../lib/analysis/SalaryMath";
 export const eur = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? "–" : `${Math.round(n).toLocaleString(localeTag())} €`;
 
+/** Thousands of euro with one decimal when needed, as on chart axes: 41.500 → "41,5k", 42.000 → "42k". */
+export const kEur = (n: number) => `${(Math.round(n / 100) / 10).toLocaleString(localeTag(), { maximumFractionDigits: 1 })}k`;
+
 export const num = (n: number | null | undefined, digits = 1) =>
   n == null || !Number.isFinite(n) ? "–" : n.toLocaleString(localeTag(), { maximumFractionDigits: digits });
 

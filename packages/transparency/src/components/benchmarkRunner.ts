@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { useData, useOrg, useSettings } from "@spark/core";
-import { benchmarkKey, cleanScope, profileScope, effectiveSector, uncovered, type BenchmarkDoc, type BenchmarkScope, type BenchmarkStats } from "../lib/benchmark";
+import { benchmarkKey, cleanScope, profileScope, effectiveSector, uncovered, type BenchmarkDoc, type BenchmarkScope, type BenchmarkStats, type StdLevel } from "../lib/benchmark";
 import type { Employee } from "../lib/models/Employee";
 import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks } from "../store";
@@ -17,6 +17,7 @@ const subscribe = (l: () => void) => {
 };
 const snapshot = () => [...running].join("\n");
 const runKey = (analysisId: string, scope: BenchmarkScope) => `${analysisId}|${JSON.stringify(cleanScope(scope))}`;
+const extraKey = (aliases?: Record<string, string[]>, std?: Record<string, StdLevel>) => (aliases ? `|${JSON.stringify(aliases)}` : "") + (std ? `|std:${JSON.stringify(std)}` : "");
 
 /**
  * Fills the company's benchmark cache for an analysis' roles in the background (server route
@@ -33,14 +34,14 @@ export function useBenchmarkRunner() {
   const busy = useSyncExternalStore(subscribe, snapshot, () => "");
 
   const run = useCallback(
-    async (analysisId: string, people: Employee[], scopeArg?: BenchmarkScope, aliases?: Record<string, string[]>): Promise<"ok" | "error"> => {
+    async (analysisId: string, people: Employee[], scopeArg?: BenchmarkScope, aliases?: Record<string, string[]>, std?: Record<string, StdLevel>): Promise<"ok" | "error"> => {
       const scope = cleanScope(scopeArg ?? defaultScope);
-      const key = runKey(analysisId, scope) + (aliases ? `|${JSON.stringify(aliases)}` : "");
+      const key = runKey(analysisId, scope) + extraKey(aliases, std);
       if (running.has(key)) return "ok";
       const known = effectiveSector(scope, companySector, sectorOf(analysisId));
       const roles = rolesOf(people)
         .filter((r) => !uncovered(r.role) && (!aliases || r.role in aliases))
-        .map((r) => ({ ...r, aliases: aliases?.[r.role] }));
+        .map((r) => ({ ...r, aliases: aliases?.[r.role], std: std?.[r.role] }));
       // with the sector still unknown every role goes: the answer also recognises the sector
       const todo = known ? roles.filter((r) => !get(benchmarkKey(r, scope, known))) : roles;
       if (!todo.length) return "ok";
@@ -50,7 +51,7 @@ export function useBenchmarkRunner() {
         const r = await fetch("/api/transparency/benchmark", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ scope, sector: known, roles: todo.map(({ role, aliases: aka, level, ccnl, qualification }) => ({ role, aliases: aka, level, ccnl, qualification })) }),
+          body: JSON.stringify({ scope, sector: known, roles: todo.map(({ role, aliases: aka, level, ccnl, qualification, std: lv }) => ({ role, aliases: aka, level, ccnl, qualification, std: lv })) }),
         });
         const body = (await r.json().catch(() => ({}))) as { roles?: { role: string; stats: BenchmarkStats | null; isco?: string; qualifica?: string }[]; sector?: string; section?: string; source?: string };
         if (!r.ok || !body.roles) return "error";
@@ -69,6 +70,7 @@ export function useBenchmarkRunner() {
                 role: x.role,
                 ...(info.level && { level: info.level }),
                 ...(info.ccnl && { ccnl: info.ccnl }),
+                ...(info.std && { std: info.std }),
                 scope,
                 ...(sector && { sector }),
                 stats: x.stats,
@@ -96,7 +98,7 @@ export function useBenchmarkRunner() {
   return {
     run,
     scope: defaultScope,
-    isRunning: (analysisId: string, scope?: BenchmarkScope, aliases?: Record<string, string[]>) =>
-      busy.split("\n").includes(runKey(analysisId, scope ?? defaultScope) + (aliases ? `|${JSON.stringify(aliases)}` : "")),
+    isRunning: (analysisId: string, scope?: BenchmarkScope, aliases?: Record<string, string[]>, std?: Record<string, StdLevel>) =>
+      busy.split("\n").includes(runKey(analysisId, scope ?? defaultScope) + extraKey(aliases, std)),
   };
 }

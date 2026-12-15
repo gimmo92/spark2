@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
 import { GhostButton, Modal, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
-import { BenchmarkSource } from "./BenchmarkSource";
-import { AdLegend, AdMarks, AdTooltip, JobAds, jobAdsReady, useJobAds } from "./JobAds";
+import { BenchmarkSource, CompareMode, ComparePerimeter } from "./BenchmarkSource";
+import { AdLegend, AdMarks, AdTooltip, JobAds, useJobAds } from "./JobAds";
 import type { JobAd } from "../lib/jobAds";
 import { MIN_ADS, adsRange } from "../lib/adsRange";
-import { DEFAULT_SCOPE, QUALIFICATIONS, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
-import { BenchmarkScopeControls } from "./BenchmarkScopeControls";
-import { eur, gap, num } from "./format";
+import { AREAS, DEFAULT_SCOPE, QUALIFICATIONS, REGIONS, SENIORITIES, SIZES, cleanScope, profileScope, marketBand, scopeParts, type BenchmarkCredits, type BenchmarkScope, type BenchmarkSearch, type BenchmarkStats, type MarketBand } from "../lib/benchmark";
+import { JOB_FAMILIES, STD_LEVELS, STD_LEVEL_HINTS, estimateLevel, levelLabel } from "../lib/leveling";
+import { useRoleLevels } from "../store";
+import { useSparkMarket } from "./marketData";
+import { eur, gap, kEur, num } from "./format";
 import { EXAMPLES_EVENT } from "./ExampleBenchmarks";
 
 const API = "/api/transparency/benchmark-search";
@@ -116,8 +118,19 @@ export function BenchmarkSearchModal({
   onClose: () => void;
 }) {
   const org = useOrg();
-  const [form, setForm] = useState<Form>({ role: "", level: "", ccnl: "", qualification: "", sector: "", pay: "", variable: "", people: "" });
+  // CCNL, sector, size and region come from the company's data (Filtri avanzati)
+  const [form, setForm] = useState<Form>(() => ({ role: "", level: "", ccnl: org.profile.ccnl?.[0] ?? "", qualification: "", sector: org.sector ?? "", pay: "", variable: "", people: "" }));
   const [scope, setScope] = useState<BenchmarkScope>(() => profileScope(org.profile));
+  const [advanced, setAdvanced] = useState(false);
+  // by family + standard level: the company's own role's level when the title is one of its roles, else estimated from the title
+  const { levels } = useRoleLevels();
+  const known = levels.get(form.role.trim());
+  const [ownMode, setMode] = useState<"livello" | "titolo" | null>(null);
+  const mode = ownMode ?? (known ? "livello" : "titolo");
+  const guess = known ?? (form.role.trim() ? estimateLevel({ role: form.role, qualification: form.qualification, level: form.level }) : undefined);
+  const [ownStd, setStd] = useState<{ family: string; level: string } | null>(null);
+  const std = ownStd ?? (guess ? { family: guess.family, level: guess.level } : null);
+  const setScopePart = (patch: Partial<BenchmarkScope>) => setScope((sc) => cleanScope({ ...sc, ...patch }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -134,6 +147,7 @@ export function BenchmarkSearchModal({
       ...rest,
       sector: form.sector.trim() || org.sector || "",
       scope,
+      ...(mode === "livello" && std && { std }),
       ...(contribute && { contribution: { pay: amount(pay), variable: amount(variable) || undefined, people: Number(people) || undefined } }),
     });
     if (!res.search) {
@@ -178,11 +192,40 @@ export function BenchmarkSearchModal({
             {tr("Inserisci la retribuzione di un ruolo della tua azienda: ricevi 1 credito e il benchmark di questo ruolo con il confronto. I dati restano riservati e sono usati solo in forma aggregata e anonima.")}
           </p>
         )}
+        <div className="flex flex-wrap items-center gap-2">
+          <CompareMode mode={mode} onChange={setMode} />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="sm:col-span-2">
             <span className={labelCls}>{tr("Ruolo")}</span>
             <input autoFocus required className={inputCls} value={form.role} onChange={set("role")} placeholder={tr("es. Project manager")} />
           </label>
+          {mode === "livello" && (
+            <>
+              <label>
+                <span className={labelCls}>{tr("Job family")}</span>
+                <select className={selectCls} value={std?.family ?? ""} onChange={(e) => setStd({ family: e.target.value, level: std?.level ?? "P2" })}>
+                  {!std && <option value="">{tr("Scrivi il ruolo")}</option>}
+                  {JOB_FAMILIES.map((f) => (
+                    <option key={f} value={f}>
+                      {tr(f)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className={labelCls}>{tr("Livello standard")}</span>
+                <select className={selectCls} value={std?.level ?? ""} onChange={(e) => setStd({ family: std?.family ?? JOB_FAMILIES[0], level: e.target.value })}>
+                  {!std && <option value="">{tr("Scrivi il ruolo")}</option>}
+                  {STD_LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {l} · {tr(STD_LEVEL_HINTS[l]!)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
           {contribute && (
             <>
               <label>
@@ -200,30 +243,92 @@ export function BenchmarkSearchModal({
             </>
           )}
           <label>
-            <span className={labelCls}>{tr("CCNL")}</span>
-            <input className={inputCls} value={form.ccnl} onChange={set("ccnl")} placeholder={tr("es. Commercio")} />
-          </label>
-          <label>
-            <span className={labelCls}>{tr("Livello CCNL")}</span>
-            <input className={inputCls} value={form.level} onChange={set("level")} placeholder={tr("es. 5")} />
-          </label>
-          <label>
-            <span className={labelCls}>{tr("Qualifica")}</span>
-            <select className={selectCls} value={form.qualification} onChange={set("qualification")}>
-              <option value="">{tr("Qualsiasi")}</option>
-              {QUALIFICATIONS.map((q) => (
-                <option key={q} value={q}>
-                  {tr(q)}
+            <span className={labelCls}>{tr("Area geografica")}</span>
+            <select className={selectCls} value={scope.area} onChange={(e) => setScopePart({ area: e.target.value as BenchmarkScope["area"], region: e.target.value === "regione" ? (scope.region ?? REGIONS[0]) : undefined })}>
+              {AREAS.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {tr(a.label)}
                 </option>
               ))}
             </select>
           </label>
-          <label>
-            <span className={labelCls}>{tr("Settore")}</span>
-            <input className={inputCls} value={form.sector} onChange={set("sector")} placeholder={org.sector || tr("es. Manifatturiero")} />
-          </label>
+          {scope.area === "regione" && (
+            <label>
+              <span className={labelCls}>{tr("Regione")}</span>
+              <select className={selectCls} value={scope.region} onChange={(e) => setScopePart({ region: e.target.value })}>
+                {REGIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
-        <BenchmarkScopeControls scope={scope} onChange={setScope} hideSector />
+        <div>
+          <button type="button" aria-expanded={advanced} onClick={() => setAdvanced((v) => !v)} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand hover:underline">
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${advanced ? "" : "-rotate-90"}`} />
+            {tr("Filtri avanzati")}
+          </button>
+          {!advanced && (
+            <span className="ml-2 text-[12px] text-muted">
+              {[form.ccnl, form.sector, scope.size && tr(SIZES.find((x) => x.id === scope.size)?.label ?? "")].filter(Boolean).join(" · ")}
+            </span>
+          )}
+        </div>
+        {advanced && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              <span className={labelCls}>{tr("CCNL")}</span>
+              <input className={inputCls} value={form.ccnl} onChange={set("ccnl")} placeholder={tr("es. Commercio")} />
+            </label>
+            <label>
+              <span className={labelCls}>{tr("Livello CCNL")}</span>
+              <input className={inputCls} value={form.level} onChange={set("level")} placeholder={tr("es. 5")} />
+            </label>
+            <label>
+              <span className={labelCls}>{tr("Qualifica")}</span>
+              <select className={selectCls} value={form.qualification} onChange={set("qualification")}>
+                <option value="">{tr("Qualsiasi")}</option>
+                {QUALIFICATIONS.map((q) => (
+                  <option key={q} value={q}>
+                    {tr(q)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className={labelCls}>{tr("Settore")}</span>
+              <input className={inputCls} value={form.sector} onChange={set("sector")} placeholder={tr("es. Manifatturiero")} />
+            </label>
+            <label>
+              <span className={labelCls}>{tr("Dimensione azienda")}</span>
+              <select className={selectCls} value={scope.size} onChange={(e) => setScopePart({ size: e.target.value as BenchmarkScope["size"] })}>
+                {SIZES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {tr(x.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className={labelCls}>{tr("Seniority")}</span>
+              <select className={selectCls} value={scope.seniority} onChange={(e) => setScopePart({ seniority: e.target.value as BenchmarkScope["seniority"] })}>
+                {SENIORITIES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {tr(x.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {scope.area === "regione" && (
+              <label>
+                <span className={labelCls}>{tr("Città (opzionale)")}</span>
+                <input className={inputCls} value={scope.city ?? ""} onChange={(e) => setScopePart({ city: e.target.value })} placeholder={tr("es. Milano")} />
+              </label>
+            )}
+          </div>
+        )}
         {(error || out) && <p className="text-[12.5px] font-semibold text-red-600">{tr(error ?? ERRORS.credits)}</p>}
         <button type="submit" hidden />
       </form>
@@ -233,7 +338,7 @@ export function BenchmarkSearchModal({
 
 /** "Livello 5 · Commercio · Impiegato · Tutta Italia · …" */
 function metaLine(s: BenchmarkSearch) {
-  return [s.level && `${tr("Livello")} ${s.level}`, s.ccnl, s.qualification && tr(s.qualification), ...scopeParts(s.scope, s.sector).map((p) => tr(p))].filter(Boolean).join(" · ");
+  return [s.std && levelLabel(tr(s.std.family), s.std.level), s.level && `${tr("Livello")} ${s.level}`, s.ccnl, s.qualification && tr(s.qualification), ...scopeParts(s.scope, s.sector).map((p) => tr(p))].filter(Boolean).join(" · ");
 }
 
 /** Saved role searches, newest first (`highlight` = the one just added); a row opens its page. */
@@ -379,7 +484,7 @@ function MarketChart({ stats, marks = [], ads = [] }: { stats: BenchmarkStats; m
         <g key={t}>
           <line x1={x(t)} x2={x(t)} y1={24} y2={H - 22} stroke="#eef0f4" />
           <text x={x(t)} y={H - 6} textAnchor="middle" fontSize="10.5" fill="#8a93a3">
-            {`${Math.round(t / 1000)}k`}
+            {kEur(t)}
           </text>
         </g>
       ))}
@@ -387,7 +492,7 @@ function MarketChart({ stats, marks = [], ads = [] }: { stats: BenchmarkStats; m
       <rect x={x(stats.q1)} y={38} width={Math.max(2, x(stats.q3) - x(stats.q1))} height={36} rx={4} fill="#e3ecfb" />
       <line x1={x(stats.median)} x2={x(stats.median)} y1={24} y2={H - 22} stroke="#191919" strokeWidth={2} />
       <text x={x(stats.median)} y={18} textAnchor="middle" fontSize="10.5" fontWeight={700} fill="#191919">
-        {tr("mediana {0}", [`${Math.round(stats.median / 1000)}k`])}
+        {tr("mediana {0}", [kEur(stats.median)])}
       </text>
       {marks.map((m) => (
         <g key={m.label}>
@@ -409,7 +514,7 @@ function MarketChart({ stats, marks = [], ads = [] }: { stats: BenchmarkStats; m
  * the market range, the company's own pay when it was given (Guadagna crediti) and any pay typed to
  * compare (compa-ratio, position). The route needs <Suspense>.
  */
-export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", sparkDataDoor = false }: { backHref?: string; /** Smoke test: locked "Dati Spark" badge on some benchmarks (free). */ sparkDataDoor?: boolean }) {
+export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { backHref?: string }) {
   const id = useSearchParams().get("id");
   const { searches } = useBenchmarkSearches();
   const { allowed } = useAccess();
@@ -420,6 +525,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
   const jobAds = useJobAds(saved?.role, undefined, saved?.scope ?? DEFAULT_SCOPE, saved?.sectorAsked);
   const byAds = jobAds.included.length >= MIN_ADS;
   const s = saved && { ...saved, stats: adsRange(saved.stats, jobAds.included, saved.ccnl, saved.level) };
+  const market = useSparkMarket(saved ? { mode: saved.std ? "livello" : "titolo", std: saved.std, titles: [saved.role], scope: saved.scope, sector: saved.sector } : undefined);
 
   return (
     <div className="space-y-3.5">
@@ -439,8 +545,9 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati", spar
             </p>
           </div>
           <div className="card space-y-4 p-4">
+            <ComparePerimeter role={s.role} std={s.std} scope={s.scope} sector={s.sector} />
             <StatTiles stats={s.stats} />
-            <BenchmarkSource byAds={byAds} ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} door={sparkDataDoor ? { role: s.role, seed: `${s.role.toLowerCase()}|${JSON.stringify(s.scope)}`, median: s.stats.median, ads: jobAdsReady(jobAds) } : undefined} />
+            <BenchmarkSource role={s.role} byAds={byAds} ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} spark={{ result: market }} ads={jobAds.included} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">

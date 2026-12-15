@@ -42,6 +42,9 @@ export const PAY_ANALYSES = "payAnalyses";
 /** Job evaluation of the company's roles (one record per role title, see lib/roleWeights). */
 export const ROLE_WEIGHTS = "roleWeights";
 
+/** Job family + standard level per role title (lib/leveling): the benchmark compares by them. */
+export const ROLE_LEVELS = "roleLevels";
+
 /** Job description and required skills per role (job grading). */
 export const ROLE_PROFILES = "roleProfiles";
 
@@ -62,7 +65,7 @@ export const SR_HISTORY = "salaryReviewHistory";
 export const transparencyModule: SparkModule = {
   id: "transparency",
   label: "Compensation",
-  collections: [PAY_ANALYSES, ROLE_WEIGHTS, BENCHMARKS, ROLE_PROFILES, CCNL_TABLES, SR_CYCLES, SR_SHEETS, SR_HISTORY],
+  collections: [PAY_ANALYSES, ROLE_WEIGHTS, ROLE_LEVELS, BENCHMARKS, ROLE_PROFILES, CCNL_TABLES, SR_CYCLES, SR_SHEETS, SR_HISTORY],
   permissions: TRANSPARENCY_PERMISSIONS,
   messages: { en: EN },
   ask: transparencyAsk,
@@ -73,6 +76,7 @@ export const transparencyModule: SparkModule = {
   access: {
     [PAY_ANALYSES]: { view: "transparency.view", edit: ["transparency.manage"] },
     [ROLE_WEIGHTS]: { view: "transparency.view", edit: ["transparency.manage"] },
+    [ROLE_LEVELS]: { view: "transparency.view", edit: ["transparency.manage"] },
     [BENCHMARKS]: { view: "transparency.view", edit: ["transparency.manage"] },
     [ROLE_PROFILES]: { view: "transparency.view", edit: ["transparency.manage"] },
     [CCNL_TABLES]: { view: "transparency.view", edit: ["transparency.manage"] },

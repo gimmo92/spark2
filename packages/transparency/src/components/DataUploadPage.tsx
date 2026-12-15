@@ -9,6 +9,7 @@ import type { ParsedWorkbook } from "../lib/parseWorkbook";
 import { checkSchema, type SchemaCheckResult } from "../lib/provaTrasparenzaAdapter";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { useBenchmarkRunner } from "./benchmarkRunner";
+import { useLeveling } from "./levelRunner";
 import { History, MappingStep, UploadStep } from "./dataSteps";
 
 type Step =
@@ -26,6 +27,7 @@ export function DataUploadPage({ transparencyHref = "/trasparenza" }: { transpar
   const { analyses, save, remove } = usePayAnalyses();
   const { removeFor } = useBenchmarks();
   const { run: runBenchmarks } = useBenchmarkRunner();
+  const { propose: proposeLevels } = useLeveling();
   const { allowed } = useAccess();
   const { notify, viewer } = useCore();
   const router = useRouter();
@@ -45,6 +47,8 @@ export function DataUploadPage({ transparencyHref = "/trasparenza" }: { transpar
     notify(tr("Dati caricati: {0} dipendenti", [s.analysis.employeeCount]));
     // market benchmarks of the roles are ready by the time the Benchmarks page is opened
     void runBenchmarks(id, s.analysis.employees);
+    // family + standard level of the new roles, proposed for review in Job grading
+    void proposeLevels(s.analysis.employees);
     openIn(id);
   };
 

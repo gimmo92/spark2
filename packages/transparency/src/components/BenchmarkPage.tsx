@@ -16,6 +16,8 @@ import { rolesOf } from "../lib/roleWeights";
 import { useBenchmarks, usePayAnalyses } from "../store";
 import { CompetitorAds } from "./CompetitorAds";
 import { useBenchmarkRunner } from "./benchmarkRunner";
+import { useLeveling } from "./levelRunner";
+import { STD_LEVELS } from "../lib/leveling";
 import { BenchmarkCategories, categoryRows } from "./BenchmarkCategories";
 import { BenchmarkSearchList, BenchmarkSearchModal, useBenchmarkSearches } from "./BenchmarkSearch";
 import { examplesComing, retryExamples, useExamplesStatus } from "./ExampleBenchmarks";
@@ -42,6 +44,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "concorrenti", label: "Concorrenti" },
 ];
 type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => BenchmarkDoc | undefined;
+/** Standard level of a role (saved, else estimated). */
+type StdOf = (r: { role: string; level?: string; qualification?: string }) => string;
 const BAND_LABEL: Record<MarketBand, string> = { sotto: "Sotto il Q1", q1: "Tra Q1 e mediana", q3: "Tra mediana e Q3", sopra: "Sopra il Q3" };
 
 /** Filters of the Ruoli tab. */
@@ -55,7 +59,7 @@ interface RoleFilters {
 const NO_FILTERS: RoleFilters = { level: "", qualification: "", cdr: "", company: "", q: "" };
 
 /** Figures of the Dashboard tab: roles with their market range, people compared, KPIs, by CCNL level. */
-function marketFigures(people: Employee[], benchOf: BenchOf) {
+function marketFigures(people: Employee[], benchOf: BenchOf, stdOf: StdOf) {
   const roles = rolesOf(people).map((r) => {
     const stats = benchOf(r)?.stats ?? null;
     const avg = mean(r.people.map(base));
@@ -66,7 +70,7 @@ function marketFigures(people: Employee[], benchOf: BenchOf) {
       ? r.people
           .map((e) => ({ e, pay: base(e) }))
           .filter((x): x is { e: Employee; pay: number } => x.pay != null)
-          .map(({ e, pay }) => ({ e, ratio: pay / r.stats!.median, band: marketBand(pay, r.stats!) }))
+          .map(({ e, pay }) => ({ e, std: stdOf(r), ratio: pay / r.stats!.median, band: marketBand(pay, r.stats!) }))
       : [],
   );
   const covered = roles.filter((r) => r.stats);
@@ -81,7 +85,12 @@ function marketFigures(people: Employee[], benchOf: BenchOf) {
   const levels = [...byLevel.entries()]
     .map(([label, list]) => ({ label, n: list.length, cr: ratio(list), below: (list.filter((x) => x.band === "sotto").length / list.length) * 100 }))
     .sort((a, b) => (a.cr ?? 0) - (b.cr ?? 0));
-  return { roles, rows, covered, cr: ratio(rows), below: share("sotto"), above: share("sopra"), lowest: ranked.slice(0, 5), highest: ranked.slice(-5).reverse(), levels };
+  const byStd = new Map<string, typeof rows>();
+  for (const x of rows) byStd.set(x.std, [...(byStd.get(x.std) ?? []), x]);
+  const stdLevels = [...byStd.entries()]
+    .map(([label, list]) => ({ label, n: list.length, cr: ratio(list), below: (list.filter((x) => x.band === "sotto").length / list.length) * 100 }))
+    .sort((a, b) => STD_LEVELS.indexOf(a.label) - STD_LEVELS.indexOf(b.label));
+  return { roles, rows, covered, cr: ratio(rows), below: share("sotto"), above: share("sopra"), lowest: ranked.slice(0, 5), highest: ranked.slice(-5).reverse(), levels, stdLevels };
 }
 
 /** Roles of the Ruoli tab with the filters applied, and the company's mean FTE base pay. */
@@ -102,8 +111,8 @@ function filteredRoles(people: Employee[], f: RoleFilters) {
 const round2 = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
 
 /** Excel of the Benchmarks tabs: dashboard (KPIs, roles furthest from the market, by level), roles, categories. */
-function benchmarkSheets(people: Employee[], benchOf: BenchOf, filters: RoleFilters, scope: Parameters<typeof categoryRows>[1]): ExcelSheet[] {
-  const m = marketFigures(people, benchOf);
+function benchmarkSheets(people: Employee[], benchOf: BenchOf, stdOf: StdOf, filters: RoleFilters, scope: Parameters<typeof categoryRows>[1]): ExcelSheet[] {
+  const m = marketFigures(people, benchOf, stdOf);
   const rankColumns = [
     { header: tr("Ruolo"), width: 36 },
     { header: tr("Livello"), width: 14 },
@@ -141,6 +150,11 @@ function benchmarkSheets(people: Employee[], benchOf: BenchOf, filters: RoleFilt
       name: tr("Per livello CCNL"),
       columns: [{ header: tr("Livello"), width: 16 }, { header: tr("Persone"), kind: "number" }, { header: tr("Compa-ratio medio") }, { header: tr("Sotto il Q1"), kind: "percent" }],
       rows: m.levels.map((l) => [l.label, l.n, round2(l.cr), l.below]),
+    },
+    {
+      name: tr("Per livello standard"),
+      columns: [{ header: tr("Livello standard"), width: 16 }, { header: tr("Persone"), kind: "number" }, { header: tr("Compa-ratio medio") }, { header: tr("Sotto il Q1"), kind: "percent" }],
+      rows: m.stdLevels.map((l) => [l.label, l.n, round2(l.cr), l.below]),
     },
     {
       name: tr("Ruoli"),
@@ -224,6 +238,8 @@ export function BenchmarkPage({
   // a role uses the equivalent titles stored for it (same figures as on its page)
   const benchOf: BenchOf = (r) => (sector && !uncovered(r.role) ? get(benchmarkKey({ ...r, aliases: familyOf(r.role)?.titles }, scope, sector)) : undefined);
   const allRoles = useMemo(() => rolesOf(people), [people]);
+  const { levelOf } = useLeveling();
+  const stdOf: StdOf = (r) => levelOf(r).level;
   const aliases = Object.fromEntries(allRoles.map((r) => [r.role, familyOf(r.role)?.titles ?? []]));
   const loading = !!doc && isRunning(doc.id, undefined, aliases);
   const missing = allRoles.filter((r) => !uncovered(r.role) && !benchOf(r));
@@ -303,7 +319,7 @@ export function BenchmarkPage({
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {doc && (tab === "dashboard" || tab === "ruoli" || tab === "categorie") && (
-            <ExportButton name={`${tr("Benchmarks")} ${doc.name}`} sheets={() => benchmarkSheets(people, benchOf, tab === "ruoli" ? roleFilters : NO_FILTERS, scope)} />
+            <ExportButton name={`${tr("Benchmarks")} ${doc.name}`} sheets={() => benchmarkSheets(people, benchOf, stdOf, tab === "ruoli" ? roleFilters : NO_FILTERS, scope)} />
           )}
           {searchButtons}
         </div>
@@ -419,7 +435,7 @@ export function BenchmarkPage({
             </div>
           )}
           {tab === "dashboard" ? (
-            <Dashboard people={people} benchOf={benchOf} pending={pending} roleHref={roleHref} />
+            <Dashboard people={people} benchOf={benchOf} stdOf={stdOf} pending={pending} roleHref={roleHref} />
           ) : tab === "categorie" ? (
             <BenchmarkCategories people={people} scope={scope} />
           ) : (
@@ -432,8 +448,8 @@ export function BenchmarkPage({
 }
 
 /** Company pay against the market: compa-ratio, position in the market range, by CCNL level. */
-function Dashboard({ people, benchOf, pending, roleHref }: { people: Employee[]; benchOf: BenchOf; pending: boolean; roleHref: (role: string) => string }) {
-  const { roles, rows, covered, cr, below, above, lowest, highest, levels } = marketFigures(people, benchOf);
+function Dashboard({ people, benchOf, stdOf, pending, roleHref }: { people: Employee[]; benchOf: BenchOf; stdOf: StdOf; pending: boolean; roleHref: (role: string) => string }) {
+  const { roles, rows, covered, cr, below, above, lowest, highest, levels, stdLevels } = marketFigures(people, benchOf, stdOf);
 
   if (!covered.length && pending) return <div className="card h-56 animate-pulse" aria-label={tr("Caricamento…")} />;
 
@@ -478,28 +494,35 @@ function Dashboard({ people, benchOf, pending, roleHref }: { people: Employee[];
         ))}
       </div>
 
-      <div className="card overflow-x-auto">
-        <p className="border-b border-line px-4 py-2.5 text-[13px] font-semibold">{tr("Per livello CCNL")}</p>
-        <table className="w-full min-w-[520px] border-collapse text-left">
-          <thead>
-            <tr className="border-b border-line text-[11px] font-bold uppercase text-[#9aa2b1]">
-              <th className="px-3 py-2.5 pl-4">{tr("Livello")}</th>
-              <th className="px-3 py-2.5 text-right">{tr("Persone")}</th>
-              <th className="px-3 py-2.5 text-right">{tr("Compa-ratio medio")}</th>
-              <th className="px-3 py-2.5 pr-4 text-right">{tr("Sotto il Q1")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {levels.map((l) => (
-              <tr key={l.label} className="border-b border-line text-[12.5px] last:border-0">
-                <td className="px-3 py-2 pl-4 font-semibold">{l.label}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{l.n}</td>
-                <td className={`px-3 py-2 text-right font-semibold tabular-nums ${toneOf(l.cr == null ? null : l.cr - 1)}`}>{l.cr == null ? "–" : num(l.cr, 2)}</td>
-                <td className="px-3 py-2 pr-4 text-right tabular-nums">{pct(l.below, 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {[
+          { title: "Per livello standard", head: "Livello standard", list: stdLevels },
+          { title: "Per livello CCNL", head: "Livello", list: levels },
+        ].map((t) => (
+          <div key={t.title} className="card overflow-x-auto">
+            <p className="border-b border-line px-4 py-2.5 text-[13px] font-semibold">{tr(t.title)}</p>
+            <table className="w-full min-w-[420px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-line text-[11px] font-bold uppercase text-[#9aa2b1]">
+                  <th className="px-3 py-2.5 pl-4">{tr(t.head)}</th>
+                  <th className="px-3 py-2.5 text-right">{tr("Persone")}</th>
+                  <th className="px-3 py-2.5 text-right">{tr("Compa-ratio medio")}</th>
+                  <th className="px-3 py-2.5 pr-4 text-right">{tr("Sotto il Q1")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {t.list.map((l) => (
+                  <tr key={l.label} className="border-b border-line text-[12.5px] last:border-0">
+                    <td className="px-3 py-2 pl-4 font-semibold">{l.label}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{l.n}</td>
+                    <td className={`px-3 py-2 text-right font-semibold tabular-nums ${toneOf(l.cr == null ? null : l.cr - 1)}`}>{l.cr == null ? "–" : num(l.cr, 2)}</td>
+                    <td className="px-3 py-2 pr-4 text-right tabular-nums">{pct(l.below, 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
       </div>
     </div>
   );

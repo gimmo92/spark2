@@ -3,7 +3,8 @@
 import { useCallback } from "react";
 import { useCollection, useSettings, type Doc } from "@spark/core";
 import type { AnalysisSnapshot, SavedJustification } from "./lib/analysis/CompensationAnalysis";
-import { BENCHMARKS, CCNL_TABLES, PAY_ANALYSES, ROLE_PROFILES, ROLE_WEIGHTS } from "./module";
+import { BENCHMARKS, CCNL_TABLES, PAY_ANALYSES, ROLE_LEVELS, ROLE_PROFILES, ROLE_WEIGHTS } from "./module";
+import type { RoleLevelDoc } from "./lib/leveling";
 import type { CcnlTableDoc } from "./lib/ccnl";
 import { familyId, type AnalysisSectorDoc, type BenchmarkDoc, type RoleFamilyDoc } from "./lib/benchmark";
 import { DEFAULT_WEIGHTS, cleanBands, cleanWeights, type CriteriaWeights, type RoleProfileDoc, type RoleWeightDoc } from "./lib/roleWeights";
@@ -56,6 +57,22 @@ export function useRoleWeights() {
     [update],
   );
   return { weights: byRole, upsert };
+}
+
+/** Saved family + standard level of each role title, with an upsert helper. */
+export function useRoleLevels() {
+  const [items, update] = useCollection<RoleLevelDoc>(ROLE_LEVELS);
+  const byRole = new Map(items.map((d) => [d.role, d]));
+  const upsert = useCallback(
+    (docs: RoleLevelDoc[]) =>
+      update((prev) => {
+        const next = new Map(prev.map((d) => [d.id, d]));
+        for (const d of docs) next.set(d.id, d);
+        return [...next.values()];
+      }),
+    [update],
+  );
+  return { levels: byRole, upsert };
 }
 
 /**
