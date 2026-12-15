@@ -19,7 +19,8 @@ const href = (id: string) => `/okr/dettaglio?id=${encodeURIComponent(id)}`;
 export function OkrPage() {
   const t = useOkrs();
   const router = useRouter();
-  const [view, setView] = useState<View>("elenco");
+  // the tree first (owner 2026-12-15)
+  const [view, setView] = useState<View>("albero");
   const [cycle, setCycle] = useState(currentCycle());
   const [level, setLevel] = useState("");
   const [team, setTeam] = useState("");
@@ -132,8 +133,8 @@ export function OkrPage() {
           value={view}
           onChange={setView}
           options={[
-            { value: "elenco", label: "Elenco" },
             { value: "albero", label: "Albero" },
+            { value: "elenco", label: "Elenco" },
             { value: "andamento", label: "Andamento" },
           ]}
         />

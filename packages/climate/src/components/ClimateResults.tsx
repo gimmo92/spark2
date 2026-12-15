@@ -53,7 +53,7 @@ export function ClimateResults() {
 }
 
 function Report({ r }: { r: Results }) {
-  const [by, setBy] = useState<"teams" | "companies">("teams");
+  const [by, setBy] = useState<"teams" | "companies" | "roles">("teams");
   const part = r.invited ? Math.min(100, (r.answers / r.invited) * 100) : 0;
   const kpis = (
     <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
@@ -73,8 +73,9 @@ function Report({ r }: { r: Results }) {
       </>
     );
   const dims = [...r.dimensions].sort((a, b) => b.score.favorable - a.score.favorable);
-  const groups = by === "teams" ? r.teams : r.companies;
-  const hidden = by === "teams" ? r.hiddenTeams : r.hiddenCompanies;
+  // results computed before roles existed have none
+  const groups = by === "teams" ? r.teams : by === "companies" ? r.companies : (r.roles ?? []);
+  const hidden = by === "teams" ? r.hiddenTeams : by === "companies" ? r.hiddenCompanies : (r.hiddenRoles ?? 0);
   const texts = r.questions.filter((q) => q.kind === "testo");
   const closedQs = r.questions.filter((q) => q.kind !== "testo");
   return (
@@ -111,6 +112,7 @@ function Report({ r }: { r: Results }) {
             <select className={`${inputCls} !w-auto`} aria-label={tr("Confronto tra gruppi")} value={by} onChange={(e) => setBy(e.target.value as typeof by)}>
               <option value="teams">{tr("Per team")}</option>
               <option value="companies">{tr("Per società")}</option>
+              <option value="roles">{tr("Per ruolo")}</option>
             </select>
           </div>
           <Heatmap groups={groups} dims={dims.map((d) => d.name)} />
@@ -196,11 +198,15 @@ function climateSheets(r: Results): ExcelSheet[] {
       name,
       columns: [{ header: first, width: 24 }, { header: tr("Risposte"), kind: "number" }, { header: tr("Totale"), kind: "percent" }, ...dims.map((d) => ({ header: d.name, kind: "percent" as const, width: 16 }))],
       rows: [
-        ...gs.map((g) => [g.name, g.n, g.overall?.favorable ?? null, ...dims.map((d) => g.byDimension[d.name]?.favorable ?? null)]),
+        ...gs.map((g) => [groupName(g.name), g.n, g.overall?.favorable ?? null, ...dims.map((d) => g.byDimension[d.name]?.favorable ?? null)]),
         ...(hidden ? [[tr("Gruppi nascosti per proteggere l'anonimato: {0}", [hidden])]] : []),
       ],
     });
-    sheets.push(groups(tr("Per team"), tr("Team"), r.teams, r.hiddenTeams), groups(tr("Per società"), tr("Società"), r.companies, r.hiddenCompanies));
+    sheets.push(
+      groups(tr("Per team"), tr("Team"), r.teams, r.hiddenTeams),
+      groups(tr("Per società"), tr("Società"), r.companies, r.hiddenCompanies),
+      groups(tr("Per ruolo"), tr("Ruolo"), r.roles ?? [], r.hiddenRoles ?? 0),
+    );
   }
 
   const closedQs = r.questions.filter((q) => q.kind !== "testo");
@@ -247,6 +253,9 @@ function climateSheets(r: Results): ExcelSheet[] {
   return sheets;
 }
 
+/** A group without a name: answers given before the role was kept. */
+const groupName = (name: string) => name || tr("Non indicato");
+
 function Bar({ value }: { value: number }) {
   return (
     <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-[#e8ecf2]">
@@ -280,7 +289,7 @@ function Heatmap({ groups, dims }: { groups: GroupResult[]; dims: string[] }) {
         <tbody>
           {groups.map((g) => (
             <tr key={g.name}>
-              <td className={`${td} py-1 pl-4 font-semibold`}>{g.name}</td>
+              <td className={`${td} truncate py-1 pl-4 font-semibold`}>{groupName(g.name)}</td>
               <td className={`${td} py-1 text-right tabular-nums text-muted`}>{g.n}</td>
               {cell(g.overall, "tot")}
               {dims.map((d) => cell(g.byDimension[d], d))}

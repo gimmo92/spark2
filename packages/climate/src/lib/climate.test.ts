@@ -41,6 +41,14 @@ describe("climate results", () => {
     const list = [...many(6, "A", "X"), ...many(3, "B", "X"), ...many(7, "C", "Y"), ...many(2, "D", "Y")];
     expect([...hiddenTeams(list)].sort()).toEqual(["A", "B", "C", "D"]);
   });
+  it("groups by role, hiding small roles", () => {
+    const withRole = (list: Answer[], role: string) => list.map((a) => ({ ...a, id: `${a.id}${role}`, role }));
+    const list = [...withRole(many(6, "A"), "Buyer"), ...withRole(many(7, "A"), "Analista"), ...withRole(many(2, "A"), "Direttore")];
+    const r = computeResults(survey(), list, 20);
+    // Direttore (2) is too small, and Buyer (6, the smallest left) goes too or it would give it away
+    expect(r.roles.map((g) => g.name)).toEqual(["Analista"]);
+    expect(r.hiddenRoles).toBe(2);
+  });
   it("keeps few free texts to itself", () => {
     const list = many(8, "A").map((a, i) => (i < 3 ? { ...a, values: { ...a.values, t: "ciao" } } : a));
     expect(computeResults(survey(), list, 10).questions.find((q) => q.id === "t")!.texts).toBeUndefined();
@@ -96,7 +104,7 @@ describe("climate api", () => {
     const store = memoryStore({ surveys: [survey({ status: "aperta" })], answers: [] });
     await call(store, as(3), { answer: { id: "s", values: { a: 1, e: 0, t: "x" } } });
     const [a] = await store.answers("s");
-    expect(Object.keys(a!).sort()).toEqual(["company", "id", "surveyId", "team", "values"]);
+    expect(Object.keys(a!).sort()).toEqual(["company", "id", "role", "surveyId", "team", "values"]);
     expect(JSON.stringify(a)).not.toContain("u3");
   });
   it("changes nothing while impersonating", async () => {

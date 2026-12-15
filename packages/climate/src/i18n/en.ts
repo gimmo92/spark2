@@ -127,4 +127,6 @@ export const EN: Record<string, string> = {
   "Quota delle risposte": "Share of answers",
   "Risposte aperte": "Open answers",
   "Risposta": "Answer",
+  "Per ruolo": "By role",
+  "Non indicato": "Not stated",
 };

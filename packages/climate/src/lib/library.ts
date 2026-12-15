@@ -84,7 +84,7 @@ export function sampleClimate(users: Person[]): { surveys: Survey[]; answers: An
           else if (x.kind === "enps") values[x.id] = Math.min(10, Math.max(0, Math.round(8.1 + mood * 1.8 + (r - 0.5) * 4)));
           else if (r < 0.2) values[x.id] = (x.text.includes("bene") ? GOOD : BAD)[Math.floor(r * 25) % 5]!;
         }
-        return { id: `${s.id}|${uid("a")}`, surveyId: s.id, team: u.team, company: u.company, values };
+        return { id: `${s.id}|${uid("a")}`, surveyId: s.id, team: u.team, company: u.company, role: u.role, values };
       });
   return { surveys: [open, current, last], answers: [...fill(last, -0.25, 0.68), ...fill(current, 0, 0.76), ...fill(open, 0.1, 0.4)] };
 }

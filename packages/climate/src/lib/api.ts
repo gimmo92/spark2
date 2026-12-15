@@ -129,7 +129,7 @@ export async function handleClimate(r: ClimateRequest, c: ClimateCaller, store: 
     if (statusOf(s) !== "aperta") return fail(409, "closed");
     const clean = cleanValues(s, values);
     if (!clean) return fail(400, "input");
-    const ok = await store.addAnswer(s, u.id, { id: `${s.id}|${uid("a")}`, surveyId: s.id, team: u.team, company: u.company, values: clean });
+    const ok = await store.addAnswer(s, u.id, { id: `${s.id}|${uid("a")}`, surveyId: s.id, team: u.team, company: u.company, role: u.role, values: clean });
     return ok ? { body: await state(c, store) } : fail(409, "done");
   }
 

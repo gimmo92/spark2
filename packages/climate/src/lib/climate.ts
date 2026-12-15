@@ -3,7 +3,7 @@
  * reads the results by dimension, question and group.
  *
  * Anonymity (enforced here and by `handleClimate`, on the server):
- * - an answer keeps no name, no email and no time: only the survey, the team and the company;
+ * - an answer keeps no name, no email and no time: only the survey, the team, the company and the role;
  * - results exist only once the survey is closed, and a closed survey never opens again (otherwise
  *   comparing two readings would tell the answer of who filled it in between);
  * - groups with fewer than MIN_GROUP answers are never shown, and neither is another group when a
@@ -56,6 +56,8 @@ export interface Answer {
   surveyId: string;
   team: string;
   company: string;
+  /** Job title (`User.role`); missing on answers given before roles were kept. */
+  role?: string;
   values: Record<string, Value>;
 }
 
@@ -67,6 +69,7 @@ export interface Person {
   email: string;
   team: string;
   company: string;
+  role?: string;
   status: string;
 }
 
@@ -161,9 +164,12 @@ export interface Results {
   questions: QuestionResult[];
   teams: GroupResult[];
   companies: GroupResult[];
+  /** By job title; name "" = not known (answers given before roles were kept). */
+  roles: GroupResult[];
   /** Groups not shown because too small. */
   hiddenTeams: number;
   hiddenCompanies: number;
+  hiddenRoles: number;
   /** The survey `before` refers to. */
   previous?: string;
 }
@@ -196,24 +202,26 @@ export function hiddenGroups(sizes: Map<string, number>): Set<string> {
   return hidden;
 }
 
-const sizesOf = (answers: Answer[], key: "team" | "company") => {
+type GroupKey = "team" | "company" | "role";
+const keyOf = (a: Answer, key: GroupKey) => (key === "role" ? (a.role ?? "").trim() : a[key]);
+const sizesOf = (answers: Answer[], key: GroupKey) => {
   const m = new Map<string, number>();
-  for (const a of answers) m.set(a[key], (m.get(a[key]) ?? 0) + 1);
+  for (const a of answers) m.set(keyOf(a, key), (m.get(keyOf(a, key)) ?? 0) + 1);
   return m;
 };
 
 /**
- * Teams to hide: looked at within the whole survey and within each company, since the results of the
- * company are shown too; repeated until hiding one no longer exposes another.
+ * Teams (or roles) to hide: looked at within the whole survey and within each company, since the results
+ * of the company are shown too; repeated until hiding one no longer exposes another.
  */
-export function hiddenTeams(answers: Answer[]): Set<string> {
-  const total = sizesOf(answers, "team");
+export function hiddenTeams(answers: Answer[], key: "team" | "role" = "team"): Set<string> {
+  const total = sizesOf(answers, key);
   const hidden = hiddenGroups(total);
   const companies = [...new Set(answers.map((a) => a.company))];
   for (let grew = true; grew; ) {
     grew = false;
     for (const scope of [answers, ...companies.map((c) => answers.filter((a) => a.company === c))]) {
-      const here = sizesOf(scope, "team");
+      const here = sizesOf(scope, key);
       const out = [...here].filter(([k]) => hidden.has(k));
       const count = out.reduce((s, [, n]) => s + n, 0);
       if (!out.length || count >= MIN_GROUP) continue;
@@ -260,23 +268,26 @@ export function computeResults(s: Survey, answers: Answer[], invited: number, pr
     questions: [],
     teams: [],
     companies: [],
+    roles: [],
     hiddenTeams: 0,
     hiddenCompanies: 0,
+    hiddenRoles: 0,
   };
   if (hidden) return base;
 
   const before = previous && previous.answers.length >= MIN_GROUP ? dimensionScores(previous.survey, previous.answers) : {};
   const now = dimensionScores(s, answers);
-  const group = (key: "team" | "company", out: Set<string>): GroupResult[] =>
+  const group = (key: GroupKey, out: Set<string>): GroupResult[] =>
     [...sizesOf(answers, key)]
       .filter(([name]) => !out.has(name))
       .map(([name, n]) => {
-        const list = answers.filter((a) => a[key] === name);
+        const list = answers.filter((a) => keyOf(a, key) === name);
         return { name, n, overall: scoreOf(nums(list, scale)), byDimension: dimensionScores(s, list) };
       })
       .sort((a, b) => a.name.localeCompare(b.name, "it"));
   const teamsOut = hiddenTeams(answers);
   const companiesOut = hiddenGroups(sizesOf(answers, "company"));
+  const rolesOut = hiddenTeams(answers, "role");
 
   return {
     ...base,
@@ -297,7 +308,9 @@ export function computeResults(s: Survey, answers: Answer[], invited: number, pr
     }),
     teams: group("team", teamsOut),
     companies: group("company", companiesOut),
+    roles: group("role", rolesOut),
     hiddenTeams: teamsOut.size,
     hiddenCompanies: companiesOut.size,
+    hiddenRoles: rolesOut.size,
   };
 }
