@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2, Mail, MailCheck, Send } from "lucide-react";
 import { fullName, type User } from "./data";
 import type { InviteDTO } from "./invites";
@@ -33,7 +33,7 @@ function InviteDialog({ user, invite, onClose }: { user: User; invite?: InviteDT
 
   return (
     <Modal
-      title={invite ? tr("Reinviare l'invito?") : tr("Inviare l'invito di registrazione?")}
+      title={invite?.sent_at ? tr("Reinviare l'invito?") : tr("Inviare l'invito di registrazione?")}
       onClose={onClose}
       width="max-w-md"
       footer={
@@ -41,13 +41,13 @@ function InviteDialog({ user, invite, onClose }: { user: User; invite?: InviteDT
           <GhostButton onClick={onClose}>{tr("Annulla")}</GhostButton>
           <PrimaryButton onClick={send} disabled={busy} className="flex items-center gap-1.5">
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-            {invite ? tr("Reinvia") : tr("Invia invito")}
+            {invite?.sent_at ? tr("Reinvia") : tr("Invia invito")}
           </PrimaryButton>
         </>
       }
     >
       <p className="text-[13px] leading-relaxed text-muted">
-        <span className="font-semibold text-ink">{fullName(user)}</span>{" "}{tr("riceverà a")}{" "}<span className="font-semibold text-ink">{user.email}</span>{" "}{tr("un'email con il codice di registrazione e il link per scegliere la password.")}{invite && <>{" "}{tr("Il codice resta lo stesso ({0}), già inviato il {1}.", [invite.code, fmtDate(invite.sent_at)])}</>}
+        <span className="font-semibold text-ink">{fullName(user)}</span>{" "}{tr("riceverà a")}{" "}<span className="font-semibold text-ink">{user.email}</span>{" "}{tr("un'email con il codice di registrazione e il link per scegliere la password.")}{invite && <>{" "}{invite.sent_at ? tr("Il codice resta lo stesso ({0}), già inviato il {1}.", [invite.code, fmtDate(invite.sent_at)]) : tr("Il codice resta lo stesso ({0}).", [invite.code])}</>}
       </p>
       {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700">{tr(error)}</p>}
     </Modal>
@@ -62,7 +62,8 @@ export function InviteIconButton({ user }: { user: User }) {
 
   if (invite?.registered_at) return <span className="h-7 w-7" aria-hidden />; // keep column alignment
 
-  const label = invite ? tr("Reinvia invito (inviato il {0})", [fmtDate(invite.sent_at)]) : tr("Invia invito di registrazione");
+  const sent = invite?.sent_at;
+  const label = sent ? tr("Reinvia invito (inviato il {0})", [fmtDate(sent)]) : tr("Invia invito di registrazione");
   return (
     <>
       <Tooltip label={label}>
@@ -71,10 +72,10 @@ export function InviteIconButton({ user }: { user: User }) {
           aria-label={label}
           onClick={() => (invitesStatus === "unavailable" ? notify(tr(invitesMessage ?? "Inviti non disponibili")) : setOpen(true))}
           className={`relative grid h-7 w-7 place-items-center rounded-md transition-colors hover:bg-brand-soft hover:text-brand ${
-            invite ? "text-brand" : "text-[#6c7486]"
+            sent ? "text-brand" : "text-[#6c7486]"
           }`}
         >
-          {invite ? <MailCheck className="h-4 w-4" strokeWidth={2.2} /> : <Mail className="h-4 w-4" strokeWidth={2.2} />}
+          {sent ? <MailCheck className="h-4 w-4" strokeWidth={2.2} /> : <Mail className="h-4 w-4" strokeWidth={2.2} />}
         </button>
       </Tooltip>
       {open && <InviteDialog user={user} invite={invite} onClose={() => setOpen(false)} />}
@@ -84,14 +85,23 @@ export function InviteIconButton({ user }: { user: User }) {
 
 /** Profile card: registration status, the code (kept after registration) and the send/resend action. */
 export function RegistrationCard({ user }: { user: User }) {
-  const { invitesStatus, invitesMessage } = useCore();
+  const { invitesStatus, invitesMessage, createInviteCode } = useCore();
   const invite = useInviteFor(user);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const asked = useRef("");
+
+  // the code is shown at once, also before any invite is sent (created once, no email)
+  useEffect(() => {
+    if (invitesStatus !== "ready" || invite || !user.email || asked.current === user.email) return;
+    asked.current = user.email;
+    void createInviteCode(user.email, fullName(user)).then((r) => setCodeError(r.ok ? null : (r.message ?? null)));
+  }, [invitesStatus, invite, user, createInviteCode]);
 
   const status = invite?.registered_at
     ? { label: "Registrato", cls: "bg-emerald-50 text-emerald-700", detail: tr("il {0}", [fmtDate(invite.registered_at)]) }
-    : invite
+    : invite?.sent_at
       ? { label: "Invitato", cls: "bg-brand-soft text-brand", detail: tr("invito inviato il {0}", [fmtDate(invite.sent_at)]) }
       : { label: "Non invitato", cls: "bg-[#eef1f5] text-[#5b6476]", detail: "nessun invito inviato" };
 
@@ -129,8 +139,10 @@ export function RegistrationCard({ user }: { user: User }) {
                   </button>
                 </Tooltip>
               </div>
+            ) : codeError ? (
+              <p className="mt-1 text-[12.5px] text-red-700">{codeError}</p>
             ) : (
-              <p className="mt-1 text-[13px] text-muted">—</p>
+              <div className="mt-1 h-7 w-28 animate-pulse rounded-md bg-canvas" />
             )}
           </div>
           {!invite?.registered_at && (
@@ -139,7 +151,7 @@ export function RegistrationCard({ user }: { user: User }) {
               onClick={() => setOpen(true)}
               className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-brand hover:underline"
             >
-              <Mail className="h-3.5 w-3.5" /> {invite ? tr("Reinvia invito") : tr("Invia invito di registrazione")}
+              <Mail className="h-3.5 w-3.5" /> {invite?.sent_at ? tr("Reinvia invito") : tr("Invia invito di registrazione")}
             </button>
           )}
         </div>

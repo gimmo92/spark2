@@ -9,7 +9,7 @@ import { adminConfigured, getSupabaseAdmin } from "../../supabase/admin";
 import { logActivity } from "../activity";
 import { authConfigured } from "../../supabase/env";
 
-import type { InviteDTO } from "../../people/invites";
+import { NOT_SENT, sentAt, type InviteDTO } from "../../people/invites";
 
 
 /** Logged-in user with "people.create" (invites carry registration codes: nobody else sees them). */
@@ -36,17 +36,21 @@ export async function GET() {
   const q = getSupabaseAdmin().from("registration_invites").select("email, code, sent_at, registered_at");
   const { data, error } = await (auth.tenant ? q.eq("tenant", auth.tenant) : q).order("sent_at", { ascending: false });
   if (error) return NextResponse.json({ error: "config" }, { status: 503 });
-  const invites = (data as InviteDTO[]).filter((i) => auth.isAdmin || auth.visible.has(i.email));
+  const invites = (data as InviteDTO[]).filter((i) => auth.isAdmin || auth.visible.has(i.email)).map((i) => ({ ...i, sent_at: sentAt(i.sent_at) }));
   return NextResponse.json({ invites });
 }
 
-/** Send (or re-send) the registration email. The code is created once and reused on re-send. */
+/**
+ * Send (or re-send) the registration email. The code is created once and reused on re-send.
+ * `send: false` only creates the code (shown on the user's profile, to hand over by other means): no email.
+ */
 export async function POST(request: NextRequest) {
   const auth = await guard();
   if (auth instanceof NextResponse) return auth;
-  if (!sendgridConfigured()) return NextResponse.json({ error: "email_config" }, { status: 503 });
 
-  const body = (await request.json().catch(() => ({}))) as { email?: string; fullName?: string };
+  const body = (await request.json().catch(() => ({}))) as { email?: string; fullName?: string; send?: boolean };
+  const send = body.send !== false;
+  if (send && !sendgridConfigured()) return NextResponse.json({ error: "email_config" }, { status: 503 });
   const email = String(body.email ?? "").trim().toLowerCase();
   const fullName = String(body.fullName ?? "").trim() || null;
   if (!/^\S+@\S+\.\S+$/.test(email)) return NextResponse.json({ error: "email" }, { status: 400 });
@@ -58,6 +62,14 @@ export async function POST(request: NextRequest) {
   // an email belongs to one tenant only
   if (existing && (existing.tenant ?? "") !== auth.tenant) return NextResponse.json({ error: "other_tenant" }, { status: 409 });
   if (existing?.registered_at) return NextResponse.json({ error: "registered" }, { status: 409 });
+
+  if (!send) {
+    if (existing) return NextResponse.json({ invite: { email, code: existing.code, sent_at: sentAt(existing.sent_at), registered_at: existing.registered_at } satisfies InviteDTO });
+    const row = { email, code: newCode(), full_name: fullName, invited_by: auth.email, sent_at: NOT_SENT, ...(auth.tenant && { tenant: auth.tenant }) };
+    const { error } = await db.insert(row);
+    if (error) return NextResponse.json({ error: "config" }, { status: 503 });
+    return NextResponse.json({ invite: { email, code: row.code, sent_at: null, registered_at: null } satisfies InviteDTO });
+  }
 
   const code = existing?.code ?? newCode();
   const link = `${publicOrigin(request)}/registrazione?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}`;
@@ -72,5 +84,5 @@ export async function POST(request: NextRequest) {
   const { data, error } = await db.upsert(row, { onConflict: "email" }).select("email, code, sent_at, registered_at").single();
   if (error) return NextResponse.json({ error: "config" }, { status: 503 });
   logActivity({ tenant: auth.tenant || undefined, email: auth.email, action: "invite", detail: email });
-  return NextResponse.json({ invite: data as InviteDTO });
+  return NextResponse.json({ invite: { ...(data as InviteDTO), sent_at: sentAt((data as InviteDTO).sent_at) } });
 }

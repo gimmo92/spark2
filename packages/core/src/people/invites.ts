@@ -1,9 +1,17 @@
 export interface InviteDTO {
   email: string;
   code: string;
-  sent_at: string;
+  /** When the registration email was last sent; null = code created from the profile, never emailed. */
+  sent_at: string | null;
   registered_at: string | null;
 }
+
+/**
+ * `sent_at` stored for a code created without sending the email (the column is "not null"): the server
+ * turns it into null in what it returns.
+ */
+export const NOT_SENT = "1970-01-01T00:00:00.000Z";
+export const sentAt = (v: string | null | undefined) => (v && Date.parse(v) > Date.parse(NOT_SENT) ? v : null);
 
 export type InvitesStatus = "loading" | "ready" | "unavailable";
 

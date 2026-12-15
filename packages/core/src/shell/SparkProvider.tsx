@@ -25,6 +25,8 @@ interface CoreCtx {
   invitesStatus: InvitesStatus;
   invitesMessage: string | null;
   sendInvite: (email: string, fullName: string) => Promise<{ ok: boolean; message?: string }>;
+  /** Creates the registration code without sending the email (profile). */
+  createInviteCode: (email: string, fullName: string) => Promise<{ ok: boolean; message?: string }>;
 }
 
 const Ctx = createContext<CoreCtx | null>(null);
@@ -78,11 +80,11 @@ export function SparkProvider({ config, demoViewer, children }: { config: SparkC
     };
   }, []);
 
-  const sendInvite = useCallback(async (email: string, fullName: string) => {
+  const postInvite = useCallback(async (email: string, fullName: string, send: boolean) => {
     const r = await fetch("/api/invites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, fullName }),
+      body: JSON.stringify({ email, fullName, send }),
     });
     const data = (await r.json().catch(() => ({}))) as { invite?: InviteDTO; error?: string };
     if (r.ok && data.invite) {
@@ -92,10 +94,12 @@ export function SparkProvider({ config, demoViewer, children }: { config: SparkC
     }
     return { ok: false, message: tr(INVITE_ERRORS[data.error ?? ""] ?? "Invio non riuscito. Riprova.") };
   }, []);
+  const sendInvite = useCallback((email: string, fullName: string) => postInvite(email, fullName, true), [postInvite]);
+  const createInviteCode = useCallback((email: string, fullName: string) => postInvite(email, fullName, false), [postInvite]);
 
   const value = useMemo(
-    () => ({ config, toasts, notify, invites, invitesStatus, invitesMessage, sendInvite }),
-    [config, toasts, notify, invites, invitesStatus, invitesMessage, sendInvite],
+    () => ({ config, toasts, notify, invites, invitesStatus, invitesMessage, sendInvite, createInviteCode }),
+    [config, toasts, notify, invites, invitesStatus, invitesMessage, sendInvite, createInviteCode],
   );
 
   return (

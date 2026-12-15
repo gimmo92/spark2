@@ -1,3 +1,4 @@
+import { sentAt as sentAtOf } from "../../people/invites";
 import { publicOrigin } from "../publicUrl";
 import { cookies } from "next/headers";
 import { NextResponse, after, type NextRequest } from "next/server";
@@ -77,8 +78,8 @@ async function tenantUsers(tenant: string) {
       email,
       level: levels.get(u.level) ?? (u.level === ADMIN_LEVEL ? "Amministratore" : u.level === "MANAGER" ? "Manager" : u.level === "UTENTE" ? "Utente" : u.level),
       active: u.status !== "disattivato",
-      account: inv?.registered_at ? "registrato" : inv ? "invitato" : "senza invito",
-      ...(inv?.sent_at && { invitedAt: inv.sent_at as string }),
+      account: inv?.registered_at ? "registrato" : sentAtOf(inv?.sent_at as string | undefined) ? "invitato" : "senza invito",
+      ...(sentAtOf(inv?.sent_at as string | undefined) && { invitedAt: inv!.sent_at as string }),
       ...(inv?.registered_at && { registeredAt: inv.registered_at as string }),
       ...(terms.get(email) && { terms: terms.get(email) }),
     };
