@@ -4,7 +4,7 @@
  * the version accepted is stored on each account and in `app_data` `_legal`.
  * Draft written by the team: to be reviewed by a lawyer.
  */
-export const LEGAL_VERSION = "2026-01-01";
+export const LEGAL_VERSION = "2026-12-15";
 
 /** The provider of Spark. */
 export const PROVIDER = {
@@ -33,7 +33,7 @@ export const TERMS: LegalDocument = {
     {
       title: "2. Gratuità e durata",
       paragraphs: [
-        "Il servizio è gratuito per il periodo comunicato da Spark al momento dell'attivazione. Alla scadenza Spark può proporre un piano a pagamento; in mancanza di accordo l'accesso viene chiuso e i dati sono trattati come previsto al punto 8.",
+        "Il servizio è gratuito per il periodo comunicato da Spark al momento dell'attivazione. Alla scadenza Spark può proporre un piano a pagamento; in mancanza di accordo l'accesso viene chiuso e i dati sono trattati come previsto al punto 9.",
         "Ciascuna parte può interrompere il servizio in qualsiasi momento con comunicazione via email.",
       ],
     },
@@ -65,20 +65,27 @@ export const TERMS: LegalDocument = {
       ],
     },
     {
-      title: "7. Responsabilità",
+      title: "7. Nome e logo del Cliente",
+      paragraphs: [
+        "Il Cliente autorizza Spark a mostrare il proprio nome e il proprio logo, a fini commerciali e promozionali, come azienda che utilizza il servizio: ad esempio sul sito web, in presentazioni, materiali di vendita e comunicazioni, anche sui social network. Il logo è riprodotto senza modifiche e senza riferimenti ai dati caricati o ai risultati delle analisi.",
+        "L'autorizzazione è gratuita, vale per la durata del servizio e può essere revocata in qualsiasi momento scrivendo a Spark; dopo la revoca Spark smette di usare nome e logo nei nuovi materiali entro 30 giorni.",
+      ],
+    },
+    {
+      title: "8. Responsabilità",
       paragraphs: [
         "Il servizio è fornito gratuitamente e così com'è. Spark si impegna a mantenerlo disponibile e sicuro con la diligenza professionale, ma non garantisce l'assenza di interruzioni o errori.",
         "Salvo dolo o colpa grave, Spark non risponde di danni indiretti né delle decisioni prese dal Cliente sulla base delle analisi. Restano a carico del Cliente gli obblighi verso dipendenti e autorità previsti dalla Direttiva UE 2023/970 e dalla normativa di recepimento.",
       ],
     },
     {
-      title: "8. Fine del servizio",
+      title: "9. Fine del servizio",
       paragraphs: [
         "Alla fine del servizio Spark, su richiesta del Cliente, restituisce i dati in un formato di uso comune e in ogni caso li cancella entro 30 giorni, salvo i dati aggregati e anonimi di cui al punto 5.",
       ],
     },
     {
-      title: "9. Modifiche, legge e foro",
+      title: "10. Modifiche, legge e foro",
       paragraphs: [
         "Spark può aggiornare le presenti condizioni dandone comunicazione al Cliente; le modifiche sostanziali richiedono una nuova accettazione.",
         "Le condizioni sono regolate dalla legge italiana. Per ogni controversia è competente in via esclusiva il foro della sede legale di Spark.",
@@ -114,7 +121,7 @@ export const DPA: LegalDocument = {
     },
     {
       title: "4. Durata",
-      paragraphs: ["Il trattamento dura quanto il servizio. Alla fine i dati sono restituiti su richiesta e cancellati entro 30 giorni (punto 8 delle Condizioni)."],
+      paragraphs: ["Il trattamento dura quanto il servizio. Alla fine i dati sono restituiti su richiesta e cancellati entro 30 giorni (punto 9 delle Condizioni)."],
     },
     {
       title: "5. Obblighi di Spark",

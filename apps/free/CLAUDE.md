@@ -19,7 +19,7 @@ When a company buys Spark: create `apps/<client>` (root checklist) and move its 
 
 ## Terms and DPA
 
-- `src/legal/documents.ts`: free-plan terms and the art. 28 GDPR DPA (Italian), shown at `/legal/termini` and `/legal/dpa` and accepted at registration (required checkbox). Key clauses: shared database, sub-processors (Supabase, Vercel, SendGrid, Anthropic), **aggregated anonymous use for benchmarks**. Draft written by the team: **to be reviewed by a lawyer**; provider = Peoplefirst S.r.l. (`PROVIDER`).
+- `src/legal/documents.ts`: free-plan terms and the art. 28 GDPR DPA (Italian), shown at `/legal/termini` and `/legal/dpa` and accepted at registration (required checkbox). Key clauses: shared database, sub-processors (Supabase, Vercel, SendGrid, Anthropic), **aggregated anonymous use for benchmarks**, **consent to show the customer's name and logo for commercial purposes** (terms §7, revocable by email; added 2026-12-15, `LEGAL_VERSION` 2026-12-15). Draft written by the team: **to be reviewed by a lawyer**; provider = Peoplefirst S.r.l. (`PROVIDER`).
 - Bump `LEGAL_VERSION` on any substantive change. Users registered before the terms existed have not accepted them (no re-acceptance prompt yet).
 
 ## Notes
