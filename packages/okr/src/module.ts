@@ -1,3 +1,4 @@
+import { okrPerson } from "./lib/person";
 import { SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { okrAsk } from "./lib/ask";
@@ -24,6 +25,7 @@ export const okrModule: SparkModule = {
   permissions: OKR_PERMISSIONS,
   messages: { en: EN },
   ask: okrAsk,
+  person: okrPerson,
   access: {
     okrs: {
       owners: (d) => [(d as Okr).ownerId],

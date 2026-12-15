@@ -942,4 +942,10 @@ export const EN: Record<string, string> = {
   "Tema": "Topic",
   "Ruoli pesati": "Weighted roles",
   "Copertura job description": "Job description coverage",
+  // Person page
+  "Retribuzione base (RAL)": "Base pay (annual gross)",
+  "Part-time {0}% · valore a tempo pieno": "Part-time {0}% · full-time value",
+  "Inquadramento": "Grade",
+  "Livello {0}": "Level {0}",
+  "Retribuzione · {0}": "Pay · {0}",
 };

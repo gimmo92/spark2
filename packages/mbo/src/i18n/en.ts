@@ -646,4 +646,10 @@ export const EN: Record<string, string> = {
   "Ripristina i livelli standard": "Restore the standard levels",
   "Serve il permesso di gestire il catalogo obiettivi": "You need the permission to manage the objectives catalog",
   "Misurazione": "Measurement",
+  // Person page
+  "{0} · {1} · {2} obiettivi": "{0} · {1} · {2} objectives",
+  "Senza consuntivi": "No actuals",
+  "Bonus maturato · {0}": "Bonus earned · {0}",
+  "consuntivo {0}": "actual {0}",
+  "Obiettivi · {0}": "Objectives · {0}",
 };

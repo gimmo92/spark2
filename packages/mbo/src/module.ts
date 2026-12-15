@@ -1,3 +1,4 @@
+import { mboPerson } from "./lib/person";
 import { OTHERS_SCOPES, SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { mboLetters } from "./lib/letters";
 import { mboWorkflow } from "./lib/workflowPlugin";
@@ -75,6 +76,7 @@ const baseModule: SparkModule = {
   permissions: MBO_PERMISSIONS,
   messages: { en: EN },
   ask: mboAsk,
+  person: mboPerson,
   // enforced by /api/data on the server
   access: {
     schede: {

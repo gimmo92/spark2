@@ -276,4 +276,7 @@ export const EN: Record<string, string> = {
   // 9-box report
   "Riquadro": "Box",
   "{0} persone": "{0} people",
+  // Person page
+  "Potenziale {0}": "Potential {0}",
+  "{0}/{1} schede completate": "{0}/{1} forms completed",
 };

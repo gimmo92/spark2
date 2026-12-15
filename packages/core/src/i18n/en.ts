@@ -1146,4 +1146,6 @@ export const EN: Record<string, string> = {
   "A quella data la persona non era ancora registrata.": "On that date the person was not registered yet.",
   "Nessuna modifica registrata.": "No changes recorded.",
   "creazione": "created",
+  // Person page
+  "Vedi tutto": "See all",
 };

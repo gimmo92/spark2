@@ -1,3 +1,4 @@
+import type { PersonSource } from "./people/personData";
 import type { LucideIcon } from "lucide-react";
 import { CORE_PERMISSIONS, type PermissionDef } from "./access/permissions";
 import type { CollectionAccess, SettingsAccess } from "./access/rules";
@@ -57,6 +58,8 @@ export interface SparkModule {
   workflow?: WorkflowPlugin;
   /** Tables the module offers to Ask my data (dashboard). */
   ask?: AskSource;
+  /** Sections the module adds to a person's page (results, objectives, bonus…). */
+  person?: PersonSource;
 }
 
 export interface OrgConfig {

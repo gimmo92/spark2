@@ -1,3 +1,4 @@
+import { appraisalPerson } from "./lib/person";
 import { SCOPES, OTHERS_SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { appraisalAsk } from "./lib/ask";
@@ -43,6 +44,7 @@ export const appraisalModule: SparkModule = {
   permissions: APPRAISAL_PERMISSIONS,
   messages: { en: EN },
   ask: appraisalAsk,
+  person: appraisalPerson,
   access: {
     appraisals: { edit: ["appraisal.manage"] },
     appraisalForms: {

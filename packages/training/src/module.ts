@@ -1,3 +1,4 @@
+import { trainingPerson } from "./lib/person";
 import { SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { trainingAsk } from "./lib/ask";
@@ -29,6 +30,7 @@ export const trainingModule: SparkModule = {
   permissions: TRAINING_PERMISSIONS,
   messages: { en: EN },
   ask: trainingAsk,
+  person: trainingPerson,
   access: {
     trainingCourses: { edit: ["training.manage"] },
     trainingSessions: { view: "training.manage", edit: ["training.manage"] },

@@ -13,6 +13,7 @@ export * from "./access/navAccess";
 export * from "./people/data";
 export * from "./people/orgTree";
 export * from "./people/history";
+export * from "./people/personData";
 export * from "./export/excel";
 export * from "./export/ExportButton";
 export * from "./letters/data";

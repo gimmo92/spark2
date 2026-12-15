@@ -1,3 +1,4 @@
+import { transparencyPerson } from "./lib/person";
 import type { Doc, PermissionDef, SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { transparencyAsk } from "./lib/ask";
@@ -64,6 +65,7 @@ export const transparencyModule: SparkModule = {
   permissions: TRANSPARENCY_PERMISSIONS,
   messages: { en: EN },
   ask: transparencyAsk,
+  person: transparencyPerson,
   // pay data: readable and writable only with the module's permissions (enforced by /api/data)
   // benchmark scope chosen by the company (Benchmarks page)
   settingsAccess: { benchmark: ["transparency.manage"], jobGrading: ["transparency.manage"], salaryBands: ["transparency.manage"] },

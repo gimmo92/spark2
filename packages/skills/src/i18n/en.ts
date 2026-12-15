@@ -213,4 +213,12 @@ export const EN: Record<string, string> = {
   "Ruolo obiettivo, gap di competenze e azioni di sviluppo delle persone": "People's target role, skill gaps and development actions",
   "Gestire i piani di carriera": "Manage career plans",
   "Creare e modificare i piani di carriera delle persone": "Create and edit people's career plans",
+  // Person page
+  "Piano di carriera → {0}": "Career plan → {0}",
+  "pronto entro {0}": "ready by {0}",
+  "{0}/{1} azioni": "{0}/{1} actions",
+  "Successore per {0}": "Successor for {0}",
+  "Carriera e successione": "Career and succession",
+  "1-2 anni": "1-2 years",
+  "3+ anni": "3+ years",
 };

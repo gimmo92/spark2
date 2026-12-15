@@ -189,4 +189,7 @@ export const EN: Record<string, string> = {
   "{0} persone": "{0} people",
   "{0} senza attestato valido": "{0} without a valid certificate",
   "{0}% del budget": "{0}% of the budget",
+  // Person page
+  "Rilasciato il {0}": "Issued on {0}",
+  "Formazione nel {0}": "Training in {0}",
 };

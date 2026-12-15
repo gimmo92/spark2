@@ -1,3 +1,4 @@
+import { skillsPerson } from "./lib/person";
 import { SCOPES, type Doc, type PermissionDef, type SparkModule } from "@spark/core";
 import { EN } from "./i18n/en";
 import { skillsAsk } from "./lib/ask";
@@ -40,6 +41,7 @@ export const skillsModule: SparkModule = {
   permissions: SKILL_PERMISSIONS,
   messages: { en: EN },
   ask: skillsAsk,
+  person: skillsPerson,
   access: {
     skills: { edit: ["skills.manage"] },
     // people's levels and successors: only who manages succession
