@@ -154,7 +154,7 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
     ...catalogOptions,
     ...items
       .filter((i) => i.custom)
-      .map((i) => ({ value: customKey(i), label: i.custom!.name || tr("Obiettivo senza nome"), hint: tr("Solo in questa scheda") })),
+      .map((i) => ({ value: customKey(i), label: i.custom!.name || tr("Obiettivo senza nome") })),
   ];
   const selectedIds = items.map((i) => (i.custom ? customKey(i) : i.objectiveId!)).filter(Boolean);
   const totalWeight = items.reduce((a, i) => a + (Number(i.weight) || 0), 0);
@@ -428,9 +428,6 @@ function SchedaEditor({ scheda, initial }: { scheda?: Scheda; initial?: { assign
                         <span className="flex items-center gap-2">
                           <span className="truncate text-[13px] font-semibold">{def.name || tr("Obiettivo senza nome")}</span>
                           <span className="shrink-0 text-[11px] text-muted">{def.calc === "lineare" ? tr("Lineare") : tr("A scaglioni")}</span>
-                          {it.custom && (
-                            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-[1px] text-[10.5px] font-semibold text-amber-700">{tr("Solo in questa scheda")}</span>
-                          )}
                         </span>
                         {/* levels are shown when the row is open; collapsed, only what still needs doing */}
                         {baseError(def, def.base) === BASE_MISSING && (
@@ -802,8 +799,11 @@ export function RelativeLevelsEditor({
 function ActivitiesEditor({
   def,
   onChange,
+  noLevels = false,
 }: {
   def: ObjectiveDef;
+  /** Hide the levels of each activity (they are set in each scheda). */
+  noLevels?: boolean;
   onChange: (p: { activities?: Activity[]; weightedActivities?: boolean; activityLevels?: boolean }) => void;
 }) {
   const activities = def.activities ?? [];
@@ -918,7 +918,7 @@ function ActivitiesEditor({
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
-            {perActivity && (
+            {perActivity && !noLevels && (
               <div className="mt-2 pl-7">
                 <LevelsEditor
                   unit={activityDef(def, a).unit}
@@ -968,6 +968,7 @@ export function CustomObjectiveEditor({
   levelsExtra,
   lastYearField = false,
   appraisalType = false,
+  noLevels = false,
 }: {
   def: ObjectiveDef;
   onChange: (p: Partial<ObjectiveDef>) => void;
@@ -979,6 +980,8 @@ export function CustomObjectiveEditor({
   lastYearField?: boolean;
   /** Offer the "Risultato valutazione" type (catalog objectives, Valutazioni module on). */
   appraisalType?: boolean;
+  /** Measurement only, no target / payout levels (popup opened from a scheda, whose rows set them). */
+  noLevels?: boolean;
 }) {
   const type = typeOf(def);
   const perActivity = type === "progetto" && !!def.activityLevels;
@@ -986,7 +989,7 @@ export function CustomObjectiveEditor({
   // levels in % of last year / of the target / fixed values: always for quantitative objectives when the option is on
   const relative = type === "quantitativo" && (!!options.relativeLevels || !!def.relative);
   const scale = def.relative ?? toRelative(def.levels);
-  const presets = !perActivity && (type === "quantitativo" || type === "qualitativo_pct" || type === "progetto");
+  const presets = !noLevels && !perActivity && (type === "quantitativo" || type === "qualitativo_pct" || type === "progetto");
   return (
     <div className="space-y-3.5">
       <Block label={tr("Tipo di obiettivo")}>
@@ -1031,9 +1034,9 @@ export function CustomObjectiveEditor({
           {lastYearField && showBase(def, options.relativeLevels) && (
             <BaseInput def={def} value={def.lastYear} onChange={(lastYear) => onChange({ lastYear })} />
           )}
-          {type === "progetto" && <ActivitiesEditor def={def} onChange={onChange} />}
-          {relative && <RelativeLevelsEditor value={scale} unit={def.unit} onChange={(r) => onChange(relativePatch(r))} extra={levelsExtra} />}
-          {!perActivity && !relative && (
+          {type === "progetto" && <ActivitiesEditor def={def} onChange={onChange} noLevels={noLevels} />}
+          {relative && !noLevels && <RelativeLevelsEditor value={scale} unit={def.unit} onChange={(r) => onChange(relativePatch(r))} extra={levelsExtra} />}
+          {!perActivity && !relative && !noLevels && (
             <LevelsEditor unit={def.unit} type={type} levels={def.levels} onChange={(levels) => onChange({ levels })} extra={levelsExtra} />
           )}
           {error && (
@@ -1043,7 +1046,7 @@ export function CustomObjectiveEditor({
           )}
         </div>
         <div className="space-y-3.5">
-          {!perActivity && <PayoutCurve def={def} />}
+          {!perActivity && !noLevels && <PayoutCurve def={def} />}
           {presets && (
             <PresetPicker
               hint=""
@@ -1057,7 +1060,7 @@ export function CustomObjectiveEditor({
               }
             />
           )}
-          {type !== "onoff" && <CalcModeBlock value={def.calc} onChange={(calc) => onChange({ calc })} />}
+          {type !== "onoff" && !noLevels && <CalcModeBlock value={def.calc} onChange={(calc) => onChange({ calc })} />}
         </div>
       </div>
     </div>

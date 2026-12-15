@@ -488,11 +488,14 @@ export function ObjectiveFields({
   patch,
   submitted,
   inModal = false,
+  noLevels = false,
 }: {
   draft: ObjectiveDef;
   patch: (p: Partial<ObjectiveDef>) => void;
   submitted: boolean;
   inModal?: boolean;
+  /** Editing from a scheda: no standard levels (the scheda's row sets target / payout; they would confuse). */
+  noLevels?: boolean;
 }) {
   const appraisals = useLinkableAppraisals();
   const nameError = submitted && !draft.name.trim() ? "Inserisci la descrizione dell'obiettivo" : null;
@@ -550,8 +553,8 @@ export function ObjectiveFields({
       </section>
 
       <section className={inModal ? "mt-6 border-t border-line pt-5" : box}>
-        <SectionTitle n={2} title={tr("Misurazione e livelli standard")} />
-        <CustomObjectiveEditor def={draft} onChange={patch} showName={false} lastYearField appraisalType={!!appraisals} error={submitted && !nameError ? (draftError ?? undefined) : undefined} />
+        <SectionTitle n={2} title={noLevels ? tr("Misurazione") : tr("Misurazione e livelli standard")} />
+        <CustomObjectiveEditor def={draft} onChange={patch} showName={false} noLevels={noLevels} lastYearField appraisalType={!!appraisals} error={submitted && !nameError ? (draftError ?? undefined) : undefined} />
         {typeOf(draft) === "valutazione" && <AppraisalLinkEditor list={appraisals ?? []} value={draft.appraisal} onChange={(appraisal) => patch({ appraisal })} />}
       </section>
     </>
@@ -597,7 +600,7 @@ export function ObjectiveModal({ def, cycle, onClose, onSaved }: { def?: Objecti
         </div>
       }
     >
-      <ObjectiveFields draft={draft} patch={patch} submitted={submitted} inModal />
+      <ObjectiveFields draft={draft} patch={patch} submitted={submitted} inModal noLevels={!!def} />
     </Modal>
   );
 }
