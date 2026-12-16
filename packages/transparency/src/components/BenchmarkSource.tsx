@@ -6,6 +6,7 @@ import { Badge, Tooltip, tr, useSparkConfig } from "@spark/core";
 import { ALL_SECTORS, SENIORITIES, geoLabel, type BenchmarkScope, type StdLevel } from "../lib/benchmark";
 import { libraryMinimum } from "../lib/ccnl";
 import { jobAdsStats, sparkRange, type JobAd } from "../lib/jobAds";
+import { MIN_ADS } from "../lib/adsRange";
 import { inpsAverage, sesAverage } from "../lib/inps";
 import { INPS_YEAR } from "../lib/inpsData";
 import { levelLabel, type MarketResult, type Reliability } from "../lib/leveling";
@@ -76,7 +77,8 @@ export function BenchmarkSource({
   };
   const result = spark?.result;
   const estAds = estimate?.ads ?? ads;
-  const adsMedian = estAds?.length ? jobAdsStats(estAds)?.median : undefined;
+  // the ads set the estimate only when they also set the figures on top (at least MIN_ADS ads), so the two agree
+  const adsMedian = estAds && estAds.length >= MIN_ADS ? jobAdsStats(estAds)?.median : undefined;
   const est = estimate?.ready ? sparkRange(adsMedian ?? estimate.median) : undefined;
 
   return (
