@@ -4,12 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Coins, Eye, Gift, Loader2, Search, Upload } from "lucide-react";
-import { ExportButton, SECTORS, Tooltip, localeTag, tr, useAccess, useOrg, type ExcelSheet } from "@spark/core";
+import { Badge, ExportButton, SECTORS, Tooltip, localeTag, tr, useAccess, useOrg, type ExcelSheet } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import { LevelTaxonomy } from "../lib/analysis/LevelTaxonomy";
 import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
-import { benchmarkKey, effectiveSector, marketBand, uncovered, type BenchmarkDoc, type MarketBand } from "../lib/benchmark";
+import { benchmarkKey, effectiveSector, geoLabel, marketBand, uncovered, type BenchmarkDoc, type BenchmarkSearch, type MarketBand } from "../lib/benchmark";
 import type { Employee } from "../lib/models/Employee";
 import { SALARY_METRICS } from "../lib/models/constants";
 import { rolesOf } from "../lib/roleWeights";
@@ -20,6 +20,7 @@ import { useLeveling } from "./levelRunner";
 import { STD_LEVELS } from "../lib/leveling";
 import { BenchmarkCategories, categoryRows } from "./BenchmarkCategories";
 import { BenchmarkSearchList, BenchmarkSearchModal, useBenchmarkSearches } from "./BenchmarkSearch";
+import { RoleCatalog } from "./RoleCatalog";
 import { examplesComing, retryExamples, useExamplesStatus } from "./ExampleBenchmarks";
 import { eur, gap, num, pct } from "./format";
 
@@ -35,12 +36,13 @@ const base = (e: Employee) => {
 };
 const toneOf = (d: number | null) => (d == null ? "text-muted" : d < -0.1 ? "text-red-600" : d > 0.1 ? "text-emerald-700" : "");
 
-type Tab = "dashboard" | "ruoli" | "categorie" | "cercati" | "concorrenti";
+type Tab = "dashboard" | "ruoli" | "categorie" | "cercati" | "catalogo" | "concorrenti";
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "ruoli", label: "Ruoli" },
   { id: "categorie", label: "Categorie" },
   { id: "cercati", label: "Ruoli cercati" },
+  { id: "catalogo", label: "Catalogo ruoli" },
   { id: "concorrenti", label: "Concorrenti" },
 ];
 type BenchOf = (r: { role: string; level?: string; ccnl?: string }) => BenchmarkDoc | undefined;
@@ -111,7 +113,7 @@ function filteredRoles(people: Employee[], f: RoleFilters) {
 const round2 = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
 
 /** Excel of the Benchmarks tabs: dashboard (KPIs, roles furthest from the market, by level), roles, categories. */
-function benchmarkSheets(people: Employee[], benchOf: BenchOf, stdOf: StdOf, filters: RoleFilters, scope: Parameters<typeof categoryRows>[1]): ExcelSheet[] {
+function benchmarkSheets(people: Employee[], benchOf: BenchOf, stdOf: StdOf, filters: RoleFilters, scope: Parameters<typeof categoryRows>[1], searched: BenchmarkSearch[] = []): ExcelSheet[] {
   const m = marketFigures(people, benchOf, stdOf);
   const rankColumns = [
     { header: tr("Ruolo"), width: 36 },
@@ -129,6 +131,13 @@ function benchmarkSheets(people: Employee[], benchOf: BenchOf, stdOf: StdOf, fil
     const note = uncovered(r.role) || (b && !s) ? tr("Dati insufficienti per questo ruolo") : "";
     return [r.role, r.level ?? "", r.n, r.avg, s?.min, s?.q1, s?.median, s?.q3, s?.max, s && r.avg ? round2(r.avg / s.median) : null, diff == null ? null : diff * 100, s && r.avg ? tr(BAND_LABEL[marketBand(r.avg, s)]) : "", note];
   });
+  const q = filters.q.trim().toLowerCase();
+  if (!filters.level && !filters.qualification && !filters.cdr && !filters.company)
+    for (const x of searched.filter((x) => !q || x.role.toLowerCase().includes(q))) {
+      const s = x.stats;
+      const own = x.own?.pay ?? null;
+      roles.push([x.role, x.level ?? "", null, own, s.min, s.q1, s.median, s.q3, s.max, own ? round2(own / s.median) : null, own ? ((own - s.median) / s.median) * 100 : null, own ? tr(BAND_LABEL[marketBand(own, s)]) : "", tr("Cercato")]);
+    }
   const categories = categoryRows(people, scope);
   return [
     {
@@ -226,11 +235,13 @@ export function BenchmarkPage({
   // roles searched by hand (free plan: credits)
   const searches = useBenchmarkSearches(roleSearch);
   const [searching, setSearching] = useState<"search" | "contribute" | null>(null);
+  // role title filled in when a catalog role is unlocked
+  const [initialRole, setInitialRole] = useState<string>();
   const [added, setAdded] = useState<string>();
   const searched = searches.searches ?? [];
   const examples = searched.filter((s) => s.example);
   const examplesStatus = useExamplesStatus();
-  const tabs = TABS.filter((t) => (t.id !== "cercati" || searched.length) && (t.id !== "concorrenti" || competitors));
+  const tabs = TABS.filter((t) => (t.id !== "cercati" || searched.length) && (t.id !== "catalogo" || (roleSearch && canManage)) && (t.id !== "concorrenti" || competitors));
 
   const people = useMemo(() => (doc ? (CompensationAnalysis.fromSnapshot(doc.snapshot)?.employees ?? []) : []), [doc]);
   const org = useOrg();
@@ -319,13 +330,13 @@ export function BenchmarkPage({
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {doc && (tab === "dashboard" || tab === "ruoli" || tab === "categorie") && (
-            <ExportButton name={`${tr("Benchmarks")} ${doc.name}`} sheets={() => benchmarkSheets(people, benchOf, stdOf, tab === "ruoli" ? roleFilters : NO_FILTERS, scope)} />
+            <ExportButton name={`${tr("Benchmarks")} ${doc.name}`} sheets={() => benchmarkSheets(people, benchOf, stdOf, tab === "ruoli" ? roleFilters : NO_FILTERS, scope, searched)} />
           )}
           {searchButtons}
         </div>
       </div>
 
-      {(doc || searched.length > 0 || competitors) && (
+      {(doc || searched.length > 0 || competitors || (roleSearch && canManage)) && (
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex rounded-lg bg-canvas p-0.5 text-[12.5px] font-semibold">
           {tabs.map((t) => (
@@ -344,13 +355,18 @@ export function BenchmarkPage({
 
       {searching && (
         <BenchmarkSearchModal
+          initialRole={searching === "search" ? initialRole : undefined}
           contribute={searching === "contribute"}
           credits={searches.credits}
           limited={searches.limited}
           onSearch={searches.search}
-          onClose={() => setSearching(null)}
+          onClose={() => {
+            setSearching(null);
+            setInitialRole(undefined);
+          }}
           onDone={(s) => {
             setAdded(s.id);
+            setInitialRole(undefined);
             router.push(`${searchHref}?id=${encodeURIComponent(s.id)}`);
           }}
         />
@@ -358,6 +374,16 @@ export function BenchmarkPage({
 
       {tab === "concorrenti" && competitors ? (
         <CompetitorAds />
+      ) : tab === "catalogo" && roleSearch && canManage ? (
+        <RoleCatalog
+          searched={searched}
+          href={(s) => `${searchHref}?id=${encodeURIComponent(s.id)}`}
+          creditsLeft={searches.credits && !searches.credits.unlimited ? searches.credits.left : undefined}
+          onUnlock={(role) => {
+            setInitialRole(role);
+            setSearching("search");
+          }}
+        />
       ) : tab === "cercati" && searched.length > 0 ? (
         <BenchmarkSearchList
           searches={searched}
@@ -439,7 +465,7 @@ export function BenchmarkPage({
           ) : tab === "categorie" ? (
             <BenchmarkCategories people={people} scope={scope} />
           ) : (
-            <RoleList people={people} benchOf={benchOf} pending={pending} roleHref={roleHref} f={roleFilters} setF={setRoleFilters} />
+            <RoleList people={people} benchOf={benchOf} pending={pending} roleHref={roleHref} f={roleFilters} setF={setRoleFilters} searched={searched} searchHref={(s) => `${searchHref}?id=${encodeURIComponent(s.id)}`} />
           )}
         </>
       )}
@@ -536,6 +562,8 @@ function RoleList({
   roleHref,
   f,
   setF,
+  searched = [],
+  searchHref,
 }: {
   people: Employee[];
   benchOf: BenchOf;
@@ -543,6 +571,9 @@ function RoleList({
   roleHref: (role: string) => string;
   f: RoleFilters;
   setF: (f: RoleFilters) => void;
+  /** Roles searched by hand (Ruoli cercati): listed after the company's roles, marked "Cercato" (owner 2026-12-16). */
+  searched?: BenchmarkSearch[];
+  searchHref?: (s: BenchmarkSearch) => string;
 }) {
   const options = useMemo(() => {
     const uniq = (get: (e: Employee) => string | null | undefined) =>
@@ -555,6 +586,9 @@ function RoleList({
     };
   }, [people]);
   const roles = filteredRoles(people, f);
+  // searched roles have no level, qualification, cost centre or company: only the text search applies to them
+  const q = f.q.trim().toLowerCase();
+  const extra = searchHref && !f.level && !f.qualification && !f.cdr && !f.company ? searched.filter((s) => !q || s.role.toLowerCase().includes(q)) : [];
 
   const filters: { key: "level" | "qualification" | "cdr" | "company"; label: string; all: string }[] = [
     { key: "level", label: "Livello", all: "Tutti i livelli" },
@@ -653,7 +687,46 @@ function RoleList({
                 </tr>
               );
             })}
-            {!roles.length && (
+            {extra.map((x) => {
+              const s = x.stats;
+              const own = x.own?.pay ?? null;
+              const diff = own ? (own - s.median) / s.median : null;
+              const href = searchHref!(x);
+              return (
+                <tr key={`s:${x.id}`} className="border-b border-line align-top text-[12.5px] last:border-0 hover:bg-[#f8fafd]">
+                  <td className="max-w-[320px] px-3 py-2 pl-4">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <Link href={href} className="font-semibold hover:text-brand">
+                        {x.role}
+                      </Link>
+                      <Badge tone="grey">{tr("Cercato")}</Badge>
+                    </span>
+                    <p className="text-[11.5px] text-muted">{[x.level, x.sectorAsked, tr(geoLabel(x.scope))].filter(Boolean).join(" · ")}</p>
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{own ? <p className="font-semibold">{eur(own)}</p> : <span className="text-muted">–</span>}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    <Tooltip label={tr("Minimo {0} · massimo {1}", [eur(s.min), eur(s.max)])}>
+                      <span>
+                        {eur(s.q1)} · <span className="font-semibold">{eur(s.median)}</span> · {eur(s.q3)}
+                      </span>
+                    </Tooltip>
+                  </td>
+                  <td className={`px-3 py-2 text-right font-semibold tabular-nums ${toneOf(diff)}`}>{diff == null ? "–" : gap(diff * 100)}</td>
+                  <td className="px-3 py-1.5 pr-4 text-right">
+                    <Tooltip label={tr("Visualizza")}>
+                      <Link
+                        href={href}
+                        aria-label={tr("Visualizza {0}", [x.role])}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors hover:bg-brand-soft hover:text-brand"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Link>
+                    </Tooltip>
+                  </td>
+                </tr>
+              );
+            })}
+            {!roles.length && !extra.length && (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-[12.5px] text-muted">
                   {tr("Nessun ruolo con questi filtri.")}

@@ -103,6 +103,7 @@ type Form = { role: string; level: string; ccnl: string; qualification: string; 
  * free). Every search is saved at once and `onDone` opens the role's page: no preview in the popup.
  */
 export function BenchmarkSearchModal({
+  initialRole,
   contribute,
   credits,
   limited,
@@ -110,6 +111,8 @@ export function BenchmarkSearchModal({
   onDone,
   onClose,
 }: {
+  /** Role title filled in (Catalogo ruoli → Sblocca). */
+  initialRole?: string;
   contribute?: boolean;
   credits: BenchmarkCredits | null;
   limited: boolean;
@@ -119,7 +122,7 @@ export function BenchmarkSearchModal({
 }) {
   const org = useOrg();
   // CCNL, sector, size and region come from the company's data (Filtri avanzati)
-  const [form, setForm] = useState<Form>(() => ({ role: "", level: "", ccnl: org.profile.ccnl?.[0] ?? "", qualification: "", sector: org.sector ?? "", pay: "", variable: "", people: "" }));
+  const [form, setForm] = useState<Form>(() => ({ role: initialRole ?? "", level: "", ccnl: org.profile.ccnl?.[0] ?? "", qualification: "", sector: org.sector ?? "", pay: "", variable: "", people: "" }));
   const [scope, setScope] = useState<BenchmarkScope>(() => profileScope(org.profile));
   const [advanced, setAdvanced] = useState(false);
   // by family + standard level: the company's own role's level when the title is one of its roles, else estimated from the title
