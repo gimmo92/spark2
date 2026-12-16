@@ -1,4 +1,4 @@
-import { JOB_FAMILIES } from "./leveling";
+import { JOB_FAMILIES, STD_LEVELS, estimateLevel } from "./leveling";
 
 type Family = (typeof JOB_FAMILIES)[number];
 
@@ -64,5 +64,33 @@ export const ROLE_CATALOG: Record<Family, string[]> = {
   ),
 };
 
-/** Every catalog role with its family, in catalog order. */
-export const CATALOG_ROLES: { role: string; family: Family }[] = JOB_FAMILIES.flatMap((family) => ROLE_CATALOG[family].map((role) => ({ role, family })));
+/** Titles of manual / operational work: their standard level is estimated as an operaio (Support track). */
+const MANUAL = /\b(operai|addett|operator|assemblator|cablator|montator|tornitor|fresator|rettificator|alesator|attrezzist|stampist|pressofusor|fonditor|formatore di fonderia|sbavator|saldator|carpentier|lattonier|piegator|verniciator|sabbiator|smerigliator|conduttor|quadrista|macellai|casar|pasticcer|cantinier|tessitor|filator|magliai|cucitric|sarta|tagliator|pellettier|falegnam|mobilier|tappezzier|ceramist|tipograf|stampator|murator|ferraiol|elettricist|idraulic|installator|frigorist|manutentor|collaudator|magazzinier|mulettist|carrellist|imballator|autist|corrier|fattorin|autotrasportator|gruist|cuoco|cameriere|barista|commesso|cassiere|scaffalist|guardia|portiere|receptionist|prototipist|modellatore|modellista|animatore|tecnico installatore|tecnico caldaie|tecnico condizionatori|tecnico ascensori|riparator|capoturno|capo squadra|capocantiere)/i;
+
+/** "… manager" titles that usually lead no team. */
+const INDIVIDUAL_MANAGER = /\b(product|project|account|brand|category|community|social media|content|event|media|program|release|delivery|contract|channel|partner|pricing|marketplace|customer success|change|influencer marketing|affiliate marketing|field marketing|demand generation|partnership marketing|revenue|bim|travel|energy|insurance|welfare|investor relations|portfolio|risk|esg|strategy|clinical trial|regulatory affairs|innovation|growth|digital marketing|product marketing|trade marketing|channel marketing|corporate affairs|customer experience|diversity and inclusion|talent|reward|compensation and benefits|labour relations|fleet|case|temporary) manager\b/;
+
+/** Standard level estimated from the title (Support / Professional / Manager / Executive): a filter, never shown as data. */
+export function catalogLevel(role: string): string {
+  const t = role.toLowerCase();
+  // people managers: a team assumed; "product / account / project … manager" are professionals
+  const leads = /\b(responsabile|head of|capo reparto|capo area|direttore|chief)\b/.test(t) || (/manager\b/.test(t) && !INDIVIDUAL_MANAGER.test(t));
+  const level = estimateLevel({ role, qualification: MANUAL.test(t) && !leads && !/^(ingegnere|progettista|disegnatore|analista|consulente)/.test(t) ? "Operaio" : undefined, directReports: leads ? 3 : 0 }).level;
+  return STD_LEVELS.includes(level) ? level : "P2";
+}
+
+/** Every catalog role with its family and estimated standard level, in catalog order. */
+export const CATALOG_ROLES: { role: string; family: Family; level: string }[] = JOB_FAMILIES.flatMap((family) => ROLE_CATALOG[family].map((role) => ({ role, family, level: catalogLevel(role) })));
+
+/**
+ * Illustrative number of companies for a catalog role, **shown only to Spark staff** for sales demos
+ * (owner 2026-12-16): invented, stable per title, larger for common operational / professional roles,
+ * smaller for executives. Never shown to customers and never presented as data.
+ */
+export function demoCompanies(role: string, level: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < role.length; i++) h = Math.imul(h ^ role.charCodeAt(i), 16777619);
+  h >>>= 0;
+  const span = level[0] === "E" ? [4, 18] : level[0] === "M" ? [8, 45] : level[0] === "S" ? [15, 120] : [10, 90];
+  return span[0]! + (h % (span[1]! - span[0]! + 1));
+}
