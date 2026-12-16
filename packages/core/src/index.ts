@@ -43,6 +43,7 @@ export * from "./people/tenants";
 export * from "./people/TenantsPage";
 export * from "./spark/panel";
 export * from "./spark/SparkPanel";
+export * from "./market/MarketPage";
 export * from "./people/Dashboard";
 export * from "./people/InviteAction";
 export * from "./people/TeamsGrid";

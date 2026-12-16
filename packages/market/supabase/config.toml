@@ -1,0 +1,29 @@
+# Edge Functions of the market engine. None is called by the app's users with a Supabase JWT:
+# pg_cron sends x-market-secret, Apify sends ?secret=, the Spark server sends x-market-admin-secret.
+[functions.market-collect]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.market-normalize]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.market-ingest-apify]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.market-enrich]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.market-internal]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.market-notify]
+verify_jwt = false
+import_map = "./functions/import_map.json"
+
+[functions.market-admin]
+verify_jwt = false
+import_map = "./functions/import_map.json"

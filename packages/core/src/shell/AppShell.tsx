@@ -83,7 +83,7 @@ function TenantGate({ multiTenant, showBar, children }: { multiTenant: boolean; 
   if (!viewer.tenant)
     return (
       <Suspense fallback={null}>
-        <NoTenant />
+        <NoTenant>{children}</NoTenant>
       </Suspense>
     );
   if (!showBar) return <>{children}</>;
@@ -95,9 +95,10 @@ function TenantGate({ multiTenant, showBar, children }: { multiTenant: boolean; 
   );
 }
 
-/** Staff with no company picked: the panel (home, /spark), or "pick the company" on a company page. */
-function NoTenant() {
+/** Staff with no company picked: the panel (home, /spark), or "pick the company" on a company page. Ruoli di mercato needs no company. */
+function NoTenant({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  if (pathname.startsWith("/spark/mercato")) return <>{children}</>;
   return pathname === "/" || pathname.startsWith("/spark") ? <SparkPanel /> : <TenantPicker path={pathname} />;
 }
 

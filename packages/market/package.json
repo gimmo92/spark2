@@ -1,0 +1,14 @@
+{
+  "name": "@spark/market",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spark market pay engine: job ads + anonymised customer pay -> benchmarks. Supabase schema `market`, Edge Functions (Deno), pg_cron + pgmq. Independent from the app (see README.md).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "postgres": "^3.4.5"
+  }
+}
