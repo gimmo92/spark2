@@ -47,7 +47,18 @@ test/                          vitest: pure TS + all SQL on PGlite (no pg_cron /
 - Levels: L1–L10 = 10-point bands of Spark's job grading points (criteria 30/40/20/10), plus the CCNL
   level when the ad states it; a range (e.g. L3–L4) when the model is unsure.
 
-## Setup of a project (beta first)
+## Setup of a project
+
+The engine goes in **free's Supabase project** (it reads `app_data` and `tenants`), which belongs to the Supabase account **info@tryspark.it**. The Supabase CLI on the dev machine is logged into another account that must never be touched (owner 2026-12-16): use `scripts/setup.mjs`, which takes a personal access token of the right account and the project ref from the env, refuses the other account's refs and stops if the token sees them:
+
+```
+SUPABASE_ACCESS_TOKEN=<token info@tryspark.it> MARKET_PROJECT_REF=<free ref> node packages/market/scripts/setup.mjs --check
+… node packages/market/scripts/setup.mjs                 # Vault secrets + migrations
+… ANTHROPIC_API_KEY=… SERP_API_KEY=… node packages/market/scripts/setup.mjs --deploy --secrets
+```
+
+Generated secrets (internal, salt, admin, webhook) are kept in `packages/market/.env.market` (git-ignored). Daily budget default 10 € (owner 2026-12-16). The manual steps below are what the script does.
+
 
 1. Supabase project (e.g. `try-spark-beta`) with the core migrations and `multi-tenant/0001_tenants.sql`
    (`benchmark_export` reads `app_data` and `tenants`). Do **not** add `market` to the exposed schemas.

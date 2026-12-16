@@ -32,7 +32,7 @@ create table market.settings (
 
 insert into market.settings (key, value) values
   ('environment', '"beta"'),                       -- "prod": TheirStack trial data is left out of every benchmark
-  ('daily_budget_eur', '20'),                      -- hard cap of the day (Europe/Rome), all providers together
+  ('daily_budget_eur', '10'),                      -- hard cap of the day (Europe/Rome), all providers together
   ('budget_shares', '{"anthropic": 0.5, "serp": 0.15, "theirstack": 0.2, "apify": 0.15}'),
   ('prices', '{"usdToEur": 0.92, "serpUsdPerSearch": 0.015, "theirstackUsdPerCredit": 0.01}'),
   ('theirstack_only_with_salary', 'true'),
