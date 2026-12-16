@@ -73,8 +73,8 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
         .filter((d) => d.saved)
         .map((d) => {
           const found = ads.get(jobAdsKey(d.role, undefined, d.scope, d.sectorAsked));
-          const used = (found?.ads ?? []).filter((a) => !found?.excluded?.includes(a.url));
-          return { ...d, stats: adsRange(d.stats, used, d.ccnl, d.level) };
+          // every ad found, the ones left out of the analysis too: excluding an ad does not move the range (owner 2026-12-16)
+          return { ...d, stats: adsRange(d.stats, found?.ads ?? [], d.ccnl, d.level) };
         })
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       return NextResponse.json({ searches, credits: left });

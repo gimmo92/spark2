@@ -303,7 +303,8 @@ export function createJobAdsRoute(config: CallerConfig) {
     const id = jobAdsKey(role, aliases, scope, sector);
 
     try {
-      if (!body?.run) return NextResponse.json({ result: await cached(caller, id) });
+      // a plain read (an exclusion update has no `run` either: it is handled below)
+      if (!body?.run && !Array.isArray(body?.excluded)) return NextResponse.json({ result: await cached(caller, id) });
     } catch (e) {
       console.error("job ads read", e);
       return NextResponse.json({ error: "config" }, { status: 503 });

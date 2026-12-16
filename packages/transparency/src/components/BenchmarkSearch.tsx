@@ -523,8 +523,10 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { 
   const typedPay = Number(typed.replace(/\./g, "").replace(",", "."));
   const compare = typedPay >= 8_000 ? typedPay : saved?.own?.pay;
   const jobAds = useJobAds(saved?.role, undefined, saved?.scope ?? DEFAULT_SCOPE, saved?.sectorAsked);
-  const byAds = jobAds.included.length >= MIN_ADS;
-  const s = saved && { ...saved, stats: adsRange(saved.stats, jobAds.included, saved.ccnl, saved.level) };
+  // the figures on top follow every ad found: leaving an ad out of the analysis doesn't move them (owner 2026-12-16)
+  const allAds = jobAds.result?.ads ?? [];
+  const byAds = allAds.length >= MIN_ADS;
+  const s = saved && { ...saved, stats: adsRange(saved.stats, allAds, saved.ccnl, saved.level) };
   const market = useSparkMarket(saved ? { mode: saved.std ? "livello" : "titolo", std: saved.std, titles: [saved.role], scope: saved.scope, sector: saved.sector } : undefined);
 
   return (
@@ -547,7 +549,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { 
           <div className="card space-y-4 p-4">
             <ComparePerimeter role={s.role} std={s.std} scope={s.scope} sector={s.sector} />
             <StatTiles stats={s.stats} />
-            <BenchmarkSource role={s.role} byAds={byAds} ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} spark={{ result: market }} ads={jobAds.included} estimate={{ median: s.stats.median, ready: jobAds.result !== undefined && !jobAds.searching }} />
+            <BenchmarkSource role={s.role} byAds={byAds} ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} spark={{ result: market }} ads={jobAds.included} estimate={{ median: s.stats.median, ads: allAds, ready: jobAds.result !== undefined && !jobAds.searching }} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">

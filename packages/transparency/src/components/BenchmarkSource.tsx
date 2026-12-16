@@ -57,7 +57,7 @@ export function BenchmarkSource({
   /** Job ads included in the analysis. */
   ads?: JobAd[];
   /** Median of the market range, and whether the job ads have loaded: the estimate shown without enough customer data. */
-  estimate?: { median: number; ready: boolean };
+  estimate?: { median: number; ready: boolean; ads?: JobAd[] };
 }) {
   const ref = inpsAverage(qualification, scope);
   const ses = sesAverage(isco, section, scope);
@@ -75,7 +75,8 @@ export function BenchmarkSource({
     }).catch(() => undefined);
   };
   const result = spark?.result;
-  const adsMedian = adStats?.median;
+  const estAds = estimate?.ads ?? ads;
+  const adsMedian = estAds?.length ? jobAdsStats(estAds)?.median : undefined;
   const est = estimate?.ready ? sparkRange(adsMedian ?? estimate.median) : undefined;
 
   return (

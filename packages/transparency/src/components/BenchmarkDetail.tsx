@@ -181,6 +181,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", gradin
             dataName={doc!.name}
             ads={jobAds.included}
             adsReady={jobAds.result !== undefined && !jobAds.searching}
+            allAds={jobAds.result?.ads}
             aside={<JobAds data={jobAds} marketMedian={cached.stats.median} />}
           />
         </>
@@ -309,6 +310,7 @@ export function BenchmarkDetail({
   dataName,
   ads = [],
   adsReady = true,
+  allAds,
   aside,
 }: {
   role: string;
@@ -330,6 +332,8 @@ export function BenchmarkDetail({
   ads?: JobAd[];
   /** The job ads search has answered (the Dati Spark estimate waits for it). */
   adsReady?: boolean;
+  /** Every ad found, the excluded ones too: the Dati Spark estimate doesn't move when an ad is left out. */
+  allAds?: JobAd[];
   /** Shown below the chart (the job ads panel). */
   aside?: React.ReactNode;
 }) {
@@ -372,7 +376,7 @@ export function BenchmarkDetail({
       </div>
       <div className="card space-y-4 p-4">
         {perimeter}
-        <BenchmarkSource role={role} ccnl={ccnl} level={level} qualification={qualification} isco={isco} section={section} scope={scope} spark={{ result: spark }} ads={ads} estimate={{ median: stats.median, ready: adsReady }} />
+        <BenchmarkSource role={role} ccnl={ccnl} level={level} qualification={qualification} isco={isco} section={section} scope={scope} spark={{ result: spark }} ads={ads} estimate={{ median: stats.median, ads: allAds, ready: adsReady }} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: "Mediana di mercato", value: eur(stats.median) },
