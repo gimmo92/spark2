@@ -1025,4 +1025,7 @@ export const EN: Record<string, string> = {
   Ordina: "Sort",
   "Numero illustrativo per le demo, visibile solo allo staff Spark: non è un dato e i clienti non lo vedono.": "Illustrative number for demos, visible to Spark staff only: it is not data and customers don't see it.",
   "Aziende (demo)": "Companies (demo)",
+  "Benchmark ricalcolato": "Benchmark recalculated",
+  "Solo staff Spark: rifà la stima con gli stessi parametri e sostituisce i valori. Non consuma crediti.": "Spark staff only: estimates it again with the same settings and replaces the figures. Spends no credits.",
+  "Ricalcola": "Recalculate",
 };

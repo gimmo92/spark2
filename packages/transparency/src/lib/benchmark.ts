@@ -210,6 +210,8 @@ export interface BenchmarkSearch {
   inpsQualifica?: string;
   createdAt: string;
   createdBy?: string;
+  /** Last time Spark staff estimated it again (Ricalcola). */
+  recomputedAt?: string;
   /** Example given by Spark for the company's sector (free plan). */
   example?: boolean;
   /** Kept in the company's list ("Salva"); unsaved results are only shown once. */

@@ -223,13 +223,39 @@ export function createBenchmarkSearchRoute(config: CallerConfig, opts: { credits
     const caller = await requireCaller(config);
     if (caller instanceof NextResponse) return caller;
     if (!caller.modules.includes("transparency") || !caller.can(caller.person, "transparency.manage")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-    const body = (await request.json().catch(() => null)) as { id?: unknown; saved?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { id?: unknown; saved?: unknown; recompute?: unknown } | null;
     const id = text(body?.id, 40);
     if (!id) return NextResponse.json({ error: "body" }, { status: 400 });
     const { data, error } = await rows(caller, SEARCHES).eq("id", id).maybeSingle();
     if (error) return NextResponse.json({ error: "config" }, { status: 503 });
     if (!data) return NextResponse.json({ error: "missing" }, { status: 404 });
-    const doc: BenchmarkSearch = { ...(data.data as BenchmarkSearch), saved: body?.saved === true };
+    const prev = data.data as BenchmarkSearch;
+    let doc: BenchmarkSearch;
+    if (body?.recompute === true) {
+      // Spark staff only (owner 2026-12-16): the same search estimated again, replacing its figures; no credits
+      if (!caller.staff) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+      if (throttled(`bsearch:${caller.tenant ?? ""}`, 10)) return NextResponse.json({ error: "rate" }, { status: 429 });
+      try {
+        const input = { role: prev.role, level: prev.level, ccnl: prev.ccnl, qualification: prev.qualification, ...(prev.std && { std: prev.std }) };
+        const sector = prev.sectorAsked ?? (prev.sector && prev.sector !== ALL_SECTORS ? prev.sector : undefined);
+        const { roles, section } = await estimateRoles([input], prev.scope, prev.scope.allSectors ? ALL_SECTORS : sector);
+        const r = roles[0];
+        if (!r?.stats) return NextResponse.json({ error: "no_data" }, { status: 422 });
+        doc = {
+          ...prev,
+          stats: r.stats,
+          ...(r.isco && { isco: r.isco }),
+          ...(r.qualifica && { inpsQualifica: r.qualifica }),
+          ...(section && { section }),
+          recomputedAt: new Date().toISOString(),
+        };
+        logActivity({ tenant: caller.tenant, email: caller.email, staff: caller.staff, action: "ai:benchmark-search", detail: `${prev.role} · ricalcolo` });
+      } catch (e) {
+        if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "rate" }, { status: 429 });
+        console.error("benchmark recompute", e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);
+        return NextResponse.json({ error: "ai" }, { status: 502 });
+      }
+    } else doc = { ...prev, saved: body?.saved === true };
     const q = db().update({ data: doc, updated_at: new Date().toISOString(), updated_by: caller.email }).eq("collection", SEARCHES).eq("id", id);
     const { error: e2 } = await (caller.tenant === undefined ? q : q.eq("tenant", caller.tenant));
     if (e2) return NextResponse.json({ error: "config" }, { status: 503 });

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ChevronDown, Coins, Gift, Loader2, Search, Trash2 } from "lucide-react";
-import { GhostButton, Modal, Tooltip, inputCls, localeTag, tr, useAccess, useOrg } from "@spark/core";
+import { ArrowLeft, ChevronDown, Coins, Gift, Loader2, RefreshCw, Search, Trash2 } from "lucide-react";
+import { GhostButton, Modal, Tooltip, inputCls, localeTag, tr, useAccess, useCore, useData, useOrg } from "@spark/core";
 import { BenchmarkSource, CompareMode, ComparePerimeter } from "./BenchmarkSource";
 import { AdLegend, AdMarks, AdTooltip, JobAds, useJobAds } from "./JobAds";
 import type { JobAd } from "../lib/jobAds";
@@ -91,8 +91,10 @@ export function useBenchmarkSearches(enabled = true) {
 
   const search = useCallback((input: Record<string, unknown>) => call("POST", input), [call]);
   const setSaved = useCallback((id: string, saved: boolean) => call("PATCH", { id, saved }), [call]);
+  /** Spark staff: the same search estimated again (figures replaced, no credits). */
+  const recompute = useCallback((id: string) => call("PATCH", { id, recompute: true }), [call]);
   const limited = !!credits && !credits.unlimited;
-  return { searches, credits: credits ?? null, creditsLoading: credits === undefined, limited, out: limited && credits.left <= 0, search, setSaved };
+  return { searches, credits: credits ?? null, creditsLoading: credits === undefined, limited, out: limited && credits.left <= 0, search, setSaved, recompute };
 }
 
 type Form = { role: string; level: string; ccnl: string; qualification: string; sector: string; pay: string; variable: string; people: string };
@@ -519,8 +521,18 @@ function MarketChart({ stats, marks = [], ads = [] }: { stats: BenchmarkStats; m
  */
 export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { backHref?: string }) {
   const id = useSearchParams().get("id");
-  const { searches } = useBenchmarkSearches();
+  const { searches, recompute } = useBenchmarkSearches();
   const { allowed } = useAccess();
+  const staff = !!useData().viewer?.staff;
+  const { notify } = useCore();
+  const [recomputing, setRecomputing] = useState(false);
+  const redo = async () => {
+    if (!saved || recomputing) return;
+    setRecomputing(true);
+    const res = await recompute(saved.id);
+    setRecomputing(false);
+    notify(res.search ? tr("Benchmark ricalcolato") : tr(res.error ?? "Dati di mercato non disponibili al momento."));
+  };
   const saved = searches?.find((x) => x.id === id);
   const [typed, setTyped] = useState("");
   const typedPay = Number(typed.replace(/\./g, "").replace(",", "."));
@@ -543,11 +555,26 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { 
         <div className="card px-5 py-10 text-center text-[12.5px] text-muted">{tr("Benchmark non trovato.")}</div>
       ) : (
         <>
-          <div>
-            <h1 className="text-[14px] font-semibold">{s.role}</h1>
-            <p className="mt-0.5 text-[12.5px] text-muted">
-              {metaLine(s)} · {new Date(s.createdAt).toLocaleDateString(localeTag())}
-            </p>
+          <div className="flex flex-wrap items-start gap-3">
+            <div>
+              <h1 className="text-[14px] font-semibold">{s.role}</h1>
+              <p className="mt-0.5 text-[12.5px] text-muted">
+                {metaLine(s)} · {new Date(s.recomputedAt ?? s.createdAt).toLocaleDateString(localeTag())}
+              </p>
+            </div>
+            {staff && (
+              <Tooltip label={tr("Solo staff Spark: rifà la stima con gli stessi parametri e sostituisce i valori. Non consuma crediti.")}>
+                <button
+                  type="button"
+                  onClick={() => void redo()}
+                  disabled={recomputing}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#dfe3ea] bg-white px-3 py-1.5 text-[12px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-60"
+                >
+                  {recomputing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  {tr("Ricalcola")}
+                </button>
+              </Tooltip>
+            )}
           </div>
           <div className="card space-y-4 p-4">
             <ComparePerimeter role={s.role} std={s.std} scope={s.scope} sector={s.sector} />
