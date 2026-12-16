@@ -37,7 +37,8 @@ describe("demo companies (staff only)", () => {
   it("is stable and within the band of the level", async () => {
     const { demoCompanies } = await import("./roleCatalog");
     expect(demoCompanies("Saldatore TIG", "S2")).toBe(demoCompanies("Saldatore TIG", "S2"));
-    expect(demoCompanies("Amministratore delegato", "E3")).toBeLessThanOrEqual(18);
-    expect(demoCompanies("Operatore CNC", "S2")).toBeGreaterThanOrEqual(15);
+    expect(demoCompanies("Amministratore delegato", "E3")).toBeLessThanOrEqual(15);
+    expect(demoCompanies("Operatore CNC", "S2")).toBeGreaterThanOrEqual(12);
+    for (const l of ["S2", "P3", "M2", "E1"]) for (const r of ["a", "Saldatore", "Direttore generale", "Buyer"]) expect(demoCompanies(r, l)).toBeLessThanOrEqual(50);
   });
 });

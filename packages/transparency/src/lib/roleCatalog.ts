@@ -91,6 +91,6 @@ export function demoCompanies(role: string, level: string): number {
   let h = 2166136261;
   for (let i = 0; i < role.length; i++) h = Math.imul(h ^ role.charCodeAt(i), 16777619);
   h >>>= 0;
-  const span = level[0] === "E" ? [4, 18] : level[0] === "M" ? [8, 45] : level[0] === "S" ? [15, 120] : [10, 90];
+  const span = level[0] === "E" ? [3, 15] : level[0] === "M" ? [6, 35] : level[0] === "S" ? [12, 50] : [10, 48];
   return span[0]! + (h % (span[1]! - span[0]! + 1));
 }
