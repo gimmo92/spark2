@@ -5,7 +5,7 @@ import { Bell, Check } from "lucide-react";
 import { Badge, Tooltip, tr, useSparkConfig } from "@spark/core";
 import { ALL_SECTORS, SENIORITIES, geoLabel, type BenchmarkScope, type StdLevel } from "../lib/benchmark";
 import { libraryMinimum } from "../lib/ccnl";
-import { jobAdsStats, type JobAd } from "../lib/jobAds";
+import { jobAdsStats, sparkRange, type JobAd } from "../lib/jobAds";
 import { inpsAverage, sesAverage } from "../lib/inps";
 import { INPS_YEAR } from "../lib/inpsData";
 import { levelLabel, type MarketResult, type Reliability } from "../lib/leveling";
@@ -24,7 +24,8 @@ const RELIABILITY: Record<Reliability, { label: string; tone: "green" | "amber" 
  * Where a benchmark's figures come from, one label per source (owner 2026-12-15): "Stima di mercato"
  * (the range estimated for the role and scope, anchored to INPS and Eurostat), "Dati Spark" (the pays
  * of the customer companies, with how many companies and pays and a reliability; under 3 companies
- * only "dati insufficienti"), "Annunci di lavoro" (median of the ads included) and "Minimo CCNL".
+ * an estimate until the market engine is switched on (owner 2026-12-16: the job ads' median ± 10%, else the
+ * market median ± 10%, with a tooltip saying so), "Annunci di lavoro" (median of the ads included) and "Minimo CCNL".
  * INPS and Eurostat averages are of a qualification / occupation group, not of the role: they sit
  * apart as context.
  */
@@ -36,6 +37,7 @@ export function BenchmarkSource({
   scope,
   spark,
   ads,
+  estimate,
   byAds,
   ccnl,
   level,
@@ -54,6 +56,8 @@ export function BenchmarkSource({
   spark?: { result: MarketResult | null | undefined };
   /** Job ads included in the analysis. */
   ads?: JobAd[];
+  /** Median of the market range, and whether the job ads have loaded: the estimate shown without enough customer data. */
+  estimate?: { median: number; ready: boolean };
 }) {
   const ref = inpsAverage(qualification, scope);
   const ses = sesAverage(isco, section, scope);
@@ -71,6 +75,8 @@ export function BenchmarkSource({
     }).catch(() => undefined);
   };
   const result = spark?.result;
+  const adsMedian = adStats?.median;
+  const est = estimate?.ready ? sparkRange(adsMedian ?? estimate.median) : undefined;
 
   return (
     <div className="space-y-1.5">
@@ -89,7 +95,7 @@ export function BenchmarkSource({
         {spark && (
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <Badge>{tr("Dati Spark")}</Badge>
-            {result === undefined ? (
+            {result === undefined || (!result?.stats && estimate && !est) ? (
               <span className="h-3 w-28 animate-pulse rounded bg-canvas" aria-label={tr("Caricamento…")} />
             ) : result?.stats ? (
               <>
@@ -108,6 +114,16 @@ export function BenchmarkSource({
                   <span className="font-semibold text-amber-800">{tr("Nessun dato per {0} dipendenti, mostriamo {1}", [tr(SIZE_SHORT[result.sizeAsked] ?? result.sizeAsked), tr(SIZE_SHORT[result.size] ?? result.size)])}</span>
                 )}
               </>
+            ) : est ? (
+              <Tooltip
+                label={tr(
+                  adsMedian != null
+                    ? "Stima dalla mediana degli annunci di lavoro (± 10%), in attesa delle retribuzioni condivise dalle aziende Spark"
+                    : "Stima dalla mediana di mercato (± 10%), in attesa delle retribuzioni condivise dalle aziende Spark",
+                )}
+              >
+                <span className="font-semibold text-ink tabular-nums">{`${eur(est.low)} – ${eur(est.high)}`}</span>
+              </Tooltip>
             ) : (
               <>
                 <span>{tr("Dati insufficienti")}</span>

@@ -999,4 +999,6 @@ export const EN: Record<string, string> = {
   "Direttore di funzione, nel comitato di direzione": "Function director, on the management committee",
   "Direttore di una divisione o di una società del gruppo": "Director of a division or of a group company",
   "Amministratore delegato o direttore generale": "Chief executive or general manager",
+  "Stima dalla mediana degli annunci di lavoro (± 10%), in attesa delle retribuzioni condivise dalle aziende Spark": "Estimate from the median of the job ads (± 10%), until Spark companies share their pay",
+  "Stima dalla mediana di mercato (± 10%), in attesa delle retribuzioni condivise dalle aziende Spark": "Estimate from the market median (± 10%), until Spark companies share their pay",
 };

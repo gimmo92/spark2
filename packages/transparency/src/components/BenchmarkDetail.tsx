@@ -180,6 +180,7 @@ export function BenchmarkDetailPage({ backHref = "/benchmarks?tab=ruoli", gradin
             perimeter={<ComparePerimeter role={info.role} std={std} scope={scope} sector={sector} />}
             dataName={doc!.name}
             ads={jobAds.included}
+            adsReady={jobAds.result !== undefined && !jobAds.searching}
             aside={<JobAds data={jobAds} marketMedian={cached.stats.median} />}
           />
         </>
@@ -307,6 +308,7 @@ export function BenchmarkDetail({
   perimeter,
   dataName,
   ads = [],
+  adsReady = true,
   aside,
 }: {
   role: string;
@@ -326,6 +328,8 @@ export function BenchmarkDetail({
   dataName: string;
   /** Job ads included in the analysis: drawn on their own row. */
   ads?: JobAd[];
+  /** The job ads search has answered (the Dati Spark estimate waits for it). */
+  adsReady?: boolean;
   /** Shown below the chart (the job ads panel). */
   aside?: React.ReactNode;
 }) {
@@ -368,7 +372,7 @@ export function BenchmarkDetail({
       </div>
       <div className="card space-y-4 p-4">
         {perimeter}
-        <BenchmarkSource role={role} ccnl={ccnl} level={level} qualification={qualification} isco={isco} section={section} scope={scope} spark={{ result: spark }} ads={ads} />
+        <BenchmarkSource role={role} ccnl={ccnl} level={level} qualification={qualification} isco={isco} section={section} scope={scope} spark={{ result: spark }} ads={ads} estimate={{ median: stats.median, ready: adsReady }} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: "Mediana di mercato", value: eur(stats.median) },

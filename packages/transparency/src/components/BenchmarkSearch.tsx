@@ -547,7 +547,7 @@ export function BenchmarkSearchPage({ backHref = "/benchmarks?tab=cercati" }: { 
           <div className="card space-y-4 p-4">
             <ComparePerimeter role={s.role} std={s.std} scope={s.scope} sector={s.sector} />
             <StatTiles stats={s.stats} />
-            <BenchmarkSource role={s.role} byAds={byAds} ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} spark={{ result: market }} ads={jobAds.included} />
+            <BenchmarkSource role={s.role} byAds={byAds} ccnl={s.ccnl} level={s.level} qualification={s.qualification || s.inpsQualifica} isco={s.isco} section={s.section} scope={s.scope} spark={{ result: market }} ads={jobAds.included} estimate={{ median: s.stats.median, ready: jobAds.result !== undefined && !jobAds.searching }} />
             {compare != null && <Comparison stats={s.stats} pay={compare} own={compare === s.own?.pay ? s.own : undefined} />}
             <div>
               <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
