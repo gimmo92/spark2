@@ -17,6 +17,8 @@ import Link from "next/link";
 import { EqualValueView, useEqualValueBands } from "./RoleWeights";
 import { bandName, type EqualValueBand } from "../lib/roleWeights";
 import { eur, gap, gapTone, num, pct } from "./format";
+import { PayHistory, historySheet, usePayHistory } from "./PayHistory";
+import type { PayAnalysisDoc } from "../store";
 
 const METRICS: { id: SalaryMetric; label: string; hint: string }[] = [
   { id: SALARY_METRICS.base, label: "Retribuzione base", hint: "RAL riportata a tempo pieno (FTE)." },
@@ -24,7 +26,7 @@ const METRICS: { id: SalaryMetric; label: string; hint: string }[] = [
   { id: SALARY_METRICS.variabile, label: "Componenti variabili", hint: "Solo le voci variabili annue." },
 ];
 
-export type ResultsView = "dashboard" | "ccnl" | "qualifica" | "ruolo" | "cdr" | "parivalore" | "dipendenti";
+export type ResultsView = "dashboard" | "ccnl" | "qualifica" | "ruolo" | "cdr" | "parivalore" | "dipendenti" | "storico";
 type View = ResultsView;
 
 interface Props {
@@ -40,10 +42,12 @@ interface Props {
   onView?: (view: ResultsView) => void;
   /** Invented data (demo view): people have no page to open. */
   demo?: boolean;
+  /** Every saved analysis of the company: tab Storico (one point per upload). */
+  history?: PayAnalysisDoc[];
 }
 
 /** Results of one analysis: EU dashboard, gaps by CCNL level / qualification / cost centre, employees. */
-export function Results({ analysis, name, jobGradingHref = "/job-grading", analysisId, employeeHref = "/trasparenza/dipendente", initialView, onView, demo }: Props) {
+export function Results({ analysis, name, jobGradingHref = "/job-grading", analysisId, employeeHref = "/trasparenza/dipendente", initialView, onView, demo, history }: Props) {
   // superminimi included (default) or taken out of base and total pay
   const [noSuperminimi, setNoSuperminimi] = useState(false);
   const withSm = useMemo(() => hasSuperminimi(analysis.employees), [analysis]);
@@ -80,6 +84,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
   const payOf = useMemo(() => scoped.salaryOf(metric, true, false, rga), [scoped, metric, rgaKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const equal = useEqualValueBands(population, payOf);
   const roleRows = useMemo(() => GapGroupAnalyzer.byRole(population, payOf).sort((a, b) => b.nTotal - a.nTotal), [population, payOf]);
+  const historyPoints = usePayHistory(history, { metric, rga, company, noSuperminimi: noSuperminimi && withSm });
   const critical = useMemo(
     () =>
       ccnl
@@ -97,6 +102,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
     { id: "cdr", label: "Per centro di costo", hidden: !hasCdr },
     { id: "parivalore", label: "Per fascia di job grading" },
     { id: "dipendenti", label: "Dipendenti" },
+    { id: "storico", label: "Storico", hidden: !history },
   ];
   const metricDef = METRICS.find((m) => m.id === metric)!;
   const smExcluded = noSuperminimi && withSm && metric !== SALARY_METRICS.variabile;
@@ -183,6 +189,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
       group("Per ruolo", "Ruolo", roleRows),
     ];
     if (hasCdr) sheets.push(group("Per centro di costo", "Centro di costo", costCenters));
+    if (historyPoints.length > 1) sheets.push(historySheet(historyPoints));
     if (equal.bands.length)
       sheets.push({
         name: tr("Per fascia di job grading"),
@@ -327,6 +334,7 @@ export function Results({ analysis, name, jobGradingHref = "/job-grading", analy
       {view === "qualifica" && <GroupTable label="Qualifica" rows={qualifications} opener={opener} rga={rga} />}
       {view === "ruolo" && <GroupTable label="Ruolo" rows={roleRows} opener={opener} rga={rga} />}
       {view === "cdr" && <GroupTable label="Centro di costo" rows={costCenters} opener={opener} rga={rga} />}
+      {view === "storico" && history && <PayHistory points={historyPoints} metricLabel={smExcluded ? `${metricDef.label} senza superminimi` : metricDef.label} />}
       {view === "parivalore" && <EqualValueView people={population} getSalary={payOf} weighHref={jobGradingHref} opener={opener} rga={rga} />}
       {view === "dipendenti" && <Employees people={company ? all.filter((e) => e.company === company) : all} excluded={excluded} onOpen={openPerson} />}
 

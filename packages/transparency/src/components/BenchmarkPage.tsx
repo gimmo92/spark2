@@ -386,6 +386,7 @@ export function BenchmarkPage({
         />
       ) : tab === "cercati" && searched.length > 0 ? (
         <BenchmarkSearchList
+          filterable
           searches={searched}
           highlight={added}
           href={(s) => `${searchHref}?id=${encodeURIComponent(s.id)}`}

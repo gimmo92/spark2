@@ -346,20 +346,33 @@ function metaLine(s: BenchmarkSearch) {
   return [s.std && levelLabel(tr(s.std.family), s.std.level), s.level && `${tr("Livello")} ${s.level}`, s.ccnl, s.qualification && tr(s.qualification), ...scopeParts(s.scope, s.sector).map((p) => tr(p))].filter(Boolean).join(" · ");
 }
 
-/** Saved role searches, newest first (`highlight` = the one just added); a row opens its page. */
+/** Sector of a saved search as listed and filtered ("Tutti i settori" when the search covered every sector). */
+const searchSector = (s: BenchmarkSearch) => (s.scope.allSectors ? tr("Tutti i settori") : s.sectorAsked || s.sector || "");
+
+/**
+ * Saved role searches, newest first (`highlight` = the one just added); a row opens its page. With
+ * `filterable` (Ruoli cercati) a search box and a sector filter (owner 2026-12-16) sit above.
+ */
 export function BenchmarkSearchList({
-  searches,
+  searches: list,
   highlight,
   href,
   onRemove,
+  filterable = false,
 }: {
   searches: BenchmarkSearch[];
   highlight?: string;
   href: (s: BenchmarkSearch) => string;
   onRemove?: (s: BenchmarkSearch) => void;
+  filterable?: boolean;
 }) {
   const router = useRouter();
-  return (
+  const [q, setQ] = useState("");
+  const [sector, setSector] = useState("");
+  const sectors = [...new Set(list.map(searchSector).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
+  const needle = q.trim().toLowerCase();
+  const searches = list.filter((s) => (!sector || searchSector(s) === sector) && (!needle || s.role.toLowerCase().includes(needle)));
+  const table = (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[760px] border-collapse text-left">
         <thead>
@@ -423,8 +436,45 @@ export function BenchmarkSearchList({
               </td>
             </tr>
           ))}
+          {!searches.length && (
+            <tr>
+              <td colSpan={8} className="px-4 py-8 text-center text-[12.5px] text-muted">
+                {tr("Nessun ruolo con questi filtri.")}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
+    </div>
+  );
+  if (!filterable) return table;
+  const selectCls = "rounded-lg border border-[#dfe3ea] bg-white px-2 py-1.5 text-[12.5px] outline-none focus:border-brand";
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={tr("Cerca ruolo")}
+            aria-label={tr("Cerca ruolo")}
+            className="w-52 rounded-lg border border-[#dfe3ea] bg-white py-1.5 pl-8 pr-2 text-[12.5px] outline-none focus:border-brand"
+          />
+        </label>
+        {sectors.length > 0 && (
+          <select aria-label={tr("Settore")} value={sector} onChange={(e) => setSector(e.target.value)} className={selectCls}>
+            <option value="">{tr("Tutti i settori")}</option>
+            {sectors.map((x) => (
+              <option key={x} value={x}>
+                {tr(x)}
+              </option>
+            ))}
+          </select>
+        )}
+        <span className="ml-auto text-[12px] text-muted tabular-nums">{tr("{0} di {1} ruoli", [searches.length, list.length])}</span>
+      </div>
+      {table}
     </div>
   );
 }

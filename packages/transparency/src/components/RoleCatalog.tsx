@@ -156,7 +156,7 @@ export function RoleCatalog({
               {staff && (
                 <th className="px-3 py-2.5 text-right">
                   <Tooltip label={tr("Numero illustrativo per le demo, visibile solo allo staff Spark: non è un dato e i clienti non lo vedono.")}>
-                    <span>{tr("Aziende (demo)")}</span>
+                    <span>{tr("Aziende")}</span>
                   </Tooltip>
                 </th>
               )}

@@ -10,7 +10,7 @@ import { DEMO_NAME, demoAnalysis } from "../lib/demoData";
 import { usePayAnalyses } from "../store";
 import { Results, type ResultsView } from "./Results";
 
-const VIEWS: ResultsView[] = ["dashboard", "ccnl", "qualifica", "ruolo", "cdr", "parivalore", "dipendenti"];
+const VIEWS: ResultsView[] = ["dashboard", "ccnl", "qualifica", "ruolo", "cdr", "parivalore", "dipendenti", "storico"];
 
 /**
  * Trasparenza salariale: gender pay gaps (EU directive 2023/970) of the data loaded in Compensation →
@@ -114,6 +114,7 @@ export function TransparencyPage({ uploadHref = "/caricamento-dati", demoView = 
           analysisId={doc.id}
           initialView={view}
           onView={(v) => remember(doc.id, v)}
+          history={analyses}
         />
       )}
     </div>
