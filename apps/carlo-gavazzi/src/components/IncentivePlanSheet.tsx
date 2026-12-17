@@ -14,6 +14,8 @@ import { ArrowLeft, Pencil, Printer } from "lucide-react";
 import { GhostButton, Tooltip, fullName, useOrg } from "@spark/core";
 import {
   activityDef,
+  activityKind,
+  activityProgress,
   activityValue,
   activityWeight,
   cycleLabel,
@@ -27,6 +29,7 @@ import {
   typeOf,
   useMbo,
   type Level,
+  type Activity,
   type ObjectiveDef,
   type SchedaItem,
 } from "@spark/mbo";
@@ -243,7 +246,8 @@ export function IncentivePlanSheet() {
                 payout: pct(payout),
               }
             : { obj: "-", bonus: "-" },
-        targetValue: tv != null ? objValue(def, tv) : undefined,
+        // projects: the tasks are listed below the grid
+        targetValue: typeOf(def) === "progetto" && def.activities?.length ? "Enclosed list" : tv != null ? objValue(def, tv) : undefined,
         actualValue:
           item.actual != null ? objValue(def, item.actual) : undefined,
         payout,
@@ -512,6 +516,8 @@ export function IncentivePlanSheet() {
           </div>
         )}
 
+        <EnclosedLists columns={columns} />
+
         {!gateOk && (
           <p className="mt-3 text-[12px] font-semibold text-[#e00000]">
             Threshold not reached: no bonus is paid out for this plan.
@@ -547,4 +553,81 @@ function SubHeader() {
       <th className="px-2 pb-0.5 pt-1.5 text-center">%</th>
     </>
   );
+}
+
+/** "Enclosed list" of the project objectives: their tasks, how each is measured, weight and where it stands. */
+function EnclosedLists({ columns }: { columns: Column[] }) {
+  const projects = columns.filter((c) => typeOf(c.def) === "progetto" && (c.def.activities ?? []).length);
+  if (!projects.length) return null;
+  const th = "px-2 py-1 font-bold";
+  return (
+    <div className="mt-6 space-y-4 break-inside-avoid">
+      {projects.map((c) => {
+        const d = c.def;
+        const m = { done: c.item.done, values: c.item.values };
+        const withLevels = !!d.activityLevels;
+        const acts = d.activities ?? [];
+        return (
+          <table key={c.item.id} className="w-full border-collapse border-2 border-black text-[12px]">
+            <thead>
+              <tr className={NAVY}>
+                <th colSpan={withLevels ? 7 : 6} className="px-2.5 py-1 text-left text-[13px] font-bold">
+                  Enclosed list · {d.name} <span className="font-semibold opacity-80">({pct(c.item.weight, 1)})</span>
+                </th>
+              </tr>
+              <tr className="border-b border-black bg-[#dbe5f1] text-[10.5px]">
+                <th className={`${th} w-8 text-right`}>#</th>
+                <th className={`${th} text-left`}>Task</th>
+                <th className={`${th} text-left`}>Measure</th>
+                <th className={`${th} text-right`}>Weight</th>
+                <th className={`${th} text-right`}>Actual</th>
+                <th className={`${th} text-right`}>Progress</th>
+                {withLevels && <th className={`${th} text-right`}>Payout</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {acts.map((a, i) => {
+                const progress = activityProgress(a, m) * 100;
+                const value = activityValue(a, m);
+                const payout = withLevels ? payoutFor(activityDef(d, a), value) : undefined;
+                return (
+                  <tr key={a.id} className="border-t border-[#bfbfbf]">
+                    <td className="px-2 py-[3px] text-right tabular-nums text-muted">{i + 1}</td>
+                    <td className="px-2 py-[3px] font-semibold">{a.title}</td>
+                    <td className="px-2 py-[3px] text-muted">{measureOf(a)}</td>
+                    <td className="px-2 py-[3px] text-right tabular-nums">{pct(activityWeight(d, a), 1)}</td>
+                    <td className="px-2 py-[3px] text-right tabular-nums">{actualOf(a, value)}</td>
+                    <td className="px-2 py-[3px] text-right">
+                      <span className="inline-flex items-center gap-2">
+                        <span className="h-1.5 w-16 rounded-full bg-[#e5e9f0]">
+                          <span className={`block h-1.5 rounded-full ${progress >= 100 ? "bg-[#1f9d6b]" : "bg-[#1f3864]"}`} style={{ width: `${progress}%` }} />
+                        </span>
+                        <span className="w-10 tabular-nums">{pct(progress)}</span>
+                      </span>
+                    </td>
+                    {withLevels && <td className="px-2 py-[3px] text-right font-bold tabular-nums">{payout != null ? pct(payout) : "—"}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        );
+      })}
+    </div>
+  );
+}
+
+/** How a task is measured, in the sheet's words. */
+function measureOf(a: Activity) {
+  const kind = activityKind(a);
+  if (kind === "onoff") return "Done / not done";
+  if (kind === "pct") return "% completion";
+  return `KPI · target ${a.target != null ? nf(a.target, Number.isInteger(a.target) ? 0 : 2) : "—"}${a.unit ? ` ${a.unit}` : ""}`;
+}
+
+function actualOf(a: Activity, v: number | undefined) {
+  const kind = activityKind(a);
+  if (kind === "onoff") return v === 1 ? <span className="font-bold text-[#1f9d6b]">Done</span> : <span className="text-muted">Open</span>;
+  if (v == null) return "—";
+  return kind === "pct" ? pct(v) : `${nf(v, Number.isInteger(v) ? 0 : 2)}${a.unit ? ` ${a.unit}` : ""}`;
 }
