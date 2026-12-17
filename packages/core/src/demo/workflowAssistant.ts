@@ -1,5 +1,5 @@
 import type { SparkModule } from "../config";
-import { allSteps, validate, wfId, type WfField, type WfStep } from "../workflow/model";
+import { allSteps, validate, wfId, type WfField, type WfRole, type WfStep } from "../workflow/model";
 import { WF_TEMPLATES, type WfTemplate } from "../workflow/templates";
 import type { ChatMessage, WfContent, WorkflowChat } from "../workflow/assistant";
 import type { DemoAnswer, DemoRequest } from "./demo";
@@ -72,22 +72,104 @@ function buildFromText(text: string): WfContent {
   return { name, description: "", aboutPerson: about, starters: about ? ["hr", "responsabile"] : ["dipendente"], steps, triggers: [] };
 }
 
+/** Approvers named by their role: the words of the request, a title, the job titles that hold the role. */
+const APPROVERS: { keys: string[]; title: string; roles: string[] }[] = [
+  { keys: ["cfo", "direttore finanziario", "direzione finanziaria", "finance"], title: "CFO", roles: ["cfo", "finanz", "amministrativ"] },
+  { keys: ["ceo", "amministratore delegato", "direttore generale", "direzione generale"], title: "direttore generale", roles: ["ceo", "amministratore delegato", "direttore generale", "general manager"] },
+  { keys: ["controller", "controllo di gestione"], title: "controller", roles: ["controller"] },
+];
+
+export interface AssistantUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  role?: string;
+  status?: string;
+}
+
+/** Who approves: a person named in the text, a role (CFO, direttore generale…) held by someone, HR, the manager's manager or the manager. */
+function approverFrom(t: string, users: AssistantUser[]): { title: string; role: WfRole; userId?: string; note?: string } {
+  const active = users.filter((u) => u.status !== "disattivato");
+  const named = active.find((u) => norm(`${u.firstName} ${u.lastName}`).length > 3 && t.includes(norm(`${u.firstName} ${u.lastName}`)));
+  if (named) return { title: `Approvazione di ${named.firstName} ${named.lastName}`, role: "utente", userId: named.id };
+  const byRole = APPROVERS.find((a) => a.keys.some((k) => new RegExp(`\\b${k}\\b`).test(t)));
+  if (byRole) {
+    const holder = active.find((u) => byRole.roles.some((r) => norm(u.role ?? "").includes(r)));
+    return holder
+      ? { title: `Approvazione del ${byRole.title}`, role: "utente", userId: holder.id, note: `${holder.firstName} ${holder.lastName}` }
+      : { title: `Approvazione del ${byRole.title}`, role: "utente", note: "scegli la persona nel blocco" };
+  }
+  if (/\bhr\b/.test(t) || has(t, "risorse umane")) return { title: "Approvazione HR", role: "hr" };
+  if (has(t, "responsabile del responsabile", "capo del capo")) return { title: "Approvazione del responsabile del responsabile", role: "responsabile2" };
+  return { title: "Approvazione del responsabile", role: "responsabile" };
+}
+
+/** "supera 10k", "oltre 10.000 €", "sopra i 5 mila euro" → 10000 / 5000. */
+export function thresholdFrom(t: string): number | undefined {
+  const m =
+    /(?:super\w*|oltre|sopra|piu di|maggior\w* di|eccede\w*|>)\s*(?:i |il |a |ai |di |gli )?(\d[\d.,]*)\s*(k|mila)?\s*(?:€|euro)?/.exec(t) ?? /(\d[\d.,]*)\s*(k|mila)?\s*(?:€|euro)/.exec(t);
+  if (!m) return undefined;
+  const raw = m[1]!.replace(/\.(?=\d{3}\b)/g, "").replace(",", ".");
+  const n = Number(raw) * (m[2] ? 1000 : 1);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
+}
+
+const fieldsOf = (steps: WfStep[]) => allSteps(steps).flatMap((s) => (s.kind === "modulo" ? s.fields : []));
+
+/**
+ * The money field a threshold refers to. A raise in euro on a form with the RAL and the raise % gets a
+ * computed "Importo aumento" field (added to that form) when the form has none.
+ */
+function moneyField(t: string, steps: WfStep[]): { field: WfField; steps: WfStep[] } | undefined {
+  const fields = fieldsOf(steps);
+  const money = fields.filter((f) => f.type === "importo" || f.type === "calcolato" || f.type === "numero");
+  const raise = has(t, "aument");
+  if (raise) {
+    const own = money.find((f) => has(norm(f.label), "importo aument", "aumento €", "aumento in euro"));
+    if (own) return { field: own, steps };
+    const form = steps.find((s) => s.kind === "modulo" && s.fields.some((f) => f.type === "percentuale" && has(norm(f.label), "aument")) && s.fields.some((f) => f.type === "importo" && has(norm(f.label), "ral", "retribu", "stipend")));
+    if (form && form.kind === "modulo") {
+      const pct = form.fields.find((f) => f.type === "percentuale" && has(norm(f.label), "aument"))!;
+      const ral = form.fields.find((f) => f.type === "importo" && has(norm(f.label), "ral", "retribu", "stipend"))!;
+      const field: WfField = { id: wfId("f"), label: "Importo aumento", type: "calcolato", formula: `{${ral.label}} * {${pct.label}} / 100`, ...(ral.private && { private: true }) };
+      const at = form.fields.indexOf(pct) + 1;
+      const next = { ...form, fields: [...form.fields.slice(0, at), field, ...form.fields.slice(at)] };
+      return { field, steps: steps.map((s) => (s === form ? next : s)) };
+    }
+  }
+  const hint = words(t);
+  const best = money.find((f) => words(f.label).some((w) => hint.some((h) => near(h, w))));
+  return best || money[0] ? { field: (best ?? money[0])!, steps } : undefined;
+}
+
+/** Steps that close a workflow: approvals go before them (an approval after the letter makes no sense). */
+const OUTCOME = new Set<WfStep["kind"]>(["gestionale", "lettera", "notifica", "webhook", "azione"]);
+
 /** Changes to the workflow open in the editor; undefined = nothing understood. */
-function modify(text: string, current: WfContent): { proposal: WfContent; said: string } | undefined {
+function modify(text: string, current: WfContent, users: AssistantUser[] = []): { proposal: WfContent; said: string } | undefined {
   const t = norm(text);
   const add: WfStep[] = [];
   const said: string[] = [];
+  let base = current.steps;
+  const gates: WfStep[] = [];
   if (has(t, "approva")) {
-    const hr = /\bhr\b/.test(t) || has(t, "risorse umane");
-    const amount = /(\d[\d.]*)\s*(?:€|euro)/.exec(t)?.[1]?.replace(/\./g, "");
-    const money = allSteps(current.steps).flatMap((s) => (s.kind === "modulo" ? s.fields : [])).find((f) => f.type === "importo");
-    const approval: WfStep = { id: wfId(), kind: "approvazione", title: hr ? "Approvazione HR" : "Approvazione del responsabile", role: hr ? "hr" : "responsabile", onReject: "fine", dueDays: 5 };
-    if (amount && money) {
-      add.push({ id: wfId(), kind: "condizione", title: `${money.label} oltre ${Number(amount).toLocaleString("it-IT")} €?`, field: money.id, op: "gt", value: amount, yes: [approval], no: [] });
-      said.push(`una condizione su «${money.label}» oltre ${Number(amount).toLocaleString("it-IT")} € con ${approval.title.toLowerCase()}`);
+    const who = approverFrom(t, users);
+    const amount = thresholdFrom(t);
+    const pctAsked = /\d\s*%/.test(t);
+    const approval: WfStep = { id: wfId(), kind: "approvazione", title: who.title, role: who.role, ...(who.userId && { userId: who.userId }), onReject: "fine", dueDays: 5 };
+    const pctField = pctAsked ? fieldsOf(base).find((f) => f.type === "percentuale") : undefined;
+    const money = amount && !pctAsked ? moneyField(t, base) : undefined;
+    const target = pctField ?? money?.field;
+    const value = pctField ? (/(\d[\d,]*)\s*%/.exec(t)?.[1]?.replace(",", ".") ?? "") : String(amount ?? "");
+    const whoTxt = who.note ? ` (${who.note})` : "";
+    if (target && value) {
+      if (money) base = money.steps;
+      const shown = pctField ? `${value}%` : `${Number(value).toLocaleString("it-IT")} €`;
+      gates.push({ id: wfId(), kind: "condizione", title: `${target.label} oltre ${shown}?`, field: target.id, op: "gt", value, yes: [approval], no: [] });
+      said.push(`${money && !fieldsOf(current.steps).some((f) => f.id === target.id) ? `il campo calcolato «${target.label}» nel modulo, ` : ""}una condizione su «${target.label}» oltre ${shown} con ${approval.title.toLowerCase().replace("cfo", "CFO")}${whoTxt}, prima di gestionale e lettera`);
     } else {
-      add.push(approval);
-      said.push(`un blocco di ${approval.title.toLowerCase()}`);
+      gates.push(approval);
+      said.push(`un blocco di ${approval.title.toLowerCase().replace("cfo", "CFO")}${whoTxt}, prima di gestionale e lettera`);
     }
   }
   if (has(t, "notific", "avvis", "email", "mail")) {
@@ -108,9 +190,12 @@ function modify(text: string, current: WfContent): { proposal: WfContent; said: 
     add.push({ id: wfId(), kind: "gestionale", title: "Aggiorna gestionale", role: "hr", description: "" });
     said.push("l'aggiornamento del gestionale");
   }
-  if (!add.length) return undefined;
-  // new tasks go before the final notifications
-  const steps = [...current.steps];
+  if (!add.length && !gates.length) return undefined;
+  // approvals go before the closing steps (payroll, letter, notifications); other tasks before the final notifications
+  const steps = [...base];
+  let gateAt = steps.length;
+  while (gateAt > 0 && OUTCOME.has(steps[gateAt - 1]!.kind)) gateAt--;
+  steps.splice(gateAt, 0, ...gates);
   let at = steps.length;
   while (at > 0 && steps[at - 1]!.kind === "notifica" && add.some((s) => s.kind !== "notifica")) at--;
   const tasks = add.filter((s) => s.kind !== "notifica");
@@ -121,7 +206,7 @@ function modify(text: string, current: WfContent): { proposal: WfContent; said: 
 }
 
 /** The demo assistant's answer to one message. */
-export function demoAssistantReply(text: string, current: WfContent, templates: WfTemplate[], withFiles = false): { text: string; proposal?: WfContent } {
+export function demoAssistantReply(text: string, current: WfContent, templates: WfTemplate[], withFiles = false, users: AssistantUser[] = []): { text: string; proposal?: WfContent } {
   const t = norm(text);
   const files = withFiles ? " Nella demo non leggo i documenti allegati: parto dalla tua descrizione." : "";
   if (has(t, "cosa manca", "manca", "e pronto", "posso mandar", "verifica", "controlla")) {
@@ -141,7 +226,7 @@ export function demoAssistantReply(text: string, current: WfContent, templates: 
       return { text: `Ho preparato «${proposal.name}»: ${kinds}. Applicalo nell'editor e adatta campi e ruoli.${files}`, proposal };
     }
   }
-  const change = current.steps.length ? modify(text, current) : undefined;
+  const change = current.steps.length ? modify(text, current, users) : undefined;
   if (change) return { text: `${change.said} Applica la proposta per vederla nell'editor.${files}`, proposal: change.proposal };
   return {
     text: "Nella demo capisco richieste semplici: descrivi un processo (es. «crea un workflow di richiesta ferie con approvazione del responsabile») oppure chiedi di aggiungere un'approvazione, una notifica, una lettera o un'attesa. Con Spark attivo l'assistente costruisce qualsiasi processo, anche dalla procedura che alleghi.",
@@ -174,7 +259,7 @@ export function demoWorkflowAssistant(r: DemoRequest, modules: SparkModule[]): D
   const templates = [...WF_TEMPLATES, ...modules.flatMap((x) => x.workflow?.templates ?? [])];
   const at = new Date().toISOString();
   const files = (m.files ?? []).map((f, i) => ({ id: wfId("file") + i, name: f.name, kind: f.kind, size: f.size }));
-  const reply = demoAssistantReply(m.text, m.current, templates, files.length > 0);
+  const reply = demoAssistantReply(m.text, m.current, templates, files.length > 0, (r.data.users ?? []) as unknown as AssistantUser[]);
   const chat = chats.get(m.workflowId) ?? { id: m.workflowId, workflowId: m.workflowId, messages: [], files: [], updatedAt: "" };
   const user: ChatMessage = { id: wfId("m"), role: "user", text: m.text, at, ...(files.length && { files }) };
   const answer: ChatMessage = { id: wfId("m"), role: "assistant", text: reply.text, at, ...(reply.proposal && { proposal: reply.proposal }) };

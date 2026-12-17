@@ -1,23 +1,28 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { Check, ChevronDown, Download, Lock, Plus, RefreshCw, Send, Trash2, TriangleAlert, X } from "lucide-react";
-import { GhostButton, Modal, MultiSelect, PrimaryButton, Tooltip, inputCls, tr, useAccess, useCollection, useCore } from "@spark/core";
+import { ExportButton, GhostButton, Modal, MultiSelect, PrimaryButton, Tooltip, inputCls, tr, useAccess, useCollection, useCore, type ExcelSheet } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import {
   BAND_POSITIONS,
+  DEFAULT_PERF_BANDS,
   GENERIC_BAND,
   PERF_ROWS,
+  PERF_SHORT,
   amount,
   budgetCheck,
   cascade,
   deriveBand,
   guide,
   payroll,
+  perfRanges,
+  perfRow,
   pool,
   proposalIssues,
   spent,
+  validPerfBands,
   type Band,
   type Cycle,
   type Proposal,
@@ -27,8 +32,10 @@ import { newCycle, perimeterFrom, syncSheets } from "../lib/salaryReviewData";
 import { SR_CYCLES, SR_HISTORY, SR_SHEETS } from "../module";
 import { usePayAnalyses } from "../store";
 import { eur, num } from "./format";
+import { BudgetSankey, ManagerBudgets, PayForPerformance, TIER_COLOR } from "./SalaryReviewCharts";
+import { PersonReviewPanel } from "./SalaryReviewPerson";
 
-type Tab = "budget" | "schede" | "approvazioni" | "chiusura";
+type Tab = "panoramica" | "budget" | "schede" | "approvazioni" | "chiusura";
 type History = { id: string; pct: number; date: string; amount: number; cycleId: string };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -92,7 +99,7 @@ export function SalaryReview() {
 
   const sorted = [...cycles].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const c = sorted.find((x) => x.id === search.get("ciclo")) ?? sorted[0];
-  const tab = (search.get("tab") as Tab) || "budget";
+  const tab = (search.get("tab") as Tab) || "panoramica";
   const cycleSheets = c ? sheets.filter((s) => s.cycleId === c.id) : [];
 
   /** Saves the cycle; while open, the managers' sheets follow (budgets, rows, rules; proposals kept). */
@@ -134,6 +141,7 @@ export function SalaryReview() {
           <div className="flex flex-wrap gap-1 border-b border-line">
             {(
               [
+                ["panoramica", "Panoramica"],
                 ["budget", "Budget"],
                 ["schede", "Schede manager"],
                 ["approvazioni", "Approvazioni"],
@@ -148,8 +156,9 @@ export function SalaryReview() {
               </button>
             ))}
           </div>
+          {tab === "panoramica" && <OverviewTab c={c} sheets={cycleSheets} users={users} open={(id) => go({ tab: "schede", scheda: id })} />}
           {tab === "budget" && <BudgetTab key={c.id} c={c} save={saveCycle} users={users} notify={notify} />}
-          {tab === "schede" && <SheetsTab c={c} sheets={cycleSheets} users={users} setSheets={setSheets} notify={notify} />}
+          {tab === "schede" && <SheetsTab c={c} sheets={cycleSheets} users={users} setSheets={setSheets} notify={notify} selected={search.get("scheda") ?? ""} select={(id) => go({ scheda: id })} />}
           {tab === "approvazioni" && <ApprovalsTab c={c} sheets={cycleSheets} users={users} setSheets={setSheets} notify={notify} />}
           {tab === "chiusura" && (
             <CloseTab
@@ -244,15 +253,20 @@ const Lbl = ({ label, children }: { label: string; children: React.ReactNode }) 
   </label>
 );
 
-function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => void; users: { id: string; firstName: string; lastName: string; email: string }[]; notify: (m: string) => void }) {
+function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => void; users: { id: string; firstName: string; lastName: string; email: string; role?: string }[]; notify: (m: string) => void }) {
   const [matrix, setMatrix] = useState(c.matrix);
+  const [perfBands, setPerfBands] = useState<number[]>(c.rules.perfBands ?? DEFAULT_PERF_BANDS);
+  const bandsOk = validPerfBands(perfBands);
+  const ranges = perfRanges(bandsOk ? perfBands : undefined);
+  const matrixChanged = JSON.stringify(matrix) !== JSON.stringify(c.matrix) || JSON.stringify(perfBands) !== JSON.stringify(c.rules.perfBands ?? DEFAULT_PERF_BANDS);
   const [bands, setBands] = useState(c.bands);
   const ro = c.status === "closed";
   const set = (p: Partial<Cycle>) => save({ ...c, ...p });
   const roles = [...new Set(c.people.map((p) => p.role).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
   const name = (id: string) => {
     const u = users.find((x) => x.id === id);
-    return u ? { n: `${u.firstName} ${u.lastName}`, e: u.email } : { n: id, e: "" };
+    const role = c.people.find((p) => p.id === id)?.role || u?.role || "";
+    return u ? { n: `${u.firstName} ${u.lastName}`, e: u.email, r: role } : { n: id, e: "", r: role };
   };
   const monte = (m: string) => {
     const tree = new Set<string>();
@@ -348,8 +362,8 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
 
       <Card
         title={tr("Merit matrix")}
-        help={tr("Senza valutazione la matrice usa solo la posizione in banda. Fuori soglia: motivazione obbligatoria.")}
-        actions={!ro && <PrimaryButton disabled={JSON.stringify(matrix) === JSON.stringify(c.matrix)} onClick={() => { save({ ...c, matrix }); notify(tr("Matrice salvata")); }}>{tr("Salva matrice")}</PrimaryButton>}
+        help={bandsOk ? tr("Senza valutazione la matrice usa solo la posizione in banda. Fuori soglia: motivazione obbligatoria.") : tr("Le soglie delle fasce devono essere decrescenti, tra 1 e 100.")}
+        actions={!ro && <PrimaryButton disabled={!matrixChanged || !bandsOk} onClick={() => { save({ ...c, matrix, rules: { ...c.rules, perfBands } }); notify(tr("Matrice salvata")); }}>{tr("Salva matrice")}</PrimaryButton>}
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-[13px]">
@@ -366,7 +380,34 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
             <tbody>
               {PERF_ROWS.map((row, i) => (
                 <tr key={row} className="border-b border-line last:border-0">
-                  <td className="py-2 font-semibold">{tr(row)}</td>
+                  <td className="py-2">
+                    <p className="flex items-center gap-1.5 font-semibold">
+                      <span className="h-2 w-2 rounded-full" style={{ background: TIER_COLOR[i] }} />
+                      {tr(PERF_SHORT[i])}
+                    </p>
+                    {ranges[i] && (
+                      <p className="mt-1 flex items-center gap-1 text-[11.5px] text-muted">
+                        {i < 3 ? (
+                          <>
+                            {tr("da")}
+                            <input
+                              disabled={ro}
+                              type="number"
+                              min={1}
+                              max={100}
+                              aria-label={tr("Soglia {0}", [tr(PERF_SHORT[i])])}
+                              className={`${inputCls} !w-[58px] !px-1.5 !py-0.5 text-right tabular-nums ${bandsOk ? "" : "border-red-300"}`}
+                              value={perfBands[i] ?? ""}
+                              onChange={(e) => setPerfBands(perfBands.map((x, k) => (k === i ? Math.round(Number(e.target.value) || 0) : x)))}
+                            />
+                            {tr("a {0}", [ranges[i]![1]])}
+                          </>
+                        ) : (
+                          tr("da 0 a {0}", [ranges[i]![1]])
+                        )}
+                      </p>
+                    )}
+                  </td>
                   {matrix[i].map((v, j) => (
                     <td key={j} className="px-2 py-1.5 text-center">
                       <span className="relative inline-block w-[84px]">
@@ -412,7 +453,8 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
                   <tr key={m} className="border-b border-line last:border-0">
                     <td className="py-2">
                       <p className="font-semibold">{who.n}</p>
-                      <p className="text-[11.5px] text-muted">{who.e}</p>
+                      <p className="text-[12px]">{who.r || "—"}</p>
+                      <p className="text-[11px] text-muted">{who.e}</p>
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">{eur(monte(m))}</td>
                     <td className="px-3 py-2">
@@ -489,8 +531,81 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
   );
 }
 
-function SheetsTab({ c, sheets, users, setSheets, notify }: { c: Cycle; sheets: Sheet[]; users: { id: string; firstName: string; lastName: string }[]; setSheets: (fn: (p: Sheet[]) => Sheet[]) => void; notify: (m: string) => void }) {
-  const [sel, setSel] = useState<string>("");
+/** Panoramica: where the pool goes (Sankey), pay for performance, budget per manager; Excel of the proposals. */
+function OverviewTab({ c, sheets, users, open }: { c: Cycle; sheets: Sheet[]; users: { id: string; firstName: string; lastName: string; email: string }[]; open: (sheetId: string) => void }) {
+  const name = useCallback(
+    (id: string) => {
+      const u = users.find((x) => x.id === id);
+      return u ? `${u.firstName} ${u.lastName}` : id;
+    },
+    [users],
+  );
+  if (c.status === "draft") return <div className="card px-5 py-10 text-center text-[13px] text-muted">{tr("Il ciclo non è ancora aperto: le schede dei manager si creano all'apertura.")}</div>;
+  const excel = (): ExcelSheet[] => [
+    {
+      name: tr("Proposte"),
+      columns: [
+        { header: tr("Manager") },
+        { header: tr("Dipendente") },
+        { header: tr("Ruolo") },
+        { header: tr("RAL"), kind: "money" },
+        { header: tr("Performance"), kind: "number" },
+        { header: tr("Fascia di performance") },
+        { header: tr("Compa-ratio"), kind: "percent" },
+        { header: tr("Suggerito"), kind: "percent" },
+        { header: tr("% proposta"), kind: "percent" },
+        { header: tr("Importo"), kind: "money" },
+        { header: tr("Una tantum"), kind: "money" },
+        { header: tr("Stato") },
+        { header: tr("Motivazione") },
+      ],
+      rows: sheets.flatMap((s) =>
+        s.rows.map((r) => {
+          const p = s.proposals[r.id];
+          return [name(s.managerId), r.name, r.role, r.ral, r.perf, tr(PERF_SHORT[perfRow(r.perf, s.rules.perfBands)]), r.compa, r.suggested, p?.pct ?? null, amount(r.ral, p?.pct), p?.oneOff ?? null, tr(STATUS[p?.status ?? "draft"]?.label ?? ""), p?.reason ?? ""];
+        }),
+      ),
+    },
+    {
+      name: tr("Manager"),
+      columns: [{ header: tr("Manager") }, { header: tr("Persone"), kind: "number" }, { header: tr("Budget"), kind: "money" }, { header: tr("Proposto"), kind: "money" }, { header: tr("Residuo"), kind: "money" }, { header: tr("Stato") }],
+      rows: sheets.map((s) => {
+        const used = spent(s.rows, s.proposals);
+        return [name(s.managerId), s.rows.length, s.budget, used, s.budget - used, tr(STATUS[s.status]?.label ?? "")];
+      }),
+    },
+  ];
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <ExportButton name={`salary-review-${c.name}`} sheets={excel} disabled={!sheets.length} />
+      </div>
+      <BudgetSankey c={c} sheets={sheets} name={name} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PayForPerformance sheets={sheets} />
+        <ManagerBudgets sheets={sheets} name={name} onOpen={open} />
+      </div>
+    </div>
+  );
+}
+
+function SheetsTab({
+  c,
+  sheets,
+  users,
+  setSheets,
+  notify,
+  selected: sel,
+  select: setSel,
+}: {
+  c: Cycle;
+  sheets: Sheet[];
+  users: { id: string; firstName: string; lastName: string }[];
+  setSheets: (fn: (p: Sheet[]) => Sheet[]) => void;
+  notify: (m: string) => void;
+  selected: string;
+  select: (id: string) => void;
+}) {
   if (c.status === "draft") return <div className="card px-5 py-10 text-center text-[13px] text-muted">{tr("Le schede si creano quando apri il ciclo ai manager.")}</div>;
   const name = (id: string) => {
     const u = users.find((x) => x.id === id);
@@ -525,6 +640,8 @@ function SheetEditor({ sheet, manage, save, notify }: { sheet: Sheet; manage: bo
   const setP = (id: string, p: Partial<Proposal>) => setProps((x) => ({ ...x, [id]: { ...x[id], ...p } }));
   const issues = Object.fromEntries(sheet.rows.map((r) => [r.id, proposalIssues(r, props[r.id], sheet.rules)]));
   const changed = JSON.stringify(props) !== JSON.stringify(sheet.proposals);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const openIdx = sheet.rows.findIndex((r) => r.id === openRow);
 
   const persist = (status?: Sheet["status"]) => {
     const proposals = status === "submitted" ? Object.fromEntries(Object.entries(props).map(([k, v]) => [k, { ...v, status: "submitted" as const }])) : props;
@@ -593,13 +710,20 @@ function SheetEditor({ sheet, manage, save, notify }: { sheet: Sheet; manage: bo
                   <tr className="border-b border-line align-top last:border-0">
                     <td className="px-3 py-2">
                       <p className="font-semibold">
-                        {r.name}
+                        <button type="button" onClick={() => setOpenRow(r.id)} className="text-left font-semibold text-ink underline decoration-line decoration-dotted underline-offset-4 hover:text-brand hover:decoration-brand">
+                          {r.name}
+                        </button>
                         {r.newHire && <span className="ml-1.5 rounded-full bg-[#f1ecfb] px-1.5 py-[1px] text-[10.5px] font-semibold text-[#6a3fc1]">{tr("Neoassunto")}</span>}
                       </p>
                       <p className="text-[11.5px] text-muted">{tr("Guida {0}–{1}", [pctTxt(g.lo), pctTxt(g.hi)])}</p>
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums">{eur(r.ral)}</td>
-                    <td className="px-2 py-2 text-right tabular-nums">{r.perf == null ? "—" : num(r.perf, 0)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full" style={{ background: TIER_COLOR[perfRow(r.perf, sheet.rules.perfBands)] }} />
+                        {r.perf == null ? "—" : num(r.perf, 0)}
+                      </span>
+                    </td>
                     <td className="px-2 py-2">
                       <p>{r.band === "Banda generica" ? tr("Banda generica") : r.band}</p>
                       <p className="text-[11px] text-muted">{r.position == null ? tr("banda non definita") : tr(BAND_POSITIONS[r.position])}</p>
@@ -650,6 +774,19 @@ function SheetEditor({ sheet, manage, save, notify }: { sheet: Sheet; manage: bo
         </table>
         {!sheet.rows.length && <p className="py-8 text-center text-[12.5px] text-muted">{tr("Nessun riporto diretto in questo ciclo")}</p>}
       </div>
+      {openIdx >= 0 && (
+        <PersonReviewPanel
+          row={sheet.rows[openIdx]!}
+          proposal={props[sheet.rows[openIdx]!.id]}
+          rules={sheet.rules}
+          editable={editable}
+          residual={check.residual}
+          setP={(p) => setP(sheet.rows[openIdx]!.id, p)}
+          onClose={() => setOpenRow(null)}
+          onPrev={openIdx > 0 ? () => setOpenRow(sheet.rows[openIdx - 1]!.id) : undefined}
+          onNext={openIdx < sheet.rows.length - 1 ? () => setOpenRow(sheet.rows[openIdx + 1]!.id) : undefined}
+        />
+      )}
       {!editable && sheet.status !== "draft" && (
         <p className="flex items-center gap-1.5 text-[12px] text-muted">
           <Lock className="h-3.5 w-3.5" /> {sheet.status === "submitted" ? tr("Inviata: in attesa della revisione di HR.") : sheet.cycleStatus === "closed" ? tr("Ciclo chiuso: sola lettura.") : tr("Approvata.")}

@@ -13,6 +13,11 @@ export type PerfRow = 0 | 1 | 2 | 3 | 4; // high, solid, average, below, not rat
 
 export const BAND_POSITIONS = ["Sotto il minimo", "Parte bassa", "Parte alta", "Sopra il massimo"];
 export const PERF_ROWS = ["Alta (90–100)", "Solida (75–89)", "Nella media (60–74)", "Sotto le attese (0–59)", "Senza valutazione"];
+/** Lower bounds (0-100) of the rows Alta, Solida, Nella media; below the last one: Sotto le attese. */
+export const DEFAULT_PERF_BANDS = [90, 75, 60];
+/** Bounds usable as performance rows: three, descending, between 1 and 100. */
+export const validPerfBands = (b: number[] | undefined): b is number[] =>
+  !!b && b.length === 3 && b.every((x) => Number.isFinite(x) && x > 0 && x <= 100) && b[0]! > b[1]! && b[1]! > b[2]!;
 
 export const DEFAULT_MATRIX: number[][] = [
   [6, 4.5, 3, 1.5],
@@ -31,6 +36,8 @@ export interface Rules {
   newHireMonths: number;
   /** Over the sheet budget: warn and keep the proposal, or block it. */
   overBudget: "alert" | "block";
+  /** Lower bounds of the performance rows (default 90 / 75 / 60). */
+  perfBands?: number[];
 }
 export const DEFAULT_RULES: Rules = { cap: 10, threshold: 1, newHireMonths: 6, overBudget: "alert" };
 
@@ -122,6 +129,8 @@ export interface SheetRow {
   perf: number | null;
   band: string;
   position: BandPosition | null;
+  /** Min / mid / max of the person's band (absent on sheets synced before it existed, or without a band). */
+  bandRange?: { min: number; mid: number; max: number };
   compa: number | null;
   lastRaise?: { pct: number; date: string };
   newHire: boolean;
@@ -130,11 +139,18 @@ export interface SheetRow {
 
 const round = (n: number) => Math.round(n);
 
-/** Performance 0-100 (1-5 scales are mapped ×20) → matrix row. */
-export function perfRow(score: number | null | undefined): PerfRow {
+/** Performance 0-100 (1-5 scales are mapped ×20) → matrix row, with the cycle's bounds. */
+export function perfRow(score: number | null | undefined, bands?: number[]): PerfRow {
   if (score == null || Number.isNaN(score)) return 4;
+  const [a, b, c] = validPerfBands(bands) ? bands : DEFAULT_PERF_BANDS;
   const s = score <= 5 ? score * 20 : score;
-  return s >= 90 ? 0 : s >= 75 ? 1 : s >= 60 ? 2 : 3;
+  return s >= a! ? 0 : s >= b! ? 1 : s >= c! ? 2 : 3;
+}
+
+/** The ranges of the rows with the cycle's bounds: [from, to] for Alta…Sotto le attese, null for Senza valutazione. */
+export function perfRanges(bands?: number[]): ([number, number] | null)[] {
+  const [a, b, c] = validPerfBands(bands) ? bands : DEFAULT_PERF_BANDS;
+  return [[a!, 100], [b!, a! - 1], [c!, b! - 1], [0, c! - 1], null];
 }
 
 /** RAL against the band: below min, min–mid, mid–max, above max. Null without a usable band. */
@@ -150,9 +166,9 @@ export function bandPosition(ral: number, b?: Pick<Band, "min" | "mid" | "max">)
 export const compaRatio = (ral: number, b?: Pick<Band, "mid">) => (b && b.mid > 0 ? Math.round((ral / b.mid) * 1000) / 10 : null);
 
 /** Suggested raise from the merit matrix (new hires: 0). Without a band position the "parte bassa" column is used. */
-export function suggested(matrix: number[][], perf: number | null, position: BandPosition | null, newHire: boolean) {
+export function suggested(matrix: number[][], perf: number | null, position: BandPosition | null, newHire: boolean, bands?: number[]) {
   if (newHire) return 0;
-  return matrix[perfRow(perf)]?.[position ?? 1] ?? 0;
+  return matrix[perfRow(perf, bands)]?.[position ?? 1] ?? 0;
 }
 
 /** Guide around the suggested %: suggested ± threshold (never below 0). */
@@ -303,4 +319,95 @@ export function deriveBand(rals: number[]): Pick<Band, "min" | "mid" | "max"> | 
   const mid = percentile(xs, 0.5);
   if (xs.length < 3) return { min: round(mid * 0.85), mid: round(mid), max: round(mid * 1.15) };
   return { min: round(percentile(xs, 0.1)), mid: round(mid), max: round(percentile(xs, 0.9)) };
+}
+
+/** Short labels of the performance rows (charts). */
+export const PERF_SHORT = ["Alta", "Solida", "Nella media", "Sotto le attese", "Senza valutazione"];
+
+export type FlowMode = "proposals" | "guide";
+export interface FlowNode {
+  id: string;
+  label: string;
+  col: 0 | 1 | 2;
+  kind: "pool" | "manager" | "unallocated" | "tier" | "oneoff" | "residual";
+  /** Managers grouped in "Altri manager". */
+  count?: number;
+}
+export interface FlowLink {
+  source: string;
+  target: string;
+  value: number;
+}
+
+/**
+ * Where the pool goes (Sankey): pool → managers (their sheet budget; "non allocato" for the rest) →
+ * raises by performance of the people, one-off payments, residual. `mode` "guide" uses the merit matrix's
+ * suggestion instead of the proposals. Managers past `maxManagers` (by budget) are grouped.
+ */
+export function budgetFlows(
+  c: Pick<Cycle, "poolMode" | "poolPct" | "poolAmount" | "people">,
+  sheets: (Pick<Sheet, "managerId" | "budget" | "rows" | "proposals"> & { rules?: Pick<Rules, "perfBands"> })[],
+  managerName: (id: string) => string,
+  mode: FlowMode = "proposals",
+  maxManagers = 8,
+): { nodes: FlowNode[]; links: FlowLink[] } {
+  const total = pool(c);
+  const sorted = [...sheets].sort((a, b) => b.budget - a.budget);
+  const shown = sorted.slice(0, sorted.length > maxManagers ? maxManagers - 1 : maxManagers);
+  const grouped = sorted.slice(shown.length);
+  const groups: { id: string; label: string; list: typeof sheets; count?: number }[] = [
+    ...shown.map((s) => ({ id: `m:${s.managerId}`, label: managerName(s.managerId), list: [s] })),
+    ...(grouped.length ? [{ id: "m:others", label: "Altri manager", list: grouped, count: grouped.length }] : []),
+  ];
+  const nodes: FlowNode[] = [{ id: "pool", label: "Pool", col: 0, kind: "pool" }];
+  const links: FlowLink[] = [];
+  const add = (source: string, target: string, value: number) => {
+    const v = Math.round(value);
+    if (v <= 0) return;
+    const l = links.find((x) => x.source === source && x.target === target);
+    if (l) l.value += v;
+    else links.push({ source, target, value: v });
+  };
+  let allocated = 0;
+  for (const g of groups) {
+    nodes.push({ id: g.id, label: g.label, col: 1, kind: "manager", ...(g.count && { count: g.count }) });
+    for (const s of g.list) {
+      allocated += s.budget;
+      add("pool", g.id, s.budget);
+      let used = 0;
+      for (const r of s.rows) {
+        const p = s.proposals[r.id];
+        const pct = mode === "guide" ? r.suggested : p?.pct;
+        const raise = amount(r.ral, pct);
+        const oneOff = mode === "guide" ? 0 : (p?.oneOff ?? 0);
+        add(g.id, `t:${perfRow(r.perf, s.rules?.perfBands)}`, raise);
+        add(g.id, "oneoff", oneOff);
+        used += raise + oneOff;
+      }
+      add(g.id, "residual", s.budget - used);
+    }
+  }
+  if (total > allocated) {
+    nodes.push({ id: "unallocated", label: "Non allocato", col: 1, kind: "unallocated" });
+    add("pool", "unallocated", total - allocated);
+  }
+  PERF_SHORT.forEach((label, i) => nodes.push({ id: `t:${i}`, label, col: 2, kind: "tier" }));
+  nodes.push({ id: "oneoff", label: "Una tantum", col: 2, kind: "oneoff" }, { id: "residual", label: "Residuo", col: 2, kind: "residual" });
+  const used = new Set(links.flatMap((l) => [l.source, l.target]));
+  return { nodes: nodes.filter((n) => used.has(n.id)), links };
+}
+
+/** Pay for performance: per performance row, people, mean proposed % (of those with a proposal) and mean suggested %. */
+export function raiseByTier(sheets: (Pick<Sheet, "rows" | "proposals"> & { rules?: Pick<Rules, "perfBands"> })[]) {
+  const acc = PERF_SHORT.map(() => ({ people: 0, proposed: [] as number[], suggested: [] as number[] }));
+  for (const s of sheets)
+    for (const r of s.rows) {
+      const t = acc[perfRow(r.perf, s.rules?.perfBands)];
+      t.people++;
+      t.suggested.push(r.suggested);
+      const pct = s.proposals[r.id]?.pct;
+      if (pct != null) t.proposed.push(pct);
+    }
+  const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100 : null);
+  return acc.map((t, i) => ({ tier: i as PerfRow, label: PERF_SHORT[i], people: t.people, withProposal: t.proposed.length, proposed: mean(t.proposed), suggested: mean(t.suggested) }));
 }

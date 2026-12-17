@@ -105,10 +105,11 @@ export function sheetRows(c: Cycle, managerId: string, history: Record<string, {
         perf: p.perf,
         band: band?.name ?? "Banda generica",
         position,
+        ...(band && band.mid > 0 && { bandRange: { min: band.min, mid: band.mid, max: band.max } }),
         compa: compaRatio(p.ral, band),
         ...(history[p.id] && { lastRaise: history[p.id] }),
         newHire,
-        suggested: suggested(c.matrix, p.perf, position, newHire),
+        suggested: suggested(c.matrix, p.perf, position, newHire, c.rules.perfBands),
       };
     });
 }

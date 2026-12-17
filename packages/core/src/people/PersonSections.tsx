@@ -16,15 +16,18 @@ const TONE: Record<NonNullable<PersonItem["tone"]>, string> = {
   grey: "text-muted",
 };
 
-/** The modules' sections of a person's page (`SparkModule.person`), from the records the viewer may read. */
-export function PersonSections({ user }: { user: User }) {
+/**
+ * The modules' sections of a person's page (`SparkModule.person`), from the records the viewer may read.
+ * `only` keeps some modules (ids); `columns` 1 for narrow places (side panels).
+ */
+export function PersonSections({ user, only, columns = 2, empty }: { user: User; only?: string[]; columns?: 1 | 2; empty?: React.ReactNode }) {
   const { modules } = useSparkConfig();
   const { data } = useData();
   const { users, hydrated } = useCore();
   const [sections, setSections] = useState<PersonSection[] | null>(null);
   const { allowed } = useAccess();
   // personal and organisational data are always shown; the rest only with the module's permission on this person
-  const plugins = modules.filter((m) => m.person && allowed(m.person.permission, user));
+  const plugins = modules.filter((m) => m.person && (!only || only.includes(m.id)) && allowed(m.person.permission, user));
 
   useEffect(() => {
     if (!hydrated) return;
@@ -39,11 +42,11 @@ export function PersonSections({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `plugins` is derived from modules + permissions
   }, [plugins.map((m) => m.id).join(","), data, users, user, hydrated]);
 
-  if (!plugins.length) return null;
+  if (!plugins.length) return empty ?? null;
   if (!sections) return hydrated ? <div className="card h-28 animate-pulse" /> : null;
-  if (!sections.length) return null;
+  if (!sections.length) return empty ?? null;
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className={`grid gap-4 ${columns === 2 ? "md:grid-cols-2" : ""}`}>
       {sections.map((s) => (
         <section key={s.id} className="card min-w-0 p-5">
           <div className="mb-3 flex items-center gap-2">

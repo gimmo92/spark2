@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  budgetFlows,
+  raiseByTier,
   DEFAULT_MATRIX,
   DEFAULT_RULES,
   amount,
@@ -11,6 +13,7 @@ import {
   guide,
   isNewHire,
   perfRow,
+  perfRanges,
   pool,
   proposalIssues,
   suggested,
@@ -129,5 +132,51 @@ describe("bands from the distribution", () => {
   });
   it("fewer than 3 people: median ± 15%", () => {
     expect(deriveBand([40_000, 60_000])).toEqual({ min: 42_500, mid: 50_000, max: 57_500 });
+  });
+});
+
+describe("budget flows and pay for performance", () => {
+  const rows = [
+    { id: "a", name: "A", email: "", ral: 40000, role: "x", perf: 95, band: "b", position: 1 as const, compa: 90, newHire: false, suggested: 6 },
+    { id: "b", name: "B", email: "", ral: 30000, role: "x", perf: null, band: "b", position: 1 as const, compa: 90, newHire: false, suggested: 2 },
+  ];
+  const sheet = { managerId: "m1", budget: 3000, rows, proposals: { a: { pct: 5, oneOff: 500, reason: "", status: "draft" as const }, b: { pct: null, oneOff: null, reason: "", status: "draft" as const } } };
+  const cyc = { poolMode: "absolute" as const, poolPct: 0, poolAmount: 4000, people: [] };
+
+  it("splits the pool into managers, performance rows, one-off and residual", () => {
+    const { nodes, links } = budgetFlows(cyc, [sheet], () => "Mario");
+    const v = (s: string, t: string) => links.find((l) => l.source === s && l.target === t)?.value;
+    expect(v("pool", "m:m1")).toBe(3000);
+    expect(v("pool", "unallocated")).toBe(1000);
+    expect(v("m:m1", "t:0")).toBe(2000);
+    expect(v("m:m1", "oneoff")).toBe(500);
+    expect(v("m:m1", "residual")).toBe(500);
+    expect(nodes.some((n) => n.id === "t:4")).toBe(false);
+    const guide = budgetFlows(cyc, [sheet], () => "Mario", "guide");
+    expect(guide.links.find((l) => l.target === "t:4")?.value).toBe(600);
+  });
+
+  it("groups the smaller managers", () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...sheet, managerId: `m${i}`, budget: 1000 + i }));
+    const { nodes } = budgetFlows({ ...cyc, poolAmount: 0 }, many, (id) => id, "proposals", 4);
+    const managers = nodes.filter((n) => n.kind === "manager");
+    expect(managers).toHaveLength(4);
+    expect(managers.at(-1)?.count).toBe(7);
+  });
+
+  it("averages proposals and suggestions per performance row", () => {
+    const t = raiseByTier([sheet]);
+    expect(t[0]).toMatchObject({ people: 1, proposed: 5, suggested: 6 });
+    expect(t[4]).toMatchObject({ people: 1, withProposal: 0, proposed: null, suggested: 2 });
+  });
+});
+
+describe("performance bands", () => {
+  it("uses the cycle's bounds", () => {
+    expect(perfRow(80)).toBe(1);
+    expect(perfRow(80, [80, 70, 50])).toBe(0);
+    expect(perfRow(55, [80, 70, 50])).toBe(2);
+    expect(perfRow(80, [50, 70, 80])).toBe(1); // not descending: defaults
+    expect(perfRanges([80, 70, 50])).toEqual([[80, 100], [70, 79], [50, 69], [0, 49], null]);
   });
 });
