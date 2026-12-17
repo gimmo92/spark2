@@ -49,6 +49,12 @@ export interface Band {
   max: number;
   /** Role / job titles linked to the band. */
   roles: string[];
+  /** People of the cycle in the band (bands linked to Salary bands: CCNL level, job-grading band, role). */
+  members?: string[];
+  /** Second line (e.g. the contract of a CCNL level). */
+  sub?: string;
+  /** Edited by hand in Salary bands. */
+  manual?: boolean;
 }
 export const GENERIC_BAND = "generic";
 
@@ -184,8 +190,11 @@ export function isNewHire(hireDate: string | undefined, months: number, at = new
   return d > limit;
 }
 
-/** The band of a person: the one listing their role, else the generic band. */
-export const bandFor = (bands: Band[], role: string) => bands.find((b) => b.id !== GENERIC_BAND && b.roles.includes(role)) ?? bands.find((b) => b.id === GENERIC_BAND);
+/** The band of a person: the one listing them, else the one listing their role, else the generic band. */
+export const bandFor = (bands: Band[], role: string, personId?: string) =>
+  (personId ? bands.find((b) => b.members?.includes(personId)) : undefined) ??
+  bands.find((b) => b.id !== GENERIC_BAND && !b.members && b.roles.includes(role)) ??
+  bands.find((b) => b.id === GENERIC_BAND);
 
 /** Payroll total of the perimeter. */
 export const payroll = (people: Person[]) => people.reduce((s, p) => s + p.ral, 0);

@@ -10,6 +10,7 @@ import {
   compaRatio,
   isNewHire,
   suggested,
+  type Band,
   type Cycle,
   type Person,
   type Sheet,
@@ -93,7 +94,7 @@ export function sheetRows(c: Cycle, managerId: string, history: Record<string, {
     .filter((p) => p.managerId === managerId)
     .sort((a, b) => a.name.localeCompare(b.name, "it"))
     .map((p) => {
-      const band = bandFor(c.bands, p.role);
+      const band = bandFor(c.bands, p.role, p.id);
       const position = bandPosition(p.ral, band);
       const newHire = isNewHire(p.hireDate, c.rules.newHireMonths, at);
       return {
@@ -139,4 +140,40 @@ export function syncSheets(c: Cycle, existing: Sheet[], history: Record<string, 
       ...(old?.submittedAt && { submittedAt: old.submittedAt }),
     };
   });
+}
+
+/** A band of the company's structure (Compensation → Salary bands) with the payroll employees it covers. */
+export interface StructureBandLite {
+  key: string;
+  label: string;
+  sub?: string;
+  min: number;
+  mid: number;
+  max: number;
+  manual?: boolean;
+  people: Pick<Employee, "firstName" | "lastName" | "name">[];
+}
+
+/**
+ * The cycle's bands taken from Salary bands: one per band of the structure, its members = the people of
+ * the cycle among its employees (matched by name like the perimeter), plus the generic band for whoever
+ * is in none. Only bands with someone of the cycle are kept.
+ */
+export function bandsFromStructure(structure: StructureBandLite[], people: Pick<Person, "id" | "name">[]): Band[] {
+  const byName = new Map<string, string>();
+  for (const p of people) {
+    byName.set(norm(p.name), p.id);
+    byName.set(norm(p.name.split(" ").reverse().join(" ")), p.id);
+  }
+  const taken = new Set<string>();
+  const bands: Band[] = [];
+  for (const b of structure) {
+    const members = b.people
+      .map((e) => byName.get(norm([e.firstName, e.lastName].filter(Boolean).join(" ") || e.name || "")))
+      .filter((id): id is string => !!id && !taken.has(id));
+    if (!members.length) continue;
+    members.forEach((id) => taken.add(id));
+    bands.push({ id: `sb:${b.key}`, name: b.label, ...(b.sub && { sub: b.sub }), min: Math.round(b.min), mid: Math.round(b.mid), max: Math.round(b.max), roles: [], members: [...new Set(members)], ...(b.manual && { manual: true }) });
+  }
+  return [{ id: GENERIC_BAND, name: "Banda generica", min: 0, mid: 0, max: 0, roles: [] }, ...bands];
 }

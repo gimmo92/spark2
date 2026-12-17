@@ -1,9 +1,10 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useCallback, useMemo, useState } from "react";
-import { Check, ChevronDown, Download, Lock, Plus, RefreshCw, Send, Trash2, TriangleAlert, X } from "lucide-react";
-import { ExportButton, GhostButton, Modal, MultiSelect, PrimaryButton, Tooltip, inputCls, tr, useAccess, useCollection, useCore, type ExcelSheet } from "@spark/core";
+import Link from "next/link";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Check, ChevronDown, Download, ExternalLink, Lock, Plus, RefreshCw, Send, TriangleAlert, X } from "lucide-react";
+import { ExportButton, GhostButton, Modal, PrimaryButton, Tooltip, inputCls, tr, useAccess, useCollection, useCore, useSettings, type ExcelSheet } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
 import {
   BAND_POSITIONS,
@@ -12,9 +13,9 @@ import {
   PERF_ROWS,
   PERF_SHORT,
   amount,
+  bandFor,
   budgetCheck,
   cascade,
-  deriveBand,
   guide,
   payroll,
   perfRanges,
@@ -28,7 +29,8 @@ import {
   type Proposal,
   type Sheet,
 } from "../lib/salaryReview";
-import { newCycle, perimeterFrom, syncSheets } from "../lib/salaryReviewData";
+import { bandsFromStructure, newCycle, perimeterFrom, syncSheets } from "../lib/salaryReviewData";
+import { DEFAULTS, cleanBandSettings, useSalaryStructure, type BandSettings } from "./salaryStructure";
 import { SR_CYCLES, SR_HISTORY, SR_SHEETS } from "../module";
 import { usePayAnalyses } from "../store";
 import { eur, num } from "./format";
@@ -50,7 +52,7 @@ const Pill = ({ s }: { s: string }) => <span className={`inline-flex whitespace-
 const pctTxt = (n: number) => `${num(n, 2)}%`;
 
 /** Compensation → Salary review: cycles with pool, cascade to the managers, merit matrix, sheets, approvals, closing. */
-export function SalaryReview() {
+export function SalaryReview({ bandsHref = "/salary-bands" }: { bandsHref?: string } = {}) {
   const { hydrated, users, notify } = useCore();
   const { allowed, isAdmin, me } = useAccess();
   const [cycles, setCycles] = useCollection<Cycle>(SR_CYCLES);
@@ -137,6 +139,7 @@ export function SalaryReview() {
         <div className="card px-5 py-12 text-center text-[13px] text-muted">{tr("Nessun ciclo: creane uno dai dati caricati in Compensation.")}</div>
       ) : (
         <>
+          {c.status !== "closed" && <BandLink c={c} save={saveCycle} />}
           <CycleKpis c={c} sheets={cycleSheets} />
           <div className="flex flex-wrap gap-1 border-b border-line">
             {(
@@ -157,7 +160,7 @@ export function SalaryReview() {
             ))}
           </div>
           {tab === "panoramica" && <OverviewTab c={c} sheets={cycleSheets} users={users} open={(id) => go({ tab: "schede", scheda: id })} />}
-          {tab === "budget" && <BudgetTab key={c.id} c={c} save={saveCycle} users={users} notify={notify} />}
+          {tab === "budget" && <BudgetTab key={c.id} c={c} save={saveCycle} users={users} notify={notify} bandsHref={bandsHref} />}
           {tab === "schede" && <SheetsTab c={c} sheets={cycleSheets} users={users} setSheets={setSheets} notify={notify} selected={search.get("scheda") ?? ""} select={(id) => go({ scheda: id })} />}
           {tab === "approvazioni" && <ApprovalsTab c={c} sheets={cycleSheets} users={users} setSheets={setSheets} notify={notify} />}
           {tab === "chiusura" && (
@@ -196,6 +199,23 @@ export function SalaryReview() {
       )}
     </div>
   );
+}
+
+/** Keeps the cycle's bands equal to Salary bands (the structure of the cycle's payroll file); nothing on screen. */
+function BandLink({ c, save }: { c: Cycle; save: (c: Cycle) => void }) {
+  const { analyses } = usePayAnalyses();
+  const doc = analyses.find((a) => a.id === c.analysisId);
+  const employees = useMemo(() => (doc ? (CompensationAnalysis.fromSnapshot(doc.snapshot)?.employees ?? []) : []), [doc]);
+  const [stored] = useSettings<BandSettings>("salaryBands", DEFAULTS);
+  const { bands } = useSalaryStructure(doc, employees, cleanBandSettings(stored), stored.overrides ?? {});
+  const linked = useMemo(() => bandsFromStructure(bands, c.people), [bands, c.people]);
+  const key = (list: Band[]) => JSON.stringify(list.map((b) => [b.id, b.min, b.mid, b.max, b.members, b.sub, b.manual]));
+  const differs = doc && key(linked) !== key(c.bands);
+  useEffect(() => {
+    if (differs) save({ ...c, bands: linked });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the structure changes
+  }, [differs, key(linked)]);
+  return null;
 }
 
 function Kpi({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
@@ -253,16 +273,14 @@ const Lbl = ({ label, children }: { label: string; children: React.ReactNode }) 
   </label>
 );
 
-function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => void; users: { id: string; firstName: string; lastName: string; email: string; role?: string }[]; notify: (m: string) => void }) {
+function BudgetTab({ c, save, users, notify, bandsHref }: { c: Cycle; save: (c: Cycle) => void; users: { id: string; firstName: string; lastName: string; email: string; role?: string }[]; notify: (m: string) => void; bandsHref: string }) {
   const [matrix, setMatrix] = useState(c.matrix);
   const [perfBands, setPerfBands] = useState<number[]>(c.rules.perfBands ?? DEFAULT_PERF_BANDS);
   const bandsOk = validPerfBands(perfBands);
   const ranges = perfRanges(bandsOk ? perfBands : undefined);
   const matrixChanged = JSON.stringify(matrix) !== JSON.stringify(c.matrix) || JSON.stringify(perfBands) !== JSON.stringify(c.rules.perfBands ?? DEFAULT_PERF_BANDS);
-  const [bands, setBands] = useState(c.bands);
   const ro = c.status === "closed";
   const set = (p: Partial<Cycle>) => save({ ...c, ...p });
-  const roles = [...new Set(c.people.map((p) => p.role).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
   const name = (id: string) => {
     const u = users.find((x) => x.id === id);
     const role = c.people.find((p) => p.id === id)?.role || u?.role || "";
@@ -276,20 +294,6 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
   };
   const managers = Object.keys(c.allocations).sort((a, b) => monte(b) - monte(a));
 
-  const derive = () => {
-    // one band per role the first time, then min / mid / max from the RALs (P10 / median / P90)
-    let next = bands;
-    if (!next.some((b) => b.id !== GENERIC_BAND)) next = [...next, ...roles.map((r, i) => ({ id: `b${Date.now().toString(36)}${i}`, name: r, min: 0, mid: 0, max: 0, roles: [r] }))];
-    next = next.map((b) => {
-      const rals = c.people.filter((p) => (b.id === GENERIC_BAND ? !next.some((x) => x.id !== GENERIC_BAND && x.roles.includes(p.role)) : b.roles.includes(p.role))).map((p) => p.ral);
-      const d = deriveBand(rals);
-      return d ? { ...b, ...d } : b;
-    });
-    setBands(next);
-    save({ ...c, bands: next });
-    notify(tr("Bande ricalcolate da P10, mediana e P90 delle RAL"));
-  };
-
   return (
     <div className="space-y-4">
       <Card
@@ -300,9 +304,6 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
             <>
               <GhostButton className="inline-flex items-center gap-1.5 border border-line" onClick={() => { set({ allocations: cascade(c, Object.fromEntries(Object.entries(c.allocations).filter(([, a]) => !a.auto))) }); notify(tr("Cascata ricalcolata")); }}>
                 <RefreshCw className="h-3.5 w-3.5" /> {tr("Ricalcola tutta la cascata")}
-              </GhostButton>
-              <GhostButton className="border border-line" onClick={derive}>
-                {tr("Deriva bande dalla distribuzione")}
               </GhostButton>
               {c.status === "draft" && (
                 <PrimaryButton onClick={() => { save({ ...c, status: "open" }); notify(tr("Ciclo aperto: i manager vedono le loro schede")); }}>{tr("Apri ciclo ai manager")}</PrimaryButton>
@@ -473,59 +474,58 @@ function BudgetTab({ c, save, users, notify }: { c: Cycle; save: (c: Cycle) => v
         </div>
       </Card>
 
-      <Card title={tr("Bande retributive")} actions={!ro && <PrimaryButton disabled={JSON.stringify(bands) === JSON.stringify(c.bands)} onClick={() => { save({ ...c, bands }); notify(tr("Bande salvate")); }}>{tr("Salva bande")}</PrimaryButton>}>
+      <Card
+        title={tr("Bande retributive")}
+        actions={
+          <Link href={bandsHref} className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-brand hover:underline">
+            {tr("Modifica in Salary bands")} <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        }
+      >
+        <p className="-mt-1 text-[12px] text-muted">{c.status === "closed" ? tr("Bande al momento della chiusura del ciclo.") : tr("Prese da Salary bands: si aggiornano quando cambi la struttura retributiva.")}</p>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-[13px]">
+          <table className="w-full min-w-[640px] text-[13px]">
             <thead>
               <tr className="border-b border-line text-left text-[11px] font-bold uppercase tracking-wide text-muted">
                 <th className="py-2">{tr("Banda")}</th>
-                <th className="px-2 py-2">{tr("Min")}</th>
-                <th className="px-2 py-2">{tr("Mid")}</th>
-                <th className="px-2 py-2">{tr("Max")}</th>
-                <th className="px-2 py-2">{tr("Ruoli")}</th>
-                <th />
+                <th className="px-2 py-2 text-right">{tr("Persone")}</th>
+                <th className="px-2 py-2 text-right">{tr("Min")}</th>
+                <th className="px-2 py-2 text-right">{tr("Mid")}</th>
+                <th className="px-2 py-2 text-right">{tr("Max")}</th>
               </tr>
             </thead>
             <tbody>
-              {bands.map((b) => {
-                const setB = (p: Partial<Band>) => setBands(bands.map((x) => (x.id === b.id ? { ...x, ...p } : x)));
-                return (
-                  <tr key={b.id} className="border-b border-line last:border-0 align-top">
-                    <td className="py-1.5 pr-2">
-                      <input disabled={ro || b.id === GENERIC_BAND} className={inputCls} value={b.id === GENERIC_BAND ? tr("Banda generica") : b.name} onChange={(e) => setB({ name: e.target.value })} />
+              {c.bands
+                .map((b) => ({ b, n: c.people.filter((p) => bandFor(c.bands, p.role, p.id)?.id === b.id).length }))
+                .filter(({ b, n }) => b.id !== GENERIC_BAND || n > 0)
+                .sort((x, y) => (x.b.id === GENERIC_BAND ? 1 : y.b.id === GENERIC_BAND ? -1 : y.b.mid - x.b.mid))
+                .map(({ b, n }) => (
+                  <tr key={b.id} className="border-b border-line last:border-0">
+                    <td className="py-2">
+                      <p className="font-semibold">
+                        {b.id === GENERIC_BAND ? tr("Senza banda") : b.name}
+                        {b.manual && <span className="ml-1.5 rounded-full bg-[#eef1f5] px-1.5 py-[1px] text-[10.5px] font-semibold text-muted">{tr("Manuale")}</span>}
+                      </p>
+                      {b.sub && <p className="text-[11.5px] text-muted">{b.sub}</p>}
                     </td>
-                    {(["min", "mid", "max"] as const).map((k) => (
-                      <td key={k} className="px-2 py-1.5">
-                        <input disabled={ro} type="number" min={0} className={`${inputCls} w-[110px] text-right tabular-nums`} value={b[k]} onChange={(e) => setB({ [k]: Math.max(0, Number(e.target.value) || 0) })} />
+                    <td className="px-2 py-2 text-right tabular-nums">{n}</td>
+                    {b.id === GENERIC_BAND ? (
+                      <td colSpan={3} className="px-2 py-2 text-right text-[12px] text-muted">
+                        {tr("Non coperte da Salary bands: la matrice usa la parte bassa")}
                       </td>
-                    ))}
-                    <td className="min-w-[220px] px-2 py-1.5">
-                      {b.id === GENERIC_BAND ? (
-                        <span className="text-[12px] text-muted">{tr("Chi non ha una banda del proprio ruolo")}</span>
-                      ) : (
-                        <MultiSelect options={roles.map((r) => ({ value: r, label: r }))} value={b.roles} onChange={(v) => setB({ roles: v })} placeholder={tr("Ruoli")} searchPlaceholder={tr("Cerca ruolo…")} maxChips={3} />
-                      )}
-                    </td>
-                    <td className="py-1.5">
-                      {b.id !== GENERIC_BAND && !ro && (
-                        <Tooltip label={tr("Elimina")}>
-                          <button type="button" aria-label={tr("Elimina")} onClick={() => setBands(bands.filter((x) => x.id !== b.id))} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-red-50 hover:text-red-600">
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </Tooltip>
-                      )}
-                    </td>
+                    ) : (
+                      (["min", "mid", "max"] as const).map((k) => (
+                        <td key={k} className="px-2 py-2 text-right tabular-nums">
+                          {eur(b[k])}
+                        </td>
+                      ))
+                    )}
                   </tr>
-                );
-              })}
+                ))}
             </tbody>
           </table>
+          {!c.bands.some((b) => b.id !== GENERIC_BAND) && <p className="py-6 text-center text-[12.5px] text-muted">{tr("Nessuna banda: definisci la struttura in Salary bands.")}</p>}
         </div>
-        {!ro && (
-          <button type="button" onClick={() => setBands([...bands, { id: `b${Date.now().toString(36)}`, name: "", min: 0, mid: 0, max: 0, roles: [] }])} className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-brand hover:underline">
-            <Plus className="h-3.5 w-3.5" /> {tr("Nuova banda")}
-          </button>
-        )}
       </Card>
     </div>
   );

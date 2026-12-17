@@ -4,63 +4,20 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
 import { Check, Download, Pencil, RotateCcw, X } from "lucide-react";
-import { Badge, GhostButton, PrimaryButton, Tooltip, localeTag, tr, useAccess, useCore, useOrg, useSettings } from "@spark/core";
+import { Badge, GhostButton, PrimaryButton, Tooltip, localeTag, tr, useAccess, useCore, useSettings } from "@spark/core";
 import { CompensationAnalysis } from "../lib/analysis/CompensationAnalysis";
-import { LevelTaxonomy } from "../lib/analysis/LevelTaxonomy";
-import { personPay } from "../lib/analysis/RgaComponents";
 import { SalaryMath } from "../lib/analysis/SalaryMath";
-import { benchmarkKey, effectiveSector, uncovered } from "../lib/benchmark";
 import type { Employee } from "../lib/models/Employee";
-import { PAY_LETTER_MIN_PER_GENDER, SALARY_METRICS } from "../lib/models/constants";
-import { DEFAULT_BANDS, bandName, roleTitle, rolesOf } from "../lib/roleWeights";
-import { aroundMid, costToMinimum, distribution, genderGap, midpointProgression, structureStats, type BandRange } from "../lib/salaryBands";
-import { useBenchmarks, usePayAnalyses } from "../store";
-import { useBenchmarkRunner } from "./benchmarkRunner";
+import { PAY_LETTER_MIN_PER_GENDER } from "../lib/models/constants";
+import { roleTitle } from "../lib/roleWeights";
+import { costToMinimum, distribution, genderGap, midpointProgression, structureStats, type BandRange } from "../lib/salaryBands";
+import { usePayAnalyses } from "../store";
 import { eur, gap, gapTone, num } from "./format";
 import { ExpandToggle, GroupPeople, PersonName, type PersonOpener } from "./GroupPeople";
 import { PayStripChart } from "./PayStripChart";
-import { useEqualValueBands } from "./RoleWeights";
 import { downloadBandsExcel } from "./salaryBandsExcel";
+import { APPROACHES, DEFAULTS, ROUNDING, base, cleanBandSettings, useSalaryStructure, type Approach, type BandSettings, type StructureBand as Band } from "./salaryStructure";
 
-type Approach = "ccnl" | "jobgrading" | "mercato";
-
-const APPROACHES: { id: Approach; label: string }[] = [
-  { id: "ccnl", label: "Per livello CCNL" },
-  { id: "jobgrading", label: "Per fascia di job grading" },
-  { id: "mercato", label: "Dal mercato (benchmark per ruolo)" },
-];
-const ROUNDING = [0, 100, 500, 1000];
-
-/** Company choices for the salary bands (settings doc "salaryBands"). */
-interface BandSettings {
-  approach: Approach;
-  /** Half-width of internal bands around the midpoint, % (min = mid − spread, max = mid + spread). */
-  spread: number;
-  /** Bands rounded to this many euro (0 = none). */
-  round?: number;
-  /** Bands edited by hand, by band key (kept over the computed proposal). */
-  overrides?: Record<string, BandRange>;
-  /** The structure was adopted as the company's official one on this date (yyyy-mm-dd). */
-  adoptedAt?: string;
-}
-const DEFAULTS: BandSettings = { approach: "ccnl", spread: 15, round: 0 };
-
-interface Band extends BandRange {
-  key: string;
-  label: string;
-  sub?: string;
-  people: Employee[];
-  manual: boolean;
-}
-
-const base = (e: Employee) => {
-  const v = personPay(e, SALARY_METRICS.base);
-  return v != null && v > 0 ? v : null;
-};
-const median = (people: Employee[]) => {
-  const v = people.map(base).filter((x): x is number => x != null);
-  return v.length ? SalaryMath.median(v) : null;
-};
 const nameOf = (e: Employee) => e.name || [e.firstName, e.lastName].filter(Boolean).join(" ") || e.employeeId || tr("Dipendente");
 
 /**
@@ -77,11 +34,7 @@ export function SalaryBandsPage({ uploadHref = "/caricamento-dati", employeeHref
   const canManage = allowed("transparency.manage");
   const [stored, patch] = useSettings<BandSettings>("salaryBands", DEFAULTS);
   const { notify } = useCore();
-  const saved: BandSettings = {
-    approach: APPROACHES.some((a) => a.id === stored.approach) ? stored.approach : DEFAULTS.approach,
-    spread: Math.min(50, Math.max(1, Number(stored.spread) || DEFAULTS.spread)),
-    round: ROUNDING.includes(Number(stored.round)) ? Number(stored.round) : 0,
-  };
+  const saved: BandSettings = cleanBandSettings(stored);
   const overrides = stored.overrides ?? {};
   // approach, spread and rounding are a preview until "Salva approccio"
   const [draft, setDraft] = useState<BandSettings | null>(null);
@@ -98,60 +51,8 @@ export function SalaryBandsPage({ uploadHref = "/caricamento-dati", employeeHref
   const [outFilter, setOutFilter] = useState<"" | "below" | "above">("");
   const [editing, setEditing] = useState<{ key: string; min: string; mid: string; max: string } | null>(null);
 
-  // job-grading bands and market benchmarks (same figures as their own pages)
-  const { bands: gradeBands, bandCount } = useEqualValueBands(people, base);
-  const { get, sectorOf, familyOf } = useBenchmarks();
-  const { scope } = useBenchmarkRunner();
-  const org = useOrg();
-  const sector = effectiveSector(scope, org.sector, doc ? sectorOf(doc.id) : undefined);
-  const marketOf = useMemo(() => {
-    const m = new Map<string, { q1: number; median: number; q3: number }>();
-    if (!sector) return m;
-    for (const r of rolesOf(people)) {
-      const stats = uncovered(r.role) ? undefined : get(benchmarkKey({ ...r, aliases: familyOf(r.role)?.titles }, scope, sector))?.stats;
-      if (stats) m.set(r.role, stats);
-    }
-    return m;
-  }, [people, sector, get, familyOf, scope]);
-
+  const { bands, marketOf } = useSalaryStructure(doc, people, settings, overrides);
   const step = settings.round ?? 0;
-  const around = (mid: number) => aroundMid(mid, settings.spread, step);
-  let proposed: (Omit<Band, "manual"> & { proposal: BandRange })[] = [];
-  if (settings.approach === "ccnl") {
-    const groups = new Map<string, Employee[]>();
-    for (const e of people) {
-      const k = `${String(e.ccnl ?? "").trim()}|${LevelTaxonomy.normalize(e.level) ?? ""}`;
-      groups.set(k, [...(groups.get(k) ?? []), e]);
-    }
-    proposed = [...groups.entries()].flatMap(([key, list]) => {
-      const mid = median(list);
-      const first = list[0]!;
-      if (mid == null) return [];
-      const r = around(mid);
-      return [{ key: `ccnl:${key}`, label: LevelTaxonomy.displayLabel(first.level), sub: String(first.ccnl ?? "").trim() || undefined, people: list, ...r, proposal: r }];
-    });
-  } else if (settings.approach === "jobgrading") {
-    proposed = gradeBands.flatMap(({ band, row }) => {
-      const mid = median(row.people);
-      if (mid == null) return [];
-      const r = around(mid);
-      return [{ key: bandCount === DEFAULT_BANDS ? `jg:${band}` : `jg${bandCount}:${band}`, label: bandName(band), sub: tr("{0} punti", [row.groupLabel]), people: row.people, ...r, proposal: r }];
-    });
-  } else {
-    proposed = rolesOf(people).flatMap((r) => {
-      const s = marketOf.get(r.role);
-      if (!s) return [];
-      const range = { min: s.q1, mid: s.median, max: s.q3 };
-      return [{ key: `mk:${r.role}`, label: r.role, sub: r.level, people: r.people, ...range, proposal: range }];
-    });
-  }
-  const bands: Band[] = proposed
-    .map(({ proposal, ...b }) => {
-      const o = overrides[b.key];
-      void proposal;
-      return o ? { ...b, ...o, manual: true } : { ...b, manual: false };
-    })
-    .sort((a, b) => b.mid - a.mid);
 
   const opener: PersonOpener = { href: (e) => `${employeeHref}?analisi=${encodeURIComponent(doc?.id ?? "")}&dip=${e.index}` };
   const stats = (b: Band, i: number) => {

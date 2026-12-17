@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { bandsFromStructure } from "./salaryReviewData";
 import {
+  bandFor,
   budgetFlows,
   raiseByTier,
   DEFAULT_MATRIX,
@@ -178,5 +180,26 @@ describe("performance bands", () => {
     expect(perfRow(55, [80, 70, 50])).toBe(2);
     expect(perfRow(80, [50, 70, 80])).toBe(1); // not descending: defaults
     expect(perfRanges([80, 70, 50])).toEqual([[80, 100], [70, 79], [50, 69], [0, 49], null]);
+  });
+});
+
+describe("bands linked to Salary bands", () => {
+  it("puts each person of the cycle in the band of the structure that covers them", () => {
+    const people = [
+      { id: "u1", name: "Anna Verdi", email: "", ral: 30000, role: "Impiegato", perf: 80 },
+      { id: "u2", name: "Luca Neri", email: "", ral: 42000, role: "Impiegato", perf: 80 },
+    ];
+    const bands = bandsFromStructure(
+      [
+        { key: "ccnl:x|3", label: "Livello 3", sub: "Metalmeccanico", min: 25000, mid: 29000, max: 33000, people: [{ firstName: "Anna", lastName: "Verdi" }] },
+        { key: "ccnl:x|5", label: "Livello 5", min: 36000, mid: 41000, max: 46000, people: [{ name: "Neri Luca" }] },
+        { key: "ccnl:x|7", label: "Livello 7", min: 50000, mid: 55000, max: 60000, people: [{ name: "Qualcun Altro" }] },
+      ],
+      people,
+    );
+    expect(bands.map((b) => b.name)).toEqual(["Banda generica", "Livello 3", "Livello 5"]);
+    expect(bandFor(bands, "Impiegato", "u1")?.name).toBe("Livello 3");
+    expect(bandFor(bands, "Impiegato", "u2")?.mid).toBe(41000);
+    expect(bandFor(bands, "Impiegato", "u3")?.name).toBe("Banda generica");
   });
 });
