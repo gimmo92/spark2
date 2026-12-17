@@ -92,7 +92,8 @@ const config: SparkConfig = defineConfig({
         { label: "Caricamento dati", href: "/caricamento-dati", permission: "transparency.manage", module: "transparency" },
         { label: "Benchmarks", href: "/benchmarks", permission: "transparency.view", module: "transparency" },
         { label: "Trasparenza salariale", href: "/trasparenza", permission: "transparency.view", module: "transparency" },
-        { label: "Job grading", href: "/job-grading", permission: "transparency.view", module: "transparency" },
+        // role weighting is not in the Free plan (owner 2026-12-17): locked, the Demo button still opens it
+        { label: "Job grading", href: "/job-grading", locked: true },
         { label: "Salary review", href: "/salary-review", locked: true },
         { label: "Salary bands", href: "/salary-bands", permission: "transparency.view", module: "transparency" },
         { label: "Minimi CCNL", href: "/minimi-ccnl", permission: "transparency.view", module: "transparency" },

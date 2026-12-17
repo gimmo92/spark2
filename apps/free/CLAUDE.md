@@ -26,3 +26,4 @@ When a company buys Spark: create `apps/<client>` (root checklist) and move its 
 
 - Payroll files must follow the Spark template (download from Caricamento dati). The file is read in the browser; only saved data goes to the database.
 - Every tenant's data is mixed in one database: the separation is enforced only by the server (`/api/data`, invites). The shared database and Anthropic are declared in the DPA (see "Terms and DPA").
+- **Job grading locked** (owner 2026-12-17): role weighting is not in the Free plan: the menu entry is `locked` (also by URL), its **Demo** button still opens it in demo mode (`/job-grading` in `demo/pages.ts`). Staff see it locked too. Links to Job grading from other pages land on the locked page.
